@@ -12,6 +12,7 @@
 #include "formats/bdf.h"
 #include "formats/bvf.h"
 #include "formats/grp.h"
+#include "script/bind.h"
 #include "script/interp.h"
 #include "script/precompile.h"
 #include "util/dump.h"
@@ -342,73 +343,108 @@ static int cmd_vfscmp(Vfs *a, Vfs *b)
 /* ------------------------------------------------------------------ scriptrun --------------- */
 
 typedef struct {
-    ScriptComponent *sc;
-    char **names; /* owned NUL-terminated copies */
-    size_t n;
-} CompTable;
-
-static void comptable_free(CompTable *t)
-{
-    for (size_t i = 0; t->sc && i < t->n; i++) {
-        for (size_t m = 0; m < t->sc[i].nmethods; m++)
-            free((char *)t->sc[i].methods[m]);
-        free((void *)t->sc[i].methods);
-        free((void *)t->sc[i].method_argtypes);
-    }
-    free(t->sc);
-    memset(t, 0, sizeof *t);
-}
-
-static int comptable_build(const BdfPage *pg, CompTable *t)
-{
-    memset(t, 0, sizeof *t);
-    t->sc = calloc(pg->ncomponents + 1, sizeof *t->sc);
-    if (!t->sc)
-        return -1;
-    t->n = pg->ncomponents;
-    for (size_t i = 0; i < pg->ncomponents; i++) {
-        const BdfComponent *c = &pg->components[i];
-        char **names = calloc(c->nmethods + 1, sizeof *names);
-        const uint8_t **types = calloc(c->nmethods + 1, sizeof *types);
-        t->sc[i].name = c->name;
-        t->sc[i].methods = (const char *const *)names;
-        t->sc[i].method_argtypes = (const uint8_t *const *)types;
-        if (!names || !types)
-            return -1;
-        for (uint32_t m = 0; m < c->nmethods; m++) {
-            if (!(names[m] = malloc(c->methods[m].name_len + 1)))
-                return -1;
-            memcpy(names[m], c->methods[m].name, c->methods[m].name_len);
-            names[m][c->methods[m].name_len] = 0;
-            types[m] = c->methods[m].arg_types;
-            t->sc[i].nmethods++;
-        }
-    }
-    return 0;
-}
-
-typedef struct {
     Vfs *v;
     Interp *in;
-    const PreResult *pre;
+    /* page */
+    const BdfPage *page;
+    const CompTable *page_comps;
+    PreResult *page_pre;
+    const PreResult *pre; /* tables in use: page_pre, or grp_pre while a group is loaded */
+    /* loaded group (LoadGroup 0x412750); it would survive page changes, the dry run starts each
+     * page without one */
+    int have_grp, close_pending;
+    char grp_name[64];
     GrpFile grp;
     uint8_t *grp_data;
-    int have_grp;
     CompTable grp_comps;
+    PreResult grp_pre;
     unsigned seed;
     unsigned long calls[18];
-    unsigned long comp_calls;
+    unsigned long comp_calls, group_handlers, not_run;
 } Stub;
+
+static void stub_use_tables(Stub *st)
+{
+    st->pre = st->have_grp ? &st->grp_pre : st->page_pre;
+    if (st->page)
+        interp_set_page(st->in, st->page->script, st->page->script_len, st->pre, st->page_comps->sc,
+                        st->page_comps->n);
+    if (st->have_grp)
+        interp_set_groups(st->in, st->grp_comps.sc, st->grp_comps.n);
+    else
+        interp_set_groups(st->in, NULL, 0);
+}
 
 static void stub_unload_group(Stub *st)
 {
-    if (st->have_grp) {
+    int had = st->have_grp;
+    st->have_grp = st->close_pending = 0;
+    stub_use_tables(st);
+    if (had) {
         comptable_free(&st->grp_comps);
         grp_free(&st->grp);
         free(st->grp_data);
-        st->have_grp = 0;
+        precompile_free(&st->grp_pre);
     }
-    interp_set_groups(st->in, NULL, 0);
+}
+
+/* CloseGroup is carried out after the handler, on the next timer tick (0x40ccc0 → 0x40a980). */
+static void stub_after_handler(Stub *st)
+{
+    if (st->close_pending)
+        stub_unload_group(st);
+}
+
+/* LoadGroup: same file name (case-sensitive) → nothing to load; otherwise load the group and
+ * re-run the precompiler over the page script with page + group components. */
+static int stub_load_group(Stub *st, const char *name, char *err, size_t errlen)
+{
+    if (st->have_grp && strcmp(st->grp_name, name) == 0)
+        return 1;
+    char path[300];
+    size_t len;
+    snprintf(path, sizeof path, "DATA/%s", name);
+    for (char *q = path; *q; q++)
+        if (*q >= 'a' && *q <= 'z')
+            *q -= 32;
+    uint8_t *data;
+    GrpFile g;
+    if (vfs_read(st->v, path, &data, &len, err, errlen) != 0)
+        return 0;
+    if (grp_parse(data, len, &g, NULL, err, errlen) != 0) {
+        free(data);
+        return 0;
+    }
+    PreList l;
+    PreResult pre;
+    CompTable ct;
+    memset(&pre, 0, sizeof pre);
+    if (prelist_build(&l, st->page, &g.comps) != 0 || comptable_build(&g.comps, &ct) != 0) {
+        snprintf(err, errlen, "out of memory");
+        prelist_free(&l);
+        grp_free(&g);
+        free(data);
+        return 0;
+    }
+    int rc = precompile(st->page->script, st->page->script_len, l.pc, l.n, &pre);
+    prelist_free(&l);
+    if (rc != 0) {
+        snprintf(err, errlen, "%s", pre.err);
+        precompile_free(&pre);
+        comptable_free(&ct);
+        grp_free(&g);
+        free(data);
+        return 0;
+    }
+    stub_unload_group(st);
+    st->grp = g;
+    st->grp_data = data;
+    st->grp_comps = ct;
+    st->grp_pre = pre;
+    snprintf(st->grp_name, sizeof st->grp_name, "%s", name);
+    st->have_grp = 1;
+    stub_use_tables(st);
+    return 1;
 }
 
 static int stub_builtin(void *ud, int index, Value *args, int nargs, Value *ret, char *err, size_t errlen)
@@ -417,29 +453,10 @@ static int stub_builtin(void *ud, int index, Value *args, int nargs, Value *ret,
     st->calls[index]++;
     if (index == 12) /* IsProject */
         ret->type = T_INT, ret->bits = 1;
-    if (index == 14 && nargs == 1 && args[0].str) { /* LoadGroup: makes Group.X names callable */
-        char path[300];
-        size_t len;
-        stub_unload_group(st);
-        snprintf(path, sizeof path, "DATA/%s", args[0].str);
-        for (char *q = path; *q; q++)
-            if (*q >= 'a' && *q <= 'z')
-                *q -= 32;
-        if (vfs_read(st->v, path, &st->grp_data, &len, err, errlen) != 0)
-            return 0;
-        if (grp_parse(st->grp_data, len, &st->grp, NULL, err, errlen) != 0) {
-            free(st->grp_data);
-            return 0;
-        }
-        st->have_grp = 1;
-        if (comptable_build(&st->grp.comps, &st->grp_comps) != 0) {
-            snprintf(err, errlen, "out of memory");
-            return 0;
-        }
-        interp_set_groups(st->in, st->grp_comps.sc, st->grp_comps.n);
-    }
+    if (index == 14 && nargs == 1 && args[0].str && !stub_load_group(st, args[0].str, err, errlen))
+        return 0;
     if (index == 15) /* CloseGroup */
-        stub_unload_group(st);
+        st->close_pending = 1;
     return 1;
 }
 
@@ -520,27 +537,43 @@ static int call_handler(Stub *st, uint32_t at, const BdfPage *pg, int32_t val)
     interp_set_step_limit(st->in, 5000000);
     int ok = interp_call(st->in, at, args, handler_params(pg->script, pg->script_len, at));
     interp_set_step_limit(st->in, 0);
+    stub_after_handler(st);
     return ok;
 }
 
 /* Runs handler h with all arguments = val on a freshly opened page; with `warm`, every other
- * handler runs first (errors ignored) so that page variables hold values set by earlier events. */
+ * handler runs first (errors ignored) so that page variables hold values set by earlier events.
+ * A warm-up handler that leaves the page (LoadPage/Exit) is excluded and the warm-up restarts.
+ * Returns 1 pass, 0 fail, 2 not run (OnOpenPage itself leaves the page). */
 static int try_handler(Stub *st, const Handler *hs, size_t nh, size_t h, const BdfPage *pg, int32_t val,
-                       int warm, char *err, size_t errlen)
+                       int warm, unsigned char *leaves, char *err, size_t errlen)
 {
-    if (!interp_open_page(st->in)) {
-        snprintf(err, errlen, "OnOpenPage: %s", interp_error(st->in));
-        return 0;
-    }
-    for (size_t i = 0; warm && i < nh && !interp_stopped(st->in); i++)
-        if (i != h)
+    for (size_t attempt = 0; attempt <= nh; attempt++) {
+        int opened = interp_open_page(st->in);
+        stub_after_handler(st);
+        if (!opened) {
+            snprintf(err, errlen, "OnOpenPage: %s", interp_error(st->in));
+            return 0;
+        }
+        if (interp_stopped(st->in))
+            return 2;
+        int restart = 0;
+        for (size_t i = 0; warm && i < nh && !restart; i++) {
+            if (i == h || leaves[i])
+                continue;
             call_handler(st, hs[i].at, pg, val);
-    if (interp_stopped(st->in))
-        return 1;
-    int ok = call_handler(st, hs[h].at, pg, val);
-    if (!ok)
-        snprintf(err, errlen, "%s", interp_error(st->in));
-    return ok;
+            if (interp_stopped(st->in))
+                leaves[i] = 1, restart = 1;
+        }
+        if (restart)
+            continue;
+        int ok = call_handler(st, hs[h].at, pg, val);
+        if (!ok)
+            snprintf(err, errlen, "%s", interp_error(st->in));
+        return ok;
+    }
+    snprintf(err, errlen, "warm-up did not settle");
+    return 0;
 }
 
 /* Event arguments are ids/coordinates the stub cannot know, and handlers depend on what earlier
@@ -550,16 +583,25 @@ static void run_handler(Stub *st, const char *page, const Handler *hs, size_t nh
 {
     static const int32_t vals[3] = {0, 3, 10};
     char err[300], first[300] = "";
+    unsigned char *leaves = calloc(nh + 1, 1);
     for (int warm = 0; warm < 2; warm++)
         for (int k = 0; k < 3; k++) {
-            if (try_handler(st, hs, nh, h, pg, vals[k], warm, err, sizeof err)) {
+            int r = try_handler(st, hs, nh, h, pg, vals[k], warm, leaves, err, sizeof err);
+            if (r == 2) {
+                st->not_run++;
+                free(leaves);
+                return;
+            }
+            if (r) {
                 if (k || warm)
                     ++*dep;
+                free(leaves);
                 return;
             }
             if (!first[0])
                 snprintf(first, sizeof first, "%s", err);
         }
+    free(leaves);
     if (strstr(first, "negative index")) { /* needs game state the stub cannot produce */
         ++*dep;
         printf("state %s %s: %s\n", page, hs[h].what, first);
@@ -591,71 +633,64 @@ static int scriptrun_page(Stub *st, const char *name, const PrjFile *prj, int *h
         free(data);
         return 0;
     }
-    PreComponent *pc = calloc(pg.ncomponents + 1, sizeof *pc);
-    size_t total = 0;
-    for (size_t i = 0; i < pg.ncomponents; i++)
-        total += pg.components[i].nevents;
-    const uint8_t **evn = calloc(total + 1, sizeof *evn);
-    size_t *evl = calloc(total + 1, sizeof *evl);
+    PreList l;
     CompTable ct;
     PreResult pre;
     memset(&pre, 0, sizeof pre);
-    int ok = pc && evn && evl && comptable_build(&pg, &ct) == 0;
-    if (ok) {
-        size_t k = 0;
-        for (size_t i = 0; i < pg.ncomponents; i++) {
-            pc[i].name = (const uint8_t *)pg.components[i].name;
-            pc[i].name_len = strlen(pg.components[i].name);
-            pc[i].events = evn + k;
-            pc[i].event_lens = evl + k;
-            pc[i].nevents = pg.components[i].nevents;
-            for (uint32_t e = 0; e < pg.components[i].nevents; e++, k++) {
-                evn[k] = pg.components[i].events[e].name;
-                evl[k] = pg.components[i].events[e].name_len;
-            }
-        }
-        if (precompile(pg.script, pg.script_len, pc, pg.ncomponents, &pre) != 0) {
-            printf("FAIL %s precompile: %s\n", name, pre.err);
-            ++*bad;
-            ok = 0;
-        }
+    memset(&ct, 0, sizeof ct);
+    int ok = prelist_build(&l, &pg, NULL) == 0 && comptable_build(&pg, &ct) == 0;
+    if (ok && precompile(pg.script, pg.script_len, l.pc, l.n, &pre) != 0) {
+        printf("FAIL %s precompile: %s\n", name, pre.err);
+        ++*bad;
+        ok = 0;
     }
+    prelist_free(&l);
     if (ok) {
-        /* fresh globals per page, as after the project load */
+        /* fresh globals and no group per page, as after the project load */
         interp_load_project(st->in, prj->script, prj->script_len);
+        st->page = &pg;
+        st->page_comps = &ct;
+        st->page_pre = &pre;
         stub_unload_group(st);
-        st->pre = &pre;
-        interp_set_page(st->in, pg.script, pg.script_len, &pre, ct.sc, ct.n);
         interp_set_step_limit(st->in, 5000000);
-        if (!interp_open_page(st->in)) {
+        int opened = interp_open_page(st->in);
+        stub_after_handler(st);
+        if (!opened) {
             printf("FAIL %s OnOpenPage: %s\n", name, interp_error(st->in));
             ++*bad;
         } else {
             ++*handlers;
             interp_set_step_limit(st->in, 0);
-            size_t nh = 0, cap = EV_COUNT + pre.nevent_offsets;
+            /* handlers bound now: page events, page components, and the group's components if
+             * OnOpenPage loaded one (their tables persist while the same group stays loaded) */
+            const PreResult *cur = st->pre;
+            const BdfPage *src[2] = {&pg, st->have_grp ? &st->grp.comps : NULL};
+            size_t nh = 0, cap = EV_COUNT + cur->nevent_offsets;
             Handler *hs = calloc(cap + 1, sizeof *hs);
             for (int e = 0; hs && e < EV_COUNT; e++) {
-                if (e == EV_ONOPENPAGE || e == EV_ONCLOSEPAGE || !pre.handlers[e])
+                if (e == EV_ONOPENPAGE || e == EV_ONCLOSEPAGE || !cur->handlers[e])
                     continue;
-                hs[nh].at = pre.handlers[e];
+                hs[nh].at = cur->handlers[e];
                 snprintf(hs[nh++].what, sizeof hs->what, "%s", pre_event_names[e]);
             }
             size_t base = 0;
-            for (size_t i = 0; hs && i < pg.ncomponents; i++) {
-                for (size_t e = 0; e < pg.components[i].nevents; e++) {
-                    uint32_t at = pre.event_offsets[base + e];
-                    if (!at)
-                        continue;
-                    hs[nh].at = at;
-                    snprintf(hs[nh++].what, sizeof hs->what, "%s.%.*s", pg.components[i].name,
-                             (int)pg.components[i].events[e].name_len,
-                             (const char *)pg.components[i].events[e].name);
+            for (int g = 0; g < 2; g++)
+                for (size_t i = 0; hs && src[g] && i < src[g]->ncomponents; i++) {
+                    const BdfComponent *c = &src[g]->components[i];
+                    for (size_t e = 0; e < c->nevents; e++) {
+                        uint32_t at = base + e < cur->nevent_offsets ? cur->event_offsets[base + e] : 0;
+                        if (!at)
+                            continue;
+                        hs[nh].at = at;
+                        snprintf(hs[nh++].what, sizeof hs->what, "%s.%.*s", c->name, (int)c->events[e].name_len,
+                                 (const char *)c->events[e].name);
+                        if (g)
+                            st->group_handlers++;
+                    }
+                    base += c->nevents;
                 }
-                base += pg.components[i].nevents;
-            }
-            if (pre.handlers[EV_ONCLOSEPAGE]) { /* last, so warm runs do not close the page first */
-                hs[nh].at = pre.handlers[EV_ONCLOSEPAGE];
+            if (cur->handlers[EV_ONCLOSEPAGE]) { /* last, so warm runs do not close the page first */
+                hs[nh].at = cur->handlers[EV_ONCLOSEPAGE];
                 snprintf(hs[nh++].what, sizeof hs->what, "%s", pre_event_names[EV_ONCLOSEPAGE]);
             }
             for (size_t h = 0; h < nh; h++) {
@@ -666,15 +701,14 @@ static int scriptrun_page(Stub *st, const char *name, const PrjFile *prj, int *h
         }
         interp_set_step_limit(st->in, 0);
         stub_unload_group(st);
+        st->page = NULL;
+        st->page_comps = NULL;
+        st->page_pre = NULL;
         st->pre = NULL;
         interp_set_page(st->in, NULL, 0, NULL, NULL, 0);
     }
-    if (ct.sc)
-        comptable_free(&ct);
+    comptable_free(&ct);
     precompile_free(&pre);
-    free(pc);
-    free(evn);
-    free(evl);
     bdf_free(&pg);
     free(data);
     return 1;
@@ -709,8 +743,9 @@ static int cmd_scriptrun(Vfs *v, const char *only)
             continue;
         pages += scriptrun_page(&st, name, &prj, &handlers, &bad, &argdep);
     }
-    printf("%d pages, %d handlers run, %d failures, %d pass only with other arguments or after other events; %lu component calls; built-ins:",
-           pages, handlers, bad, argdep, st.comp_calls);
+    printf("%d pages, %d handlers run (%lu of group components), %d failures, %d pass only with other arguments "
+           "or after other events, %lu not reachable (OnOpenPage leaves the page); %lu component calls; built-ins:",
+           pages, handlers, st.group_handlers, bad, argdep, st.not_run, st.comp_calls);
     static const char *const bn[18] = {"MessageBox", "Random", "FadeScreen", "LoadPage", "Exit", "SetTimer",
                                        "SetCursor", "CreateDirectSound", "ReleaseDirectSound", "EnableScreen",
                                        "DisableScreen", "ShowBuffer", "IsProject", "Debug", "LoadGroup",

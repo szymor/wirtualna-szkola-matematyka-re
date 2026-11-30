@@ -138,6 +138,23 @@ the 640×480 top-left of the desktop, no window frame. This matches the `PAGE1` 
   methods and user functions (prefix match). Group components are stored as `Group.<name>` [data].
 - A negative array index is not checked anywhere; the original then uses memory before the element
   table or the table itself as the object (undefined; the port reports an error).
+- Events (script.md §5e): view message map at 0x4337f8 (`WM_TIMER` 0x40ccc0, buttons 0x40d8b0 /
+  0x40da50 / 0x40df10, double click 0x40d610, mouse move 0x40db40, keys 0x40ed60 / 0x40f000,
+  `WM_CHAR` 0x40eec0); page-event wrappers 0x410890…0x411300 (+ `OnMouseMoveStart` 0x410900, missed by
+  auto-analysis); component event sink 0x42a850 with 50 stubs. `OnRButtonDown` is never dispatched.
+  `OnKeyDown` fires on auto-repeat and at key release, not on the first press.
+- Groups (script.md §6): `LoadGroup` 0x412750 skips a group whose `CFile::GetFileName` equals the
+  argument (case-sensitive), else reloads via 0x408710 and re-runs the precompiler 0x425fd0; the
+  group survives page changes (0x407c10); `CloseGroup` is deferred to `WM_TIMER` (0x40a980).
+  Precompiler pass 1 binds `Group.X.Event` against group components named `Group.X` (0x4268c0).
+- Comparison helpers (script.md §6): unsigned if either side is unsigned; a `BOOL` right operand
+  reduces the left operand to its sign-extended low byte. Ghidra's decompilation of the `==` helper
+  0x420830 shows float comparisons that the instructions do not do — read the jump tables.
+- View/engine (engine.md): housekeeping timer id 1 / 100 ms set in the view's `OnCreate`
+  [0x40c17b]; script timer id 5 [0x40eb30]; `FadeScreen` 0x40eaf0 → palette fade 0x40e230 (blocking,
+  calibrated with `GetTickCount`) or dissolves 0x40e890 (`rand()` per block); `SetCursor` 0x40eba0
+  (software cursor from the group's list). VideoHolder.dll plays through `MCIWndCreateA` (style
+  0x80001f0a) with a subclassed WndProc 0x10003470 (L/R button → `MouseClickOn`).
 - The constructor of the script object calls `srand(time(0))` **[guess: MSVCRT imports at
   0x43d100/0x43d0fc, to be confirmed with the `Random` built-in]**.
 
@@ -152,7 +169,7 @@ the 640×480 top-left of the desktop, no window frame. This matches the `PAGE1` 
 
 ## Viewer check against the original (M1, M2)
 
-`build/wsm --shot out.bmp YDP_WS_MAT.iso PAGE3.BDF` compared with the Wine screenshot of the
+`build/wsm-view --shot out.bmp YDP_WS_MAT.iso PAGE3.BDF` compared with the Wine screenshot of the
 player-name screen (`run.sh 110`, top-left 640×480), exact RGB comparison **[obs]**:
 
 | Render | Differing pixels | Where |

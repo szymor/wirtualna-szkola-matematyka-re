@@ -61,6 +61,14 @@ typedef struct {
     uint32_t comp, index; /* component index in the list, video index within it */
 } BdfTVideo;
 
+/* VideoHolder movie: 0x6c-byte record (+0x20 title) and the AVI file name [code 0x1000336e]. */
+typedef struct {
+    const uint8_t *rec;
+    const uint8_t *file; /* not NUL-terminated */
+    uint32_t file_len;
+    uint32_t comp, index; /* component index in the list, movie index within it */
+} BdfMovie;
+
 typedef struct {
     const uint8_t *name; /* event name (not NUL-terminated) */
     uint32_t name_len;
@@ -98,6 +106,8 @@ typedef struct {
     size_t nsprite_images;
     BdfTVideo *tvideos;
     size_t ntvideos;
+    BdfMovie *movies;
+    size_t nmovies;
     BdfSprite *sprites;
     size_t nsprites;
     const uint8_t *script; /* CP1250 source text */

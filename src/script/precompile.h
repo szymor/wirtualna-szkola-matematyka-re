@@ -29,7 +29,8 @@ typedef struct {
     uint32_t offset, type; /* name offset, index into pre_type_names */
 } PreFunc;
 
-/* One component as the precompiler sees it: script name and event names. */
+/* One component as the precompiler sees it: script name and event names. Callers pass the page's
+ * components followed by those of the loaded group (named "Group.<name>"). */
 typedef struct {
     const uint8_t *name;
     size_t name_len;

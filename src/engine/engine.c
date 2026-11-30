@@ -1,0 +1,986 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Engine: document/view behaviour of WSMatem.exe as traced in docs/script.md §5e, §6 and
+ * docs/engine.md. Addresses are in WSMatem.exe unless noted. */
+#include "engine/engine.h"
+
+#include "formats/bdf.h"
+#include "formats/grp.h"
+#include "media/avi.h"
+#include "media/indeo.h"
+#include "script/bind.h"
+#include "script/interp.h"
+#include "script/precompile.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define W ENGINE_W
+#define H ENGINE_H
+#define MAX_COMPS 128
+#define HOUSEKEEPING_MS 100 /* view timer id 1 [code 0x40c17b] */
+#define MOUSE_STOP_MS 500   /* [code 0x40db50] */
+
+enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO };
+
+typedef struct {
+    const BdfComponent *bc;
+    int cls, group;
+    size_t index;      /* in its own list */
+    size_t event_base; /* first slot in the precompiler's event table */
+} Comp;
+
+/* VideoHolder movie in its MCI window [VideoHolder.dll 0x10003c70, 0x10003b90]. */
+typedef struct {
+    int active;        /* window exists (from Play until Stop/page change) */
+    int comp;          /* page component index */
+    uint32_t index;    /* movie index within the component (event argument) */
+    uint8_t *file;
+    AviFile avi;
+    IndeoDecoder *dec;
+    uint8_t *rgb;      /* current picture, avi.width x avi.height */
+    size_t shown;      /* frames decoded */
+    size_t audio_sent; /* audio chunks queued */
+    uint64_t start;
+    int ended;
+} Movie;
+
+typedef struct {
+    int kind, x, y;
+    int key, down;
+    uint32_t vk;
+} Input;
+
+struct Engine {
+    Vfs *vfs;
+    EngineHost host;
+    uint32_t lcg;
+    Interp *in;
+    uint8_t *prj_data;
+    PrjFile prj;
+    int have_prj;
+    /* page */
+    uint8_t *page_data;
+    BdfPage page;
+    int have_page, loaded;
+    char page_name[64];
+    CompTable page_ct;
+    /* group */
+    int have_grp;
+    char grp_name[64];
+    uint8_t *grp_data;
+    GrpFile grp;
+    CompTable grp_ct;
+    /* precompiler tables in use (page + group components) */
+    PreResult pre;
+    int have_pre;
+    Comp comps[MAX_COMPS];
+    size_t ncomps;
+    /* deferred actions, run on the next WM_TIMER [code 0x40ccc0] */
+    char msgbox[256];
+    int msgbox_pending, close_group_pending, page_change_pending;
+    char next_page[64];
+    /* timers */
+    uint64_t now, hk_next, script_next;
+    uint32_t script_period;
+    /* FadeScreen 0/1 [code 0x40e230]: blocking in the original; input waits in a queue */
+    int fade_active, fade_kind, faded_out;
+    uint64_t fade_start;
+    uint32_t fade_ms;
+    Input queue[64];
+    size_t nqueue;
+    /* screen */
+    int screen_enabled;
+    uint8_t frame[W * H], frozen[W * H];
+    int have_frozen;
+    /* cursor [code 0x40eba0] */
+    int cursor;
+    uint32_t cursor_frame;
+    int mx, my;
+    /* input state [code 0x40ed60, 0x40f000, 0x40db40] */
+    uint32_t held_key;
+    uint64_t move_deadline;
+    int move_stopped;
+    Movie mv;
+    int finished;
+    char err[320];
+    EngineStats st;
+    char unimpl[32][48];
+    size_t nunimpl;
+};
+
+/* ------------------------------------------------------------------ helpers ------------------ */
+
+static void elog(Engine *e, const char *fmt, ...)
+{
+    if (!e->host.log)
+        return;
+    char buf[400];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    e->host.log(e->host.ud, buf);
+}
+
+static void fail(Engine *e, const char *fmt, ...)
+{
+    if (e->finished && e->err[0])
+        return;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(e->err, sizeof e->err, fmt, ap);
+    va_end(ap);
+    e->finished = 1;
+    elog(e, "error: %s", e->err);
+}
+
+static int ieq(const char *a, const char *b)
+{
+    for (; *a && *b; a++, b++) {
+        int x = (unsigned char)*a, y = (unsigned char)*b;
+        if (x >= 'a' && x <= 'z')
+            x -= 32;
+        if (y >= 'a' && y <= 'z')
+            y -= 32;
+        if (x != y)
+            return 0;
+    }
+    return *a == *b;
+}
+
+/* "page1.bdf" → "DATA/PAGE1.BDF" (the disc's names are upper case). */
+static void data_path(char *out, size_t n, const char *name)
+{
+    snprintf(out, n, "DATA/%s", name);
+    for (char *q = out; *q; q++)
+        if (*q >= 'a' && *q <= 'z')
+            *q -= 32;
+}
+
+static int read_data(Engine *e, const char *name, uint8_t **data, size_t *len)
+{
+    char path[300], err[256];
+    data_path(path, sizeof path, name);
+    if (vfs_read(e->vfs, path, data, len, err, sizeof err) != 0) {
+        elog(e, "%s: %s", path, err);
+        return -1;
+    }
+    return 0;
+}
+
+static int cls_of(const BdfComponent *c)
+{
+    if (strcmp(c->cls, "VideoHolder") == 0)
+        return CL_VIDEO;
+    if (strcmp(c->cls, "SpriteHolder") == 0)
+        return CL_SPRITE;
+    if (strcmp(c->cls, "BitmapHolder") == 0)
+        return CL_BITMAP;
+    if (strcmp(c->cls, "TransparentVideoHolder") == 0)
+        return CL_TVIDEO;
+    return CL_OTHER;
+}
+
+static void rebuild_comps(Engine *e)
+{
+    const BdfPage *src[2] = {e->have_page ? &e->page : NULL, e->have_grp ? &e->grp.comps : NULL};
+    size_t base = 0;
+    e->ncomps = 0;
+    for (int g = 0; g < 2; g++)
+        for (size_t i = 0; src[g] && i < src[g]->ncomponents && e->ncomps < MAX_COMPS; i++) {
+            Comp *c = &e->comps[e->ncomps++];
+            c->bc = &src[g]->components[i];
+            c->cls = cls_of(c->bc);
+            c->group = g;
+            c->index = i;
+            c->event_base = base;
+            base += c->bc->nevents;
+        }
+}
+
+static Comp *find_comp(Engine *e, int group, size_t index)
+{
+    for (size_t i = 0; i < e->ncomps; i++)
+        if (e->comps[i].group == group && e->comps[i].index == index)
+            return &e->comps[i];
+    return NULL;
+}
+
+/* Re-runs the precompiler over the page script with page + group components [code 0x425fd0]. */
+static int precompile_all(Engine *e)
+{
+    PreList l;
+    PreResult pre;
+    memset(&pre, 0, sizeof pre);
+    if (prelist_build(&l, &e->page, e->have_grp ? &e->grp.comps : NULL) != 0) {
+        fail(e, "out of memory");
+        return -1;
+    }
+    int rc = precompile(e->page.script, e->page.script_len, l.pc, l.n, &pre);
+    prelist_free(&l);
+    if (rc != 0) {
+        fail(e, "%s", pre.err);
+        precompile_free(&pre);
+        return -1;
+    }
+    /* swap; the interpreter holds no table pointers across a call (docs/script.md §6) */
+    PreResult old = e->pre;
+    int had = e->have_pre;
+    e->pre = pre;
+    e->have_pre = 1;
+    rebuild_comps(e);
+    interp_set_page(e->in, e->page.script, e->page.script_len, &e->pre, e->page_ct.sc, e->page_ct.n);
+    interp_set_groups(e->in, e->have_grp ? e->grp_ct.sc : NULL, e->have_grp ? e->grp_ct.n : 0);
+    if (had)
+        precompile_free(&old);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ movies ------------------- */
+
+static void movie_stop(Engine *e)
+{
+    Movie *m = &e->mv;
+    if (!m->active)
+        return;
+    indeo_free(m->dec);
+    avi_close(&m->avi);
+    free(m->file);
+    free(m->rgb);
+    memset(m, 0, sizeof *m);
+    if (e->host.audio_clear)
+        e->host.audio_clear(e->host.ud);
+}
+
+static void movie_start(Engine *e, const Comp *c, int32_t index)
+{
+    movie_stop(e);
+    const BdfPage *pg = c->group ? &e->grp.comps : &e->page;
+    const BdfMovie *bm = NULL;
+    for (size_t i = 0; i < pg->nmovies; i++)
+        if (pg->movies[i].comp == c->index && (int32_t)pg->movies[i].index == index)
+            bm = &pg->movies[i];
+    if (!bm) {
+        elog(e, "%s.Play(%d): no such movie", c->bc->name, index);
+        return;
+    }
+    char name[80], err[200];
+    snprintf(name, sizeof name, "%.*s", (int)bm->file_len, (const char *)bm->file);
+    Movie *m = &e->mv;
+    size_t len;
+    if (read_data(e, name, &m->file, &len) != 0)
+        return;
+    if (avi_open(&m->avi, m->file, len, err, sizeof err) != 0) {
+        elog(e, "%s: %s", name, err);
+        free(m->file);
+        m->file = NULL;
+        return;
+    }
+    m->rgb = calloc((size_t)m->avi.width * m->avi.height, 3);
+    m->dec = indeo_new(m->avi.width, m->avi.height, err, sizeof err);
+    if (!m->dec)
+        elog(e, "%s: %s", name, err);
+    m->active = 1;
+    m->comp = (int)(c - e->comps);
+    m->index = (uint32_t)index;
+    m->start = e->now;
+}
+
+static void fire_event(Engine *e, const Comp *c, const char *name, const int32_t *args, int nargs);
+
+static void movie_update(Engine *e)
+{
+    Movie *m = &e->mv;
+    if (!m->active || m->ended)
+        return;
+    uint64_t t = e->now - m->start;
+    uint64_t us = m->avi.usec_per_frame ? m->avi.usec_per_frame : 100000;
+    size_t want = (size_t)(t * 1000 / us) + 1;
+    if (want > m->avi.nframes)
+        want = m->avi.nframes;
+    while (m->shown < want) {
+        const AviChunk *f = &m->avi.frames[m->shown++];
+        if (m->dec && m->rgb)
+            indeo_decode(m->dec, f->data, f->len, m->rgb);
+    }
+    /* sound: keep ~0.5 s queued ahead of the picture */
+    if (m->avi.audio_rate && m->avi.audio_bits == 16 && e->host.audio) {
+        uint64_t sent_ms = 0;
+        for (size_t i = 0; i < m->audio_sent; i++)
+            sent_ms += (uint64_t)m->avi.audio[i].len * 1000 / (m->avi.audio_rate * 2 * m->avi.audio_channels);
+        while (m->audio_sent < m->avi.naudio && sent_ms < t + 500) {
+            const AviChunk *a = &m->avi.audio[m->audio_sent++];
+            e->host.audio(e->host.ud, (const int16_t *)a->data, a->len / 2 / m->avi.audio_channels,
+                          (int)m->avi.audio_rate, (int)m->avi.audio_channels);
+            sent_ms += (uint64_t)a->len * 1000 / (m->avi.audio_rate * 2 * m->avi.audio_channels);
+        }
+    }
+    if (t * 1000 >= (uint64_t)m->avi.nframes * us) {
+        /* MCIWNDM_NOTIFYMODE → stopped: the TheEnd event; the window keeps the last picture */
+        m->ended = 1;
+        int32_t arg = (int32_t)m->index;
+        fire_event(e, &e->comps[m->comp], "TheEnd", &arg, 1);
+    }
+}
+
+static int movie_covers(const Engine *e, int x, int y)
+{
+    const Movie *m = &e->mv;
+    return m->active && x >= 0 && y >= 0 && (uint32_t)x < m->avi.width && (uint32_t)y < m->avi.height;
+}
+
+/* ------------------------------------------------------------------ script calls ------------- */
+
+static int check(Engine *e, int ok)
+{
+    if (!ok)
+        fail(e, "Script code error: %s", interp_error(e->in));
+    return ok;
+}
+
+static void call_handler(Engine *e, uint32_t at, const int32_t *args, int nargs)
+{
+    if (!at || !e->loaded || e->finished)
+        return;
+    e->st.handlers++;
+    check(e, interp_call(e->in, at, args, nargs));
+}
+
+static void page_event(Engine *e, int ev, const int32_t *args, int nargs)
+{
+    if (e->have_pre)
+        call_handler(e, e->pre.handlers[ev], args, nargs);
+}
+
+/* Component event [code 0x42a850]: bound handler of the event with this name, int arguments. */
+static void fire_event(Engine *e, const Comp *c, const char *name, const int32_t *args, int nargs)
+{
+    if (!e->have_pre)
+        return;
+    size_t n = strlen(name);
+    for (uint32_t i = 0; i < c->bc->nevents; i++) {
+        const BdfEvent *ev = &c->bc->events[i];
+        if (ev->name_len == n && memcmp(ev->name, name, n) == 0) {
+            size_t slot = c->event_base + i;
+            if (slot < e->pre.nevent_offsets)
+                call_handler(e, e->pre.event_offsets[slot], args, nargs);
+            return;
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ pages and groups --------- */
+
+static void free_group(Engine *e)
+{
+    if (!e->have_grp)
+        return;
+    e->have_grp = 0;
+    interp_set_groups(e->in, NULL, 0);
+    rebuild_comps(e);
+    comptable_free(&e->grp_ct);
+    grp_free(&e->grp);
+    free(e->grp_data);
+    e->grp_data = NULL;
+    if (e->cursor >= 0)
+        e->cursor = -1; /* the cursors belong to the group [code 0x40a980] */
+}
+
+/* LoadGroup [code 0x412750]: same file name (case-sensitive) → nothing to load. */
+static int load_group(Engine *e, const char *name, char *err, size_t errlen)
+{
+    if (e->have_grp && strcmp(e->grp_name, name) == 0)
+        return 1;
+    uint8_t *data;
+    size_t len;
+    GrpFile g;
+    CompTable ct;
+    if (read_data(e, name, &data, &len) != 0) {
+        snprintf(err, errlen, "Can't open group file %s", name);
+        return 0;
+    }
+    if (grp_parse(data, len, &g, NULL, err, errlen) != 0) {
+        free(data);
+        return 0;
+    }
+    if (comptable_build(&g.comps, &ct) != 0) {
+        grp_free(&g);
+        free(data);
+        snprintf(err, errlen, "out of memory");
+        return 0;
+    }
+    free_group(e);
+    e->grp = g;
+    e->grp_data = data;
+    e->grp_ct = ct;
+    e->have_grp = 1;
+    snprintf(e->grp_name, sizeof e->grp_name, "%s", name);
+    return precompile_all(e) == 0;
+}
+
+/* Page change [code 0x407c10] (also the first page). */
+static void open_page(Engine *e, const char *name)
+{
+    e->script_period = 0; /* KillTimer */
+    if (e->have_page && ieq(name, e->page_name))
+        return;
+    uint8_t *data;
+    size_t len;
+    char err[256];
+    BdfPage pg;
+    CompTable ct;
+    if (read_data(e, name, &data, &len) != 0) {
+        fail(e, "Can't open page data file: %s", name);
+        return;
+    }
+    if (bdf_parse(data, len, &pg, NULL, err, sizeof err) != 0) {
+        free(data);
+        fail(e, "Can't open page data file: %s (%s)", name, err);
+        return;
+    }
+    if (comptable_build(&pg, &ct) != 0) {
+        bdf_free(&pg);
+        free(data);
+        fail(e, "out of memory");
+        return;
+    }
+    movie_stop(e);
+    uint8_t *old_data = e->page_data;
+    BdfPage old_page = e->page;
+    CompTable old_ct = e->page_ct;
+    int had_page = e->have_page;
+    e->page_data = data;
+    e->page = pg;
+    e->page_ct = ct;
+    e->have_page = 1;
+    snprintf(e->page_name, sizeof e->page_name, "%s", name);
+    if (precompile_all(e) != 0)
+        return;
+    if (had_page) {
+        comptable_free(&old_ct);
+        bdf_free(&old_page);
+        free(old_data);
+    }
+    e->st.page_changes++;
+    elog(e, "page %s", name);
+    e->loaded = 1;
+    e->st.handlers++;
+    check(e, interp_open_page(e->in));
+}
+
+/* ------------------------------------------------------------------ script host -------------- */
+
+static void note_unimplemented(Engine *e, const char *comp, const char *method)
+{
+    char key[48];
+    snprintf(key, sizeof key, "%.20s.%.24s", comp, method);
+    e->st.unimplemented_calls++;
+    for (size_t i = 0; i < e->nunimpl; i++)
+        if (strcmp(e->unimpl[i], key) == 0)
+            return;
+    if (e->nunimpl < 32)
+        snprintf(e->unimpl[e->nunimpl++], sizeof e->unimpl[0], "%s", key);
+    elog(e, "not implemented yet: %s", key);
+}
+
+static void fade_begin(Engine *e, int kind, int32_t ms)
+{
+    if (kind == 0 && e->faded_out)
+        return; /* already faded out [code 0x40e230] */
+    e->fade_active = 1;
+    e->fade_kind = kind;
+    e->fade_start = e->now;
+    e->fade_ms = ms > 0 ? (uint32_t)ms : 0;
+}
+
+static int host_rand(void *ud);
+
+static int host_builtin(void *ud, int index, Value *args, int nargs, Value *ret, char *err, size_t errlen)
+{
+    Engine *e = ud;
+    int32_t a0 = nargs > 0 ? value_int(&args[0]) : 0, a1 = nargs > 1 ? value_int(&args[1]) : 0;
+    switch (index) {
+    case 0: /* MessageBox: the first text is kept until the next timer tick */
+        if (!e->msgbox_pending && nargs && args[0].str) {
+            snprintf(e->msgbox, sizeof e->msgbox, "%s", args[0].str);
+            e->msgbox_pending = 1;
+        }
+        return 1;
+    case 2: /* FadeScreen(kind, ms[, x]) [code 0x40eaf0] */
+        if (a0 == 0 || a0 == 1) {
+            fade_begin(e, a0, a1);
+        } else if (a0 >= 2 && a0 <= 5) {
+            /* random-block dissolve [code 0x40e890]: drawn at once here; the rand() calls are
+             * kept so that Random() continues the same sequence */
+            int bw = W, bh = H, blk = a1 ? a1 : (W < H ? W : H);
+            int n = (bw / blk) * (bh / blk);
+            for (int i = 0; i < 2 * n; i++)
+                host_rand(e);
+        }
+        return 1;
+    case 3: /* LoadPage(name) */
+        if (nargs && args[0].str)
+            snprintf(e->next_page, sizeof e->next_page, "%s", args[0].str);
+        movie_stop(e); /* components are notified (vtable +0x40) */
+        e->page_change_pending = 1;
+        return 2;
+    case 4: /* Exit */
+        e->finished = 1;
+        return 2;
+    case 5: /* SetTimer(ms) [code 0x40eb30] */
+        e->script_period = a0 > 0 ? (uint32_t)a0 : 0;
+        e->script_next = e->now + e->script_period;
+        return 1;
+    case 6: /* SetCursor(i) [code 0x40eba0] */
+        e->cursor = a0;
+        e->cursor_frame = 0;
+        return 1;
+    case 9: /* EnableScreen */
+        e->screen_enabled = 1;
+        return 1;
+    case 10: /* DisableScreen: the screen keeps its picture */
+        if (e->screen_enabled) {
+            memcpy(e->frozen, e->frame, sizeof e->frozen);
+            e->have_frozen = 1;
+        }
+        e->screen_enabled = 0;
+        return 1;
+    case 12: /* IsProject */
+        ret->type = T_INT;
+        ret->bits = 1;
+        return 1;
+    case 14: /* LoadGroup */
+        if (nargs && args[0].str && !load_group(e, args[0].str, err, errlen))
+            return 0;
+        return 1;
+    case 15: /* CloseGroup: on the next timer tick */
+        e->close_group_pending = 1;
+        return 1;
+    default: /* Random (computed by the interpreter), CreateDirectSound, ReleaseDirectSound,
+              * ShowBuffer, Debug, SetDisplayMode, PrintBuffer */
+        return 1;
+    }
+}
+
+static int host_component(void *ud, int group, int comp, const char *method, Value *args, int nargs, char *err,
+                          size_t errlen)
+{
+    (void)err, (void)errlen;
+    Engine *e = ud;
+    Comp *c = find_comp(e, group, (size_t)comp);
+    if (!c)
+        return 1;
+    if (c->cls == CL_VIDEO && strcmp(method, "Play") == 0 && nargs >= 1) {
+        movie_start(e, c, value_int(&args[0]));
+        return 1;
+    }
+    if (c->cls == CL_VIDEO && strcmp(method, "Stop") == 0) {
+        movie_stop(e);
+        return 1;
+    }
+    note_unimplemented(e, c->bc->name, method);
+    return 1;
+}
+
+static int host_rand(void *ud)
+{
+    Engine *e = ud;
+    if (e->host.rand)
+        return e->host.rand(e->host.ud);
+    e->lcg = e->lcg * 214013u + 2531011u; /* MSVCRT */
+    return (int)((e->lcg >> 16) & 0x7fff);
+}
+
+static int host_storage(void *ud, int method, Var *obj, const char *name, Var *var, int32_t *ret)
+{
+    (void)method, (void)obj, (void)name, (void)var;
+    Engine *e = ud;
+    note_unimplemented(e, "CVarStorage", "*");
+    *ret = 0;
+    return 1;
+}
+
+static int host_close_page(void *ud)
+{
+    Engine *e = ud;
+    if (!e->have_pre || !e->pre.handlers[EV_ONCLOSEPAGE])
+        return 1;
+    e->st.handlers++;
+    return check(e, interp_call(e->in, e->pre.handlers[EV_ONCLOSEPAGE], NULL, 0));
+}
+
+/* ------------------------------------------------------------------ timers ------------------- */
+
+/* WM_TIMER [code 0x40ccc0]: deferred actions first (a group close or a page change ends the
+ * tick), then OnTimer for the script timer, then the animated cursor. */
+static void timer_tick(Engine *e, int script)
+{
+    e->st.ticks++;
+    if (e->msgbox_pending) {
+        elog(e, "MessageBox: %s", e->msgbox);
+        e->msgbox_pending = 0;
+    }
+    if (e->close_group_pending) {
+        e->close_group_pending = 0;
+        free_group(e);
+        return;
+    }
+    if (e->page_change_pending) {
+        e->page_change_pending = 0;
+        open_page(e, e->next_page);
+        return;
+    }
+    if (script && e->loaded && e->have_pre && e->pre.handlers[EV_ONTIMER]) {
+        e->st.handlers++;
+        /* re-entry guard +0x14e0; a failing OnTimer also kills the timer */
+        if (!check(e, interp_call(e->in, e->pre.handlers[EV_ONTIMER], NULL, 0)))
+            e->script_period = 0;
+    }
+    if (e->loaded && e->cursor >= 0 && e->have_grp && (size_t)e->cursor < e->grp.ncursors) {
+        uint32_t n = e->grp.cursors[e->cursor].frames;
+        e->cursor_frame = n ? (e->cursor_frame + 1) % n : 0;
+    }
+}
+
+static void replay_input(Engine *e);
+
+void engine_update(Engine *e, uint64_t now)
+{
+    if (now < e->now)
+        now = e->now;
+    e->now = now;
+    if (e->finished)
+        return;
+    movie_update(e);
+    if (e->fade_active) {
+        if (now - e->fade_start < e->fade_ms)
+            return; /* the original is inside its fade loop: no messages */
+        e->fade_active = 0;
+        e->faded_out = e->fade_kind == 0;
+        /* timers that fell due meanwhile deliver one WM_TIMER each (Windows coalesces them) */
+        if (e->hk_next < now)
+            e->hk_next = now;
+        if (e->script_period && e->script_next < now)
+            e->script_next = now;
+        replay_input(e);
+    }
+    for (int guard = 0; guard < 1000 && !e->finished; guard++) {
+        int script_due = e->script_period && e->script_next <= now;
+        int hk_due = e->hk_next <= now;
+        if (!script_due && !hk_due)
+            break;
+        if (script_due && (!hk_due || e->script_next <= e->hk_next)) {
+            e->script_next += e->script_period;
+            timer_tick(e, 1);
+        } else {
+            e->hk_next += HOUSEKEEPING_MS;
+            timer_tick(e, 0);
+        }
+        if (e->fade_active)
+            return;
+    }
+    /* mouse stop timeout, checked by the message loop [code 0x4054e0] */
+    if (!e->move_stopped && now > e->move_deadline && !e->fade_active) {
+        e->move_stopped = 1;
+        page_event(e, EV_ONMOUSEMOVESTOP, NULL, 0);
+    }
+}
+
+/* ------------------------------------------------------------------ input -------------------- */
+
+static void do_mouse(Engine *e, int kind, int x, int y)
+{
+    e->mx = x;
+    e->my = y;
+    if (movie_covers(e, x, y)) {
+        /* the MCI window takes the mouse; a left or right press is MouseClickOn
+         * [VideoHolder.dll 0x10003470] */
+        if (kind == EM_LDOWN || kind == EM_RDOWN || kind == EM_LDBLCLK) {
+            int32_t arg = (int32_t)e->mv.index;
+            fire_event(e, &e->comps[e->mv.comp], "MouseClickOn", &arg, 1);
+        }
+        return;
+    }
+    int inside = x >= 0 && y >= 0 && x < W && y < H; /* doc+0x108 [guess: the page rectangle] */
+    int32_t xy[2] = {x, y};
+    switch (kind) {
+    case EM_MOVE:
+        e->move_deadline = e->now + MOUSE_STOP_MS;
+        if (e->move_stopped) {
+            e->move_stopped = 0;
+            page_event(e, EV_ONMOUSEMOVESTART, NULL, 0);
+        }
+        break;
+    case EM_LDOWN:
+        if (inside)
+            page_event(e, EV_ONLBUTTONDOWN, xy, 2);
+        break;
+    case EM_LUP:
+        if (inside)
+            page_event(e, EV_ONLBUTTONUP, xy, 2);
+        break;
+    case EM_RUP:
+        if (inside)
+            page_event(e, EV_ONRBUTTONUP, xy, 2);
+        break;
+    default: /* WM_RBUTTONDOWN has no handler; a double click goes to the components only */
+        break;
+    }
+}
+
+/* Keys [code 0x40ed60 / 0x40f000]: OnKeyDown fires on auto-repeat and at release. */
+static void do_key(Engine *e, int down, uint32_t vk)
+{
+    int32_t arg = (int32_t)vk;
+    if (down) {
+        if (e->held_key == vk)
+            page_event(e, EV_ONKEYDOWN, &arg, 1);
+        e->held_key = vk;
+    } else {
+        if (e->held_key) {
+            page_event(e, EV_ONKEYDOWN, &arg, 1);
+            e->held_key = 0;
+        }
+        page_event(e, EV_ONKEYUP, &arg, 1);
+    }
+}
+
+static void replay_input(Engine *e)
+{
+    size_t n = e->nqueue;
+    Input q[64];
+    memcpy(q, e->queue, n * sizeof q[0]);
+    e->nqueue = 0;
+    for (size_t i = 0; i < n && !e->fade_active && !e->finished; i++) {
+        if (q[i].key)
+            do_key(e, q[i].down, q[i].vk);
+        else
+            do_mouse(e, q[i].kind, q[i].x, q[i].y);
+    }
+}
+
+static void enqueue(Engine *e, Input in)
+{
+    if (e->nqueue < sizeof e->queue / sizeof e->queue[0])
+        e->queue[e->nqueue++] = in;
+}
+
+void engine_mouse(Engine *e, int kind, int x, int y, uint64_t now)
+{
+    engine_update(e, now);
+    if (e->finished)
+        return;
+    if (e->fade_active) {
+        e->mx = x, e->my = y;
+        enqueue(e, (Input){kind, x, y, 0, 0, 0});
+        return;
+    }
+    do_mouse(e, kind, x, y);
+}
+
+void engine_key(Engine *e, int down, uint32_t vk, uint64_t now)
+{
+    engine_update(e, now);
+    if (e->finished)
+        return;
+    if (e->fade_active) {
+        enqueue(e, (Input){0, 0, 0, 1, down, vk});
+        return;
+    }
+    do_key(e, down, vk);
+}
+
+/* ------------------------------------------------------------------ rendering ---------------- */
+
+static void blit8(uint8_t *dst, int dx, int dy, const uint8_t *src, int w, int h, int stride, int bottom_up,
+                  int key)
+{
+    for (int y = 0; y < h; y++) {
+        int ty = dy + y;
+        if (ty < 0 || ty >= H)
+            continue;
+        const uint8_t *row = src + (size_t)(bottom_up ? h - 1 - y : y) * (size_t)stride;
+        for (int x = 0; x < w; x++) {
+            int tx = dx + x;
+            if (tx >= 0 && tx < W && row[x] != key)
+                dst[ty * W + tx] = row[x];
+        }
+    }
+}
+
+static void draw_sprites(uint8_t *f, const BdfPage *p)
+{
+    for (int depth = -16; depth <= 64; depth++)
+        for (size_t i = 0; i < p->nsprites; i++) {
+            const BdfSprite *s = &p->sprites[i];
+            BdfSpritePhase ph;
+            if (!s->visible || s->depth != depth || s->image >= p->nsprite_images ||
+                bdf_sprite_phase(&p->sprite_images[s->image], 0, &ph) != 0)
+                continue;
+            blit8(f, s->x, s->y, ph.pixels, (int)ph.frame_w, (int)ph.height,
+                  (int)(((ph.strip_w & 0xffff) + 3) & ~3u), 1, (int)(ph.key & 0xff));
+        }
+}
+
+/* The page as stored (background DIB, visible sprites in depth order) [obs: viewer check, M2];
+ * component state changes are M5. */
+static void compose(Engine *e)
+{
+    memset(e->frame, 0, sizeof e->frame);
+    if (!e->have_page)
+        return;
+    const BdfPage *p = &e->page;
+    if (p->has_dib && p->dib.bpp == 8 && p->dib.compression == 0) {
+        int h = p->dib.height < 0 ? -p->dib.height : p->dib.height;
+        int stride = ((p->dib.width * 8 + 31) >> 3) & ~3;
+        blit8(e->frame, 0, 0, p->dib.bits, p->dib.width, h, stride, p->dib.height > 0, -1);
+    }
+    draw_sprites(e->frame, p);
+    if (e->have_grp)
+        draw_sprites(e->frame, &e->grp.comps);
+}
+
+static void draw_cursor(Engine *e, uint8_t *f)
+{
+    if (e->cursor < 0 || !e->have_grp || (size_t)e->cursor >= e->grp.ncursors)
+        return;
+    const GrpCursor *c = &e->grp.cursors[e->cursor];
+    int stride = (int)((c->strip_w + 3) & ~3u);
+    uint32_t fr = c->frames ? e->cursor_frame % c->frames : 0;
+    /* frames side by side; rows bottom-up like the other strips [guess, as sprites] */
+    for (uint32_t y = 0; y < c->height; y++) {
+        int ty = e->my - (int)c->hot_y + (int)y;
+        if (ty < 0 || ty >= H)
+            continue;
+        const uint8_t *row = c->pixels + (size_t)(c->height - 1 - y) * (size_t)stride + fr * c->frame_w;
+        for (uint32_t x = 0; x < c->frame_w; x++) {
+            int tx = e->mx - (int)c->hot_x + (int)x;
+            if (tx >= 0 && tx < W && row[x] != (uint8_t)c->key)
+                f[ty * W + tx] = row[x];
+        }
+    }
+}
+
+void engine_render(Engine *e, uint8_t *rgb, int pitch)
+{
+    static uint8_t f[W * H];
+    if (e->screen_enabled || !e->have_frozen) {
+        compose(e);
+        memcpy(f, e->frame, sizeof f);
+    } else {
+        memcpy(f, e->frozen, sizeof f);
+    }
+    draw_cursor(e, f);
+    /* palette with the fade factor (the original animates the palette; intermediate steps
+     * depend on machine speed, the end states are exact) */
+    const uint8_t *pal = e->have_page && e->page.palette ? e->page.palette : NULL;
+    uint32_t num = 256, den = 256;
+    if (e->fade_active) {
+        uint64_t t = e->now - e->fade_start;
+        uint32_t k = e->fade_ms ? (uint32_t)(t * 256 / e->fade_ms) : 256;
+        if (k > 256)
+            k = 256;
+        num = e->fade_kind ? k : 256 - k;
+        /* a fade-in goes to the current page's palette [guess: the original keeps the palette
+         * saved at the fade-out (view +0x68); whether opening a page replaces it is open,
+         * docs/engine.md] */
+    } else if (e->faded_out) {
+        num = 0;
+    }
+    for (int y = 0; y < H; y++) {
+        uint8_t *o = rgb + (size_t)y * (size_t)pitch;
+        for (int x = 0; x < W; x++, o += 3) {
+            uint8_t i = f[y * W + x];
+            if (pal) {
+                o[0] = (uint8_t)(pal[i * 4 + 0] * num / den);
+                o[1] = (uint8_t)(pal[i * 4 + 1] * num / den);
+                o[2] = (uint8_t)(pal[i * 4 + 2] * num / den);
+            } else {
+                o[0] = o[1] = o[2] = 0;
+            }
+        }
+    }
+    /* the MCI window is a separate window above the view: not faded, not in the 8-bit frame */
+    const Movie *m = &e->mv;
+    if (m->active && m->rgb && m->shown) {
+        uint32_t mw = m->avi.width < W ? m->avi.width : W, mh = m->avi.height < H ? m->avi.height : H;
+        for (uint32_t y = 0; y < mh; y++)
+            memcpy(rgb + (size_t)y * (size_t)pitch, m->rgb + (size_t)y * m->avi.width * 3, (size_t)mw * 3);
+    }
+}
+
+/* ------------------------------------------------------------------ lifecycle ---------------- */
+
+Engine *engine_new(Vfs *vfs, const EngineHost *host, uint32_t seed, char *err, size_t errlen)
+{
+    Engine *e = calloc(1, sizeof *e);
+    if (!e) {
+        snprintf(err, errlen, "out of memory");
+        return NULL;
+    }
+    e->vfs = vfs;
+    if (host)
+        e->host = *host;
+    e->lcg = seed; /* srand(time(0)) in the original [code script object constructor] */
+    e->cursor = -1;
+    e->screen_enabled = 1;
+    ScriptHost sh = {e, host_builtin, host_component, host_rand, host_storage, host_close_page};
+    e->in = interp_new(&sh);
+    if (!e->in) {
+        free(e);
+        snprintf(err, errlen, "out of memory");
+        return NULL;
+    }
+    return e;
+}
+
+int engine_start(Engine *e, uint64_t now)
+{
+    size_t len;
+    char err[256];
+    e->now = now;
+    e->hk_next = now + HOUSEKEEPING_MS;
+    if (read_data(e, "START.PRJ", &e->prj_data, &len) != 0) {
+        fail(e, "Can't open START.PRJ");
+        return -1;
+    }
+    if (prj_parse(e->prj_data, len, &e->prj, NULL, err, sizeof err) != 0) {
+        fail(e, "START.PRJ: %s", err);
+        return -1;
+    }
+    e->have_prj = 1;
+    if (!interp_load_project(e->in, e->prj.script, e->prj.script_len)) {
+        fail(e, "START.PRJ: %s", interp_error(e->in));
+        return -1;
+    }
+    open_page(e, e->prj.first_page);
+    return e->finished && e->err[0] ? -1 : 0;
+}
+
+void engine_free(Engine *e)
+{
+    if (!e)
+        return;
+    movie_stop(e);
+    free_group(e);
+    interp_free(e->in);
+    if (e->have_pre)
+        precompile_free(&e->pre);
+    if (e->have_page) {
+        comptable_free(&e->page_ct);
+        bdf_free(&e->page);
+    }
+    free(e->page_data);
+    if (e->have_prj)
+        prj_free(&e->prj);
+    free(e->prj_data);
+    free(e);
+}
+
+int engine_system_cursor(const Engine *e) { return e->cursor < 0 && e->cursor != -2; }
+int engine_finished(const Engine *e) { return e->finished; }
+const char *engine_error(const Engine *e) { return e->err; }
+const char *engine_page(const Engine *e) { return e->have_page ? e->page_name : ""; }
+EngineStats engine_stats(const Engine *e) { return e->st; }

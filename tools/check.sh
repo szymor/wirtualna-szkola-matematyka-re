@@ -8,6 +8,8 @@
 #  4. BDF: C reader consumes every byte of every page
 #  5. BDF: canonical dumps of all pages, C vs Python, byte-identical
 #  6. Script interpreter: unit tests, and a dry run of every page/component handler on the disc
+#  7. Engine: headless intro timeline (PAGE1 movie → PAGE2 movie → PAGE3, as in the Wine run) and
+#     a click on the first movie (→ PAGE3 directly)
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 img=${1:-$root/YDP_WS_MAT.iso}
@@ -49,9 +51,25 @@ else
 fi
 echo "6. Script interpreter: unit tests and dry run of all handlers"
 "$root/build/interp_test" | sed 's/^/   /' || fail=1
-# the one expected failure is the data fault in PAGE15E1 (docs/script.md §7)
+# the one expected failure is the data fault in PAGE9M1 (docs/script.md §6, §7)
 "$tool" scriptrun "$img" > "$tmp/run" || true
-grep '^FAIL' "$tmp/run" | grep -v '^FAIL DATA/PAGE15E1.BDF Text_Holder.ClickOnText: Unrecognize command' \
+grep '^FAIL' "$tmp/run" | grep -v '^FAIL DATA/PAGE9M1.BDF Group.Transparent_Video_Holder.MouseClickOnDown: Unrecognize command' \
     > "$tmp/runfail" || true
 if [ -s "$tmp/runfail" ]; then cat "$tmp/runfail"; fail=1; else tail -1 "$tmp/run" | cut -d';' -f1 | sed 's/^/   /'; fi
+echo "7. Engine: intro timeline (headless, virtual clock)"
+if [ -x "$root/build/wsm" ]; then
+    mkdir "$tmp/eng"
+    "$root/build/wsm" --headless "$img" --out "$tmp/eng" --until 92 --every 2 > "$tmp/eng.log" 2> "$tmp/eng.err" || true
+    "$root/build/wsm" --headless "$img" --out "$tmp/eng" --until 34 --every 2 --click 30 320 240 > "$tmp/clk.log" 2>&1 || true
+    got=$(awk '$1=="64.00s"||$1=="66.00s"||$1=="88.00s"||$1=="90.00s" {printf "%s %s ", $1, $2}' "$tmp/eng.log")
+    clk=$(awk '$1=="34.00s" {print $2}' "$tmp/clk.log")
+    want="64.00s page1.bdf 66.00s Page2.bdf 88.00s Page2.bdf 90.00s Page3.bdf "
+    if [ "$got" = "$want" ] && [ "$clk" = "Page3.bdf" ]; then
+        echo "   ok (PAGE2 at 66 s, PAGE3 at 90 s; click → PAGE3)"
+    else
+        echo "   DIFFERENT: $got / click: $clk"; cat "$tmp/eng.err"; fail=1
+    fi
+else
+    echo "   skipped (no build/wsm)"
+fi
 [ $fail = 0 ] && echo "ALL OK" || { echo "FAILURES"; exit 1; }

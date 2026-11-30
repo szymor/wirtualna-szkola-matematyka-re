@@ -183,8 +183,8 @@ class Src:
 
 def pass1_events(src, components):
     """Pass 1 [code 0x4266b0]: bind `Component.Event` to the source offset after the event name.
-    components: list of (name bytes, [event name bytes]). Returns {(comp index, event index): offset}.
-    Group components ("Group.<name>") are not modelled: none are loaded while a page is saved."""
+    components: list of (name bytes, [event name bytes]): the page's components, then those of the
+    loaded group, which are named "Group.<name>" [data]. Returns {(comp index, event index): offset}."""
     out = {}
     s, end = src.s, src.end
     pos = 0
@@ -199,7 +199,9 @@ def pass1_events(src, components):
                 n += 1
                 while pos + n < end and s[pos + n] in WORD:
                     n += 1
-            elif c == 0x2e:
+            if c == 0x2e:
+                # same matching for both kinds: a page token (one word) cannot equal a group
+                # component name and vice versa, so one list serves both branches
                 for ci, (name, events) in enumerate(components):
                     if len(name) == n and s[pos:pos + n] == name:
                         pos = pos + n + 1

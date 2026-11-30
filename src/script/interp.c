@@ -407,22 +407,52 @@ static int arith(Value *acc, const Value *r, int op)
     return 1;
 }
 
-/* Comparison; result 1/0 in the left operand's type [code 0x41ecd0…0x420e00]. op 1..6 =
- * <= < >= > == != */
+/* Operand of a comparison as the helpers read it: char sign-extended, BYTE/BOOL zero-extended
+ * from the low byte, the others as 32-bit values. */
+static uint32_t cmp_int(const Value *v)
+{
+    switch (v->type) {
+    case T_CHAR: return (uint32_t)(int32_t)(int8_t)(v->bits & 0xff);
+    case T_BYTE:
+    case T_BOOL: return v->bits & 0xff;
+    default: return v->bits;
+    }
+}
+
+static float cmp_float(const Value *v)
+{
+    switch (v->type) {
+    case T_FLOAT: return bits_f(v->bits);
+    case T_UNSIGNED:
+    case T_UINT: return (float)v->bits;
+    default: return (float)(int32_t)cmp_int(v);
+    }
+}
+
+#define CMP(a, b) (op == 1 ? (a) <= (b) : op == 2 ? (a) < (b) : op == 3 ? (a) >= (b) : op == 4 ? (a) > (b) : op == 5 ? (a) == (b) : (a) != (b))
+
+/* Comparison; op 1..6 = <= < >= > == != [code 0x41ecd0 <=, 0x41f3f0 <, 0x420830 ==; the other three
+ * assumed to follow the same table]. The result is 1/0 in the left operand's type (1.0/0.0 for
+ * float). A BOOL right operand makes the helpers compare the left operand's low byte, sign-extended,
+ * with the BOOL's 32-bit value (even for a float left operand); otherwise float if either side is
+ * float, unsigned if either side is unsigned/UINT, else signed. */
 static int compare(Value *acc, const Value *r, int op)
 {
     if (!is_num(acc->type) || !is_num(r->type))
         return 0;
     int res;
-    if (acc->type == T_FLOAT || r->type == T_FLOAT) {
-        float a = as_float(acc), b = as_float(r);
-        res = op == 1 ? a <= b : op == 2 ? a < b : op == 3 ? a >= b : op == 4 ? a > b : op == 5 ? a == b : a != b;
-    } else if (is_unsigned(acc->type)) {
-        uint32_t a = (uint32_t)as_int(acc), b = (uint32_t)as_int(r);
-        res = op == 1 ? a <= b : op == 2 ? a < b : op == 3 ? a >= b : op == 4 ? a > b : op == 5 ? a == b : a != b;
+    if (r->type == T_BOOL) {
+        int32_t a = (int8_t)(acc->bits & 0xff), b = (int32_t)r->bits;
+        res = CMP(a, b);
+    } else if (acc->type == T_FLOAT || r->type == T_FLOAT) {
+        float a = cmp_float(acc), b = cmp_float(r);
+        res = CMP(a, b);
+    } else if (is_unsigned(acc->type) || is_unsigned(r->type)) {
+        uint32_t a = cmp_int(acc), b = cmp_int(r);
+        res = CMP(a, b);
     } else {
-        int32_t a = as_int(acc), b = as_int(r);
-        res = op == 1 ? a <= b : op == 2 ? a < b : op == 3 ? a >= b : op == 4 ? a > b : op == 5 ? a == b : a != b;
+        int32_t a = (int32_t)cmp_int(acc), b = (int32_t)cmp_int(r);
+        res = CMP(a, b);
     }
     if (acc->type == T_FLOAT)
         acc->bits = f_bits(res ? 1.0f : 0.0f);
@@ -430,6 +460,7 @@ static int compare(Value *acc, const Value *r, int op)
         store_int(acc, res);
     return 1;
 }
+#undef CMP
 
 /* Assignment conversion target <- value [code 0x41e8f0]. Returns 0 for BOOL/object targets. */
 static int convert_into(int ttype, uint32_t *slot, const Value *v)
@@ -1209,6 +1240,7 @@ static int switch_stmt(Interp *in, size_t *p, size_t len)
                 target = w->cases[c].offset;
         if (!target)
             target = w->deflt;
+        uint32_t wend = w->end; /* LoadGroup may rebuild the tables while the body runs */
         if (target) {
             in->in_switch++; /* not decremented by the original */
             *p = target;
@@ -1223,7 +1255,7 @@ static int switch_stmt(Interp *in, size_t *p, size_t len)
                     return r;
             }
         }
-        *p = w->end;
+        *p = wend;
         return R_CTRL;
     }
     set_err(in, "Switch table not found");
@@ -1689,6 +1721,7 @@ static int user_call(Interp *in, size_t *p, size_t len)
     if (f == pre->nfuncs)
         return 0;
     size_t body = pre->funcs[f].offset + len;
+    uint32_t type = pre->funcs[f].type; /* read now: LoadGroup may rebuild the tables */
     *p += len;
     size_t close;
     if (!paren(in, p, &close))
@@ -1716,7 +1749,6 @@ static int user_call(Interp *in, size_t *p, size_t len)
         goto fail;
     for (int i = 0; i < nargs; i++)
         value_free(&args[i]);
-    uint32_t type = pre->funcs[f].type;
     if ((type == T_VOID) == (in->has_ret != 0) ||
         (in->has_ret && type >= T_CSTRING && type <= T_STORAGE && in->ret.type != (int)type)) {
         set_err(in, "Return argument error");

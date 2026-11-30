@@ -53,15 +53,32 @@ static uint32_t version(Reader *r, Dump *d)
 }
 
 /* VideoHolder.dll [code 0x1000336e-0x1000342b]. */
-static void video_holder(Reader *r, Dump *d)
+static void *grow(void **arr, size_t *n, size_t elem);
+
+static void video_holder(Reader *r, BdfPage *pg, Dump *d)
 {
     version(r, d);
     uint32_t n = count(r, rd_u32(r), 0x6c);
     d_open(d, "videos", 0);
     for (uint32_t i = 0; i < n && rd_ok(r); i++) {
         d_open(d, NULL, i);
-        blob(r, d, "rec", 0, 0x6c);
-        cstr(r, d, "file", 0);
+        const uint8_t *rec = blob(r, d, "rec", 0, 0x6c);
+        uint32_t flen;
+        const uint8_t *file = rd_cstring(r, &flen);
+        if (file)
+            d_bytes(d, "file", 0, file, flen);
+        if (rec && file) {
+            BdfMovie *m = grow((void **)&pg->movies, &pg->nmovies, sizeof *m);
+            if (!m) {
+                rd_fail(r, "out of memory");
+            } else {
+                m->rec = rec;
+                m->file_len = flen;
+                m->file = file;
+                m->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
+                m->index = i;
+            }
+        }
         d_close(d);
     }
     d_close(d);
@@ -574,7 +591,7 @@ int bdf_read_component(Reader *r, const uint8_t clsid[16], BdfPage *pg, Dump *d,
         d_text(d, "class", 0, classes[i].name);
         d_open(d, "data", 0);
         switch (classes[i].kind) {
-        case C_VIDEO: video_holder(r, d); break;
+        case C_VIDEO: video_holder(r, pg, d); break;
         case C_SPRITE: sprite_holder(r, pg, d); break;
         case C_BITMAP: bitmap_holder(r, pg, d); break;
         case C_HOTSPOT: hotspot_holder(r, d); break;

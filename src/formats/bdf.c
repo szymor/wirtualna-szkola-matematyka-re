@@ -339,6 +339,7 @@ void bdf_free(BdfPage *pg)
     free(pg->bitmaps);
     free(pg->sprite_images);
     free(pg->tvideos);
+    free(pg->movies);
     free(pg->sprites);
     pg->sprites = NULL;
     pg->nsprites = 0;

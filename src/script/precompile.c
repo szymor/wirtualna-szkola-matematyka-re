@@ -223,10 +223,13 @@ static void pass1(Src *x, const PreComponent *comps, size_t ncomps, PreResult *r
             int c;
             n = pass_token(x, pos, &c);
             if (c == '.' && n <= 6 && memcmp(s + pos, group, n) == 0) {
+                /* "Group.<name>": extended over the dot and the next word, then matched against
+                 * the group's components (stored as "Group.<name>") [code 0x4268c0] */
                 n++;
                 while (pos + n < end && is_word(s[pos + n]))
                     n++;
-            } else if (c == '.') {
+            }
+            if (c == '.') { /* one list (page, then group components) serves both branches */
                 for (size_t ci = 0; ci < ncomps; ci++) {
                     const PreComponent *k = &comps[ci];
                     if (k->name_len != n || memcmp(s + pos, k->name, n) != 0)

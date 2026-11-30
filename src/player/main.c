@@ -1,364 +1,336 @@
-/* wsm: player front end. page viewer (not the engine yet).
+/* wsm: the player (engine front end).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- *   wsm DISC [PAGE]                 window; DISC = .iso image or extracted disc directory
- *   wsm --shot OUT.bmp DISC PAGE [BITMAP]   render one frame headless and save it (no window)
+ *   wsm DISC                     play; DISC = .iso image or extracted disc directory
+ *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--click S X Y]...
+ *                                run on a virtual clock without window or sound and save the
+ *                                screen as DIR/t-XXXs.bmp every S seconds (regression shots)
  *
- * Keys: Left/Right previous/next page, S sprites on/off, Tab next bitmap item (BitmapHolder)
- * drawn opaque over the picture, V next transparent video (plays looped at its position),
- * Backspace clears item/video, F integer scaling on/off, Esc quit.
- *
- * The frame is an indexed 640x480 buffer converted with the page palette only when presenting
- * (PORTING_GUIDELINES.md rule 7). Layers: background DIB; visible sprites (record visible flag),
- * phase 0 frame 0, in ascending depth, key colour transparent, frames bottom-up [obs: matches the
- * original's PAGE3 screen]; then the selected item/video. This is a viewer, not the engine: no
- * scripts run, so it shows each page's initial state as stored. */
+ * The engine (src/engine) runs the original's document/view logic; this file only maps SDL to it:
+ * the clock, mouse in page coordinates, keys as Windows virtual-key codes, movie sound, the frame.
+ * A script error ends the program after a "Script code error" box, as in the original. */
 #define SDL_MAIN_USE_CALLBACKS 1
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
-#include "formats/bdf.h"
-#include "formats/bvf.h"
+#include "engine/engine.h"
 #include "vfs/vfs.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define W 640
-#define H 480
-
 typedef struct {
     Vfs *vfs;
-    char **pages; /* DATA/<name>.BDF that parse as pages */
-    size_t npages, cur;
-    uint8_t *file; /* current page file (BdfPage points into it) */
-    BdfPage page;
-    int loaded;
-    long item;  /* -1 = none */
-    long video; /* -1 = none */
-    int show_sprites;
-    BvfDecoder vdec;
-    int vdec_open;
-    uint64_t vnext_ms;
-    uint8_t frame[W * H];
+    Engine *eng;
     SDL_Window *win;
     SDL_Renderer *ren;
     SDL_Texture *tex;
-    int integer_scale;
+    SDL_AudioStream *audio;
+    SDL_AudioSpec spec;
+    uint8_t rgb[ENGINE_W * ENGINE_H * 3];
+    int sys_cursor;
 } App;
 
-/* key < 0: opaque; otherwise pixels equal to key are not drawn. */
-static void blit8(uint8_t *dst, int dx, int dy, const uint8_t *src, int w, int h, int stride, int bottom_up,
-                  int key)
+static void on_log(void *ud, const char *msg)
 {
-    for (int y = 0; y < h; y++) {
-        int ty = dy + y;
-        if (ty < 0 || ty >= H)
-            continue;
-        const uint8_t *row = src + (size_t)(bottom_up ? h - 1 - y : y) * (size_t)stride;
-        for (int x = 0; x < w; x++) {
-            int tx = dx + x;
-            if (tx >= 0 && tx < W && row[x] != key)
-                dst[ty * W + tx] = row[x];
+    (void)ud;
+    SDL_Log("%s", msg);
+}
+
+static void on_audio(void *ud, const int16_t *pcm, size_t samples, int rate, int channels)
+{
+    App *a = ud;
+    if (!a->audio)
+        return;
+    if (a->spec.freq != rate || a->spec.channels != channels) {
+        a->spec = (SDL_AudioSpec){SDL_AUDIO_S16LE, channels, rate};
+        SDL_SetAudioStreamFormat(a->audio, &a->spec, NULL);
+    }
+    SDL_PutAudioStreamData(a->audio, pcm, (int)(samples * (size_t)channels * 2));
+}
+
+static void on_audio_clear(void *ud)
+{
+    App *a = ud;
+    if (a->audio)
+        SDL_ClearAudioStream(a->audio);
+}
+
+/* SDL key → Windows virtual-key code (WM_KEYDOWN wParam). */
+static uint32_t vk_of(SDL_Keycode k)
+{
+    if (k >= 'a' && k <= 'z')
+        return (uint32_t)(k - 'a' + 'A');
+    if (k >= '0' && k <= '9')
+        return (uint32_t)k;
+    if (k >= SDLK_F1 && k <= SDLK_F12)
+        return 0x70 + (uint32_t)(k - SDLK_F1);
+    if (k >= SDLK_KP_1 && k <= SDLK_KP_9)
+        return 0x61 + (uint32_t)(k - SDLK_KP_1);
+    switch (k) {
+    case SDLK_KP_0: return 0x60;
+    case SDLK_RETURN:
+    case SDLK_KP_ENTER: return 0x0D;
+    case SDLK_ESCAPE: return 0x1B;
+    case SDLK_BACKSPACE: return 0x08;
+    case SDLK_TAB: return 0x09;
+    case SDLK_SPACE: return 0x20;
+    case SDLK_PAGEUP: return 0x21;
+    case SDLK_PAGEDOWN: return 0x22;
+    case SDLK_END: return 0x23;
+    case SDLK_HOME: return 0x24;
+    case SDLK_LEFT: return 0x25;
+    case SDLK_UP: return 0x26;
+    case SDLK_RIGHT: return 0x27;
+    case SDLK_DOWN: return 0x28;
+    case SDLK_INSERT: return 0x2D;
+    case SDLK_DELETE: return 0x2E;
+    case SDLK_LSHIFT:
+    case SDLK_RSHIFT: return 0x10;
+    case SDLK_LCTRL:
+    case SDLK_RCTRL: return 0x11;
+    case SDLK_LALT:
+    case SDLK_RALT: return 0x12;
+    case SDLK_KP_MULTIPLY: return 0x6A;
+    case SDLK_KP_PLUS: return 0x6B;
+    case SDLK_KP_MINUS: return 0x6D;
+    case SDLK_KP_PERIOD: return 0x6E;
+    case SDLK_KP_DIVIDE: return 0x6F;
+    case SDLK_SEMICOLON: return 0xBA;
+    case SDLK_EQUALS: return 0xBB;
+    case SDLK_COMMA: return 0xBC;
+    case SDLK_MINUS: return 0xBD;
+    case SDLK_PERIOD: return 0xBE;
+    case SDLK_SLASH: return 0xBF;
+    case SDLK_GRAVE: return 0xC0;
+    case SDLK_LEFTBRACKET: return 0xDB;
+    case SDLK_BACKSLASH: return 0xDC;
+    case SDLK_RIGHTBRACKET: return 0xDD;
+    case SDLK_APOSTROPHE: return 0xDE;
+    default: return 0;
+    }
+}
+
+static int save_bmp(const uint8_t *rgb, const char *path)
+{
+    SDL_Surface *s = SDL_CreateSurfaceFrom(ENGINE_W, ENGINE_H, SDL_PIXELFORMAT_RGB24, (void *)rgb, ENGINE_W * 3);
+    if (!s)
+        return -1;
+    int ok = SDL_SaveBMP(s, path);
+    SDL_DestroySurface(s);
+    return ok ? 0 : -1;
+}
+
+/* Virtual clock run: 10 ms steps, optional clicks (down, up 50 ms later). */
+static int headless(int argc, char **argv)
+{
+    const char *disc = NULL, *out = NULL;
+    double until = 120, every = 2;
+    uint32_t seed = 1;
+    double clicks[32][3];
+    int nclicks = 0;
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "--out") == 0 && i + 1 < argc)
+            out = argv[++i];
+        else if (strcmp(argv[i], "--until") == 0 && i + 1 < argc)
+            until = atof(argv[++i]);
+        else if (strcmp(argv[i], "--every") == 0 && i + 1 < argc)
+            every = atof(argv[++i]);
+        else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc)
+            seed = (uint32_t)strtoul(argv[++i], NULL, 0);
+        else if (strcmp(argv[i], "--click") == 0 && i + 3 < argc && nclicks < 32) {
+            clicks[nclicks][0] = atof(argv[i + 1]);
+            clicks[nclicks][1] = atof(argv[i + 2]);
+            clicks[nclicks][2] = atof(argv[i + 3]);
+            nclicks++;
+            i += 3;
+        } else if (!disc)
+            disc = argv[i];
+        else {
+            fprintf(stderr, "wsm: unknown argument %s\n", argv[i]);
+            return 2;
         }
     }
-}
-
-static void compose(App *a)
-{
-    memset(a->frame, 0, sizeof a->frame);
-    if (!a->loaded)
-        return;
-    const BdfPage *p = &a->page;
-    if (p->has_dib && p->dib.bpp == 8 && p->dib.compression == 0) {
-        int h = p->dib.height < 0 ? -p->dib.height : p->dib.height;
-        int stride = ((p->dib.width * 8 + 31) >> 3) & ~3;
-        blit8(a->frame, 0, 0, p->dib.bits, p->dib.width, h, stride, p->dib.height > 0, -1);
-    }
-    if (a->show_sprites) {
-        /* ascending depth, stable by record order */
-        for (int depth = -16; depth <= 64; depth++)
-            for (size_t i = 0; i < p->nsprites; i++) {
-                const BdfSprite *s = &p->sprites[i];
-                BdfSpritePhase ph;
-                if (!s->visible || s->depth != depth || s->image >= p->nsprite_images ||
-                    bdf_sprite_phase(&p->sprite_images[s->image], 0, &ph) != 0)
-                    continue;
-                blit8(a->frame, s->x, s->y, ph.pixels, (int)ph.frame_w, (int)ph.height,
-                      (int)(((ph.strip_w & 0xffff) + 3) & ~3u), 1, (int)(ph.key & 0xff));
-            }
-    }
-    if (a->item >= 0 && (size_t)a->item < p->nbitmaps) {
-        const BdfBitmap *b = &p->bitmaps[a->item];
-        /* Rows are the imported BMP's rows unchanged: bottom-up [code BitmapHolder 0x100043d0]. */
-        blit8(a->frame, b->left, b->top, b->pixels, b->width, b->height, ((b->width & 0xffff) + 3) & ~3, 1, -1);
-    }
-    if (a->vdec_open && a->video >= 0) {
-        const uint8_t *rec = p->tvideos[a->video].rec;
-        /* position +0x54c/+0x550, key +0x74 [data; matches TransparentVideoHolder records] */
-        blit8(a->frame, (int32_t)le32(rec + 0x54c), (int32_t)le32(rec + 0x550), a->vdec.canvas, (int)a->vdec.width,
-              (int)a->vdec.height, (int)a->vdec.width, 0, rec[0x74]);
-    }
-}
-
-static void frame_rgb(const App *a, uint8_t *rgb, int pitch)
-{
-    for (int y = 0; y < H; y++)
-        for (int x = 0; x < W; x++) {
-            uint8_t i = a->frame[y * W + x];
-            uint8_t *o = rgb + y * pitch + x * 3;
-            if (a->loaded && a->page.palette) {
-                o[0] = a->page.palette[i * 4 + 0];
-                o[1] = a->page.palette[i * 4 + 1];
-                o[2] = a->page.palette[i * 4 + 2];
-            } else {
-                o[0] = o[1] = o[2] = i;
-            }
-        }
-}
-
-static void video_stop(App *a)
-{
-    if (a->vdec_open)
-        bvf_close(&a->vdec);
-    a->vdec_open = 0;
-    a->video = -1;
-}
-
-/* Starts video i (or stops if out of range); decodes its first frame. */
-static void video_start(App *a, long i)
-{
-    video_stop(a);
-    if (!a->loaded || i < 0 || (size_t)i >= a->page.ntvideos)
-        return;
-    const BdfTVideo *t = &a->page.tvideos[i];
-    char err[128];
-    if (bvf_open(&a->vdec, t->stream, t->stream_len, t->rec, err, sizeof err) != 0 ||
-        bvf_next(&a->vdec, NULL, NULL, err, sizeof err) != 1) {
-        SDL_Log("video %ld: %s", i, err);
-        if (a->vdec.canvas)
-            bvf_close(&a->vdec);
-        return;
-    }
-    a->vdec_open = 1;
-    a->video = i;
-    a->vnext_ms = SDL_GetTicks() + le32(t->rec + 0x7c);
-}
-
-static void unload(App *a)
-{
-    video_stop(a);
-    if (a->loaded)
-        bdf_free(&a->page);
-    free(a->file);
-    a->file = NULL;
-    a->loaded = 0;
-}
-
-static int load(App *a, size_t idx)
-{
-    unload(a);
-    a->cur = idx;
-    a->item = -1;
-    a->video = -1;
-    char err[256];
-    size_t len;
-    if (vfs_read(a->vfs, a->pages[idx], &a->file, &len, err, sizeof err) != 0 ||
-        bdf_parse(a->file, len, &a->page, NULL, err, sizeof err) != 0) {
-        SDL_Log("%s: %s", a->pages[idx], err);
-        return -1;
-    }
-    a->loaded = 1;
-    return 0;
-}
-
-static void update_title(App *a)
-{
-    char t[160];
-    if (a->video >= 0)
-        snprintf(t, sizeof t, "wsm viewer - %s - video %ld/%zu \"%.9s\" frame %u/%u", a->pages[a->cur] + 5,
-                 a->video + 1, a->page.ntvideos, (const char *)a->page.tvideos[a->video].rec + 0x540,
-                 a->vdec.frame, a->vdec.nframes);
-    else if (a->item >= 0)
-        snprintf(t, sizeof t, "wsm viewer - %s - bitmap %ld/%zu \"%s\" %dx%d at %d,%d", a->pages[a->cur] + 5,
-                 a->item + 1, a->page.nbitmaps, a->page.bitmaps[a->item].name, a->page.bitmaps[a->item].width,
-                 a->page.bitmaps[a->item].height, a->page.bitmaps[a->item].left, a->page.bitmaps[a->item].top);
-    else
-        snprintf(t, sizeof t, "wsm viewer - %s - background (%zu bitmap items)", a->pages[a->cur] + 5,
-                 a->loaded ? a->page.nbitmaps : 0);
-    SDL_SetWindowTitle(a->win, t);
-}
-
-static long find_page(App *a, const char *name)
-{
-    char want[300];
-    snprintf(want, sizeof want, "DATA/%s", name);
-    long i = vfs_find(a->vfs, want);
-    if (i < 0)
-        return -1;
-    for (size_t k = 0; k < a->npages; k++)
-        if (strcmp(a->pages[k], vfs_name(a->vfs, (size_t)i)) == 0)
-            return (long)k;
-    return -1;
-}
-
-static int open_disc(App *a, const char *path)
-{
-    char err[256];
-    a->vfs = vfs_open(path, err, sizeof err);
-    if (!a->vfs) {
-        SDL_Log("%s", err);
-        return -1;
-    }
-    a->pages = calloc(vfs_count(a->vfs) + 1, sizeof *a->pages);
-    for (size_t i = 0; a->pages && i < vfs_count(a->vfs); i++) {
-        const char *n = vfs_name(a->vfs, i);
-        size_t l = strlen(n);
-        if (strncmp(n, "DATA/", 5) == 0 && l > 4 && strcmp(n + l - 4, ".BDF") == 0 &&
-            strcmp(n, "DATA/PAGE7A.BDF") != 0) /* byte copy of DIRS.EXE (CD marker) */
-            a->pages[a->npages++] = (char *)n;
-    }
-    if (!a->npages) {
-        SDL_Log("no DATA/<name>.BDF pages on %s", path);
-        return -1;
-    }
-    return 0;
-}
-
-/* Headless: render one frame to a 24-bit BMP. */
-static int shot(int argc, char **argv)
-{
-    if (argc < 5) {
-        fprintf(stderr, "usage: wsm --shot OUT.bmp DISC PAGE [BITMAP]\n");
+    if (!disc || !out) {
+        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--click S X Y]...\n");
         return 2;
     }
-    static App a;
-    a.show_sprites = 1;
-    a.video = -1;
-    if (open_disc(&a, argv[3]) != 0)
-        return 1;
-    long p = find_page(&a, argv[4]);
-    if (p < 0 || load(&a, (size_t)p) != 0) {
-        fprintf(stderr, "page not found or unreadable: %s\n", argv[4]);
+    char err[256];
+    Vfs *v = vfs_open(disc, err, sizeof err);
+    if (!v) {
+        fprintf(stderr, "wsm: %s\n", err);
         return 1;
     }
-    if (argc > 5)
-        for (size_t i = 0; i < a.page.nbitmaps; i++)
-            if (SDL_strcasecmp(a.page.bitmaps[i].name, argv[5]) == 0)
-                a.item = (long)i;
-    compose(&a);
-    SDL_Surface *s = SDL_CreateSurface(W, H, SDL_PIXELFORMAT_RGB24);
-    if (!s)
-        return 1;
-    frame_rgb(&a, s->pixels, s->pitch);
-    int rc = SDL_SaveBMP(s, argv[2]) ? 0 : 1;
-    if (rc)
-        fprintf(stderr, "SDL_SaveBMP: %s\n", SDL_GetError());
-    SDL_DestroySurface(s);
-    unload(&a);
-    vfs_close(a.vfs);
-    free(a.pages);
+    EngineHost host = {NULL, NULL, NULL, on_log, NULL};
+    Engine *e = engine_new(v, &host, seed, err, sizeof err);
+    static uint8_t rgb[ENGINE_W * ENGINE_H * 3];
+    int rc = 0;
+    if (!e || engine_start(e, 0) != 0) {
+        fprintf(stderr, "wsm: %s\n", e ? engine_error(e) : err);
+        rc = 1;
+    }
+    uint64_t next_shot = (uint64_t)(every * 1000);
+    for (uint64_t t = 0; !rc && t <= (uint64_t)(until * 1000); t += 10) {
+        for (int c = 0; c < nclicks; c++) {
+            uint64_t at = (uint64_t)(clicks[c][0] * 1000);
+            int x = (int)clicks[c][1], y = (int)clicks[c][2];
+            if (t == at) {
+                engine_mouse(e, EM_MOVE, x, y, t);
+                engine_mouse(e, EM_LDOWN, x, y, t);
+            } else if (t == at + 50) {
+                engine_mouse(e, EM_LUP, x, y, t);
+            }
+        }
+        engine_update(e, t);
+        if (t >= next_shot) {
+            char path[512];
+            snprintf(path, sizeof path, "%s/t-%03us.bmp", out, (unsigned)(t / 1000));
+            engine_render(e, rgb, ENGINE_W * 3);
+            if (save_bmp(rgb, path) != 0) {
+                fprintf(stderr, "wsm: cannot write %s\n", path);
+                rc = 1;
+            }
+            printf("%6.2fs %s\n", (double)t / 1000, engine_page(e));
+            next_shot += (uint64_t)(every * 1000);
+        }
+        if (engine_finished(e)) {
+            if (engine_error(e)[0]) {
+                fprintf(stderr, "wsm: Script code error: %s\n", engine_error(e));
+                rc = 1;
+            }
+            break;
+        }
+    }
+    if (e) {
+        EngineStats st = engine_stats(e);
+        printf("pages %lu, handlers %lu, timer ticks %lu, unimplemented component calls %lu\n", st.page_changes,
+               st.handlers, st.ticks, st.unimplemented_calls);
+    }
+    engine_free(e);
+    vfs_close(v);
     return rc;
 }
 
 SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
 {
-    if (argc >= 2 && strcmp(argv[1], "--shot") == 0) {
-        int rc = shot(argc, argv);
+    if (argc >= 2 && strcmp(argv[1], "--headless") == 0) {
+        int rc = headless(argc, argv);
         return rc == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
     }
-    if (argc < 2) {
-        SDL_Log("usage: wsm DISC [PAGE] | wsm --shot OUT.bmp DISC PAGE [BITMAP]");
+    if (argc != 2) {
+        SDL_Log("usage: wsm DISC | wsm --headless DISC --out DIR [--until S] [--every S] [--click S X Y]...");
         return SDL_APP_FAILURE;
     }
-    App *a = calloc(1, sizeof *a);
-    if (!a || open_disc(a, argv[1]) != 0)
+    App *a = SDL_calloc(1, sizeof *a);
+    if (!a)
         return SDL_APP_FAILURE;
-    a->show_sprites = 1;
-    a->video = -1;
     *state = a;
-    long start = argc > 2 ? find_page(a, argv[2]) : find_page(a, "PAGE3.BDF");
-    load(a, start >= 0 ? (size_t)start : 0);
-    if (!SDL_Init(SDL_INIT_VIDEO) ||
-        !SDL_CreateWindowAndRenderer("wsm viewer", W * 2, H * 2, SDL_WINDOW_RESIZABLE, &a->win, &a->ren)) {
-        SDL_Log("SDL: %s", SDL_GetError());
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
+        SDL_Log("SDL_Init: %s", SDL_GetError());
         return SDL_APP_FAILURE;
     }
-    SDL_SetRenderLogicalPresentation(a->ren, W, H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-    a->tex = SDL_CreateTexture(a->ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, W, H);
+    char err[256];
+    a->vfs = vfs_open(argv[1], err, sizeof err);
+    if (!a->vfs) {
+        SDL_Log("%s", err);
+        return SDL_APP_FAILURE;
+    }
+    if (!SDL_CreateWindowAndRenderer("Wirtualna Szkoła – Matematyka", ENGINE_W, ENGINE_H, SDL_WINDOW_RESIZABLE,
+                                     &a->win, &a->ren)) {
+        SDL_Log("window: %s", SDL_GetError());
+        return SDL_APP_FAILURE;
+    }
+    SDL_SetRenderLogicalPresentation(a->ren, ENGINE_W, ENGINE_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    a->tex = SDL_CreateTexture(a->ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, ENGINE_W, ENGINE_H);
     SDL_SetTextureScaleMode(a->tex, SDL_SCALEMODE_NEAREST);
-    compose(a);
-    update_title(a);
+    a->spec = (SDL_AudioSpec){SDL_AUDIO_S16LE, 1, 22050};
+    a->audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &a->spec, NULL, NULL);
+    if (a->audio)
+        SDL_ResumeAudioStreamDevice(a->audio);
+    else
+        SDL_Log("no sound: %s", SDL_GetError());
+    EngineHost host = {a, on_audio, on_audio_clear, on_log, NULL};
+    a->eng = engine_new(a->vfs, &host, (uint32_t)SDL_GetTicks() ^ 0x5eed, err, sizeof err);
+    if (!a->eng) {
+        SDL_Log("%s", err);
+        return SDL_APP_FAILURE;
+    }
+    engine_start(a->eng, SDL_GetTicks());
+    a->sys_cursor = 1;
     return SDL_APP_CONTINUE;
 }
 
-SDL_AppResult SDL_AppEvent(void *state, SDL_Event *e)
+static void mouse_pos(App *a, float wx, float wy, int *x, int *y)
+{
+    float lx = wx, ly = wy;
+    SDL_RenderCoordinatesFromWindow(a->ren, wx, wy, &lx, &ly);
+    *x = (int)lx;
+    *y = (int)ly;
+}
+
+SDL_AppResult SDL_AppEvent(void *state, SDL_Event *ev)
 {
     App *a = state;
-    if (e->type == SDL_EVENT_QUIT)
+    uint64_t now = SDL_GetTicks();
+    int x, y;
+    switch (ev->type) {
+    case SDL_EVENT_QUIT:
         return SDL_APP_SUCCESS;
-    if (e->type != SDL_EVENT_KEY_DOWN)
-        return SDL_APP_CONTINUE;
-    switch (e->key.key) {
-    case SDLK_ESCAPE: return SDL_APP_SUCCESS;
-    case SDLK_RIGHT: load(a, (a->cur + 1) % a->npages); break;
-    case SDLK_LEFT: load(a, (a->cur + a->npages - 1) % a->npages); break;
-    case SDLK_TAB:
-        if (a->loaded && a->page.nbitmaps)
-            a->item = (a->item + 1) % (long)a->page.nbitmaps;
+    case SDL_EVENT_MOUSE_MOTION:
+        mouse_pos(a, ev->motion.x, ev->motion.y, &x, &y);
+        engine_mouse(a->eng, EM_MOVE, x, y, now);
         break;
-    case SDLK_BACKSPACE:
-        a->item = -1;
-        video_stop(a);
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP: {
+        int down = ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+        mouse_pos(a, ev->button.x, ev->button.y, &x, &y);
+        int kind = -1;
+        if (ev->button.button == SDL_BUTTON_LEFT)
+            kind = down ? (ev->button.clicks == 2 ? EM_LDBLCLK : EM_LDOWN) : EM_LUP;
+        else if (ev->button.button == SDL_BUTTON_RIGHT)
+            kind = down ? EM_RDOWN : EM_RUP;
+        if (kind >= 0)
+            engine_mouse(a->eng, kind, x, y, now);
         break;
-    case SDLK_S: a->show_sprites = !a->show_sprites; break;
-    case SDLK_V:
-        if (a->loaded && a->page.ntvideos)
-            video_start(a, (a->video + 1) % (long)a->page.ntvideos);
-        break;
-    case SDLK_F:
-        a->integer_scale = !a->integer_scale;
-        SDL_SetRenderLogicalPresentation(a->ren, W, H,
-                                         a->integer_scale ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
-                                                          : SDL_LOGICAL_PRESENTATION_LETTERBOX);
-        break;
-    default: return SDL_APP_CONTINUE;
     }
-    compose(a);
-    update_title(a);
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP: {
+        uint32_t vk = vk_of(ev->key.key);
+        if (vk)
+            engine_key(a->eng, ev->type == SDL_EVENT_KEY_DOWN, vk, now);
+        break;
+    }
+    default:
+        break;
+    }
     return SDL_APP_CONTINUE;
 }
 
 SDL_AppResult SDL_AppIterate(void *state)
 {
     App *a = state;
-    void *px;
-    int pitch;
-    if (a->vdec_open && SDL_GetTicks() >= a->vnext_ms) {
-        /* frame time +0x7c in ms [guess: 100 on most videos, matches 10 fps]; loop at the end */
-        char err[128];
-        int rc = bvf_next(&a->vdec, NULL, NULL, err, sizeof err);
-        if (rc == 0)
-            video_start(a, a->video);
-        else if (rc < 0) {
-            SDL_Log("video: %s", err);
-            video_stop(a);
-        }
-        if (a->vdec_open)
-            a->vnext_ms += le32(a->page.tvideos[a->video].rec + 0x7c);
-        compose(a);
-        update_title(a);
+    engine_update(a->eng, SDL_GetTicks());
+    if (engine_finished(a->eng)) {
+        if (engine_error(a->eng)[0])
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Script code error", engine_error(a->eng), a->win);
+        return SDL_APP_SUCCESS;
     }
-    if (SDL_LockTexture(a->tex, NULL, &px, &pitch)) {
-        frame_rgb(a, px, pitch);
-        SDL_UnlockTexture(a->tex);
+    int sys = engine_system_cursor(a->eng);
+    if (sys != a->sys_cursor) {
+        if (sys)
+            SDL_ShowCursor();
+        else
+            SDL_HideCursor();
+        a->sys_cursor = sys;
     }
+    engine_render(a->eng, a->rgb, ENGINE_W * 3);
+    SDL_UpdateTexture(a->tex, NULL, a->rgb, ENGINE_W * 3);
     SDL_SetRenderDrawColor(a->ren, 0, 0, 0, 255);
     SDL_RenderClear(a->ren);
     SDL_RenderTexture(a->ren, a->tex, NULL, NULL);
     SDL_RenderPresent(a->ren);
-    SDL_Delay(16);
+    SDL_Delay(5);
     return SDL_APP_CONTINUE;
 }
 
@@ -368,8 +340,9 @@ void SDL_AppQuit(void *state, SDL_AppResult result)
     App *a = state;
     if (!a)
         return;
-    unload(a);
+    engine_free(a->eng);
+    if (a->audio)
+        SDL_DestroyAudioStream(a->audio);
     vfs_close(a->vfs);
-    free(a->pages);
-    free(a);
+    SDL_free(a);
 }

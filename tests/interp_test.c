@@ -104,6 +104,32 @@ static void check_page(const char *globals, const char *page, const char *var, i
     precompile_free(&pre);
 }
 
+/* Opens the page, then calls page handler `ev` with (a0, a1) as the engine does. */
+static void check_handler(const char *globals, const char *page, int ev, int32_t a0, int32_t a1, const char *var,
+                          int32_t want)
+{
+    PreResult pre;
+    memset(&pre, 0, sizeof pre);
+    Interp *in = run(globals, page, &pre, NULL);
+    if (in) {
+        const int32_t args[2] = {a0, a1};
+        int n = ev == EV_ONKEYDOWN || ev == EV_ONKEYUP ? 1 : ev >= EV_ONLBUTTONDOWN && ev <= EV_ONRBUTTONUP ? 2 : 0;
+        if (!pre.handlers[ev] || !interp_call(in, pre.handlers[ev], args, n)) {
+            printf("FAIL handler %s: %s\n  %s\n", pre_event_names[ev], interp_error(in), page);
+            failures++;
+        } else {
+            const Var *v = find(in, var);
+            Value val = {v ? v->type : T_INT, v ? v->bits : 0, NULL, {0}, NULL, 0};
+            if (!v || value_int(&val) != want) {
+                printf("FAIL %s: got %d, want %d\n  %s\n", var, v ? value_int(&val) : 0, want, page);
+                failures++;
+            }
+        }
+        interp_free(in);
+    }
+    precompile_free(&pre);
+}
+
 static void check_str(const char *globals, const char *body, const char *var, const char *want)
 {
     char page[2048];
@@ -134,10 +160,41 @@ static void check_err(const char *globals, const char *body, const char *want)
     precompile_free(&pre);
 }
 
+/* Precompiler: `Group.X.Event` binds to a group component listed after the page's (script.md §3). */
+static void check_group_binding(void)
+{
+    static const char page[] = "void OnOpenPage(void)\r\n{\r\n}\r\nvoid OnClosePage(void)\r\n{\r\n}\r\n"
+                               "void Group.Sound_Holder.EndPlaySound(int soundID)\r\n{\r\n}\r\n"
+                               "void Sound_Holder.EndPlaySound(int soundID)\r\n{\r\n}\r\n";
+    static const uint8_t ev[] = "EndPlaySound";
+    const uint8_t *evs[1] = {ev};
+    const size_t lens[1] = {sizeof ev - 1};
+    PreComponent comps[2] = {
+        {(const uint8_t *)"Sound_Holder", 12, evs, lens, 1},
+        {(const uint8_t *)"Group.Sound_Holder", 18, evs, lens, 1},
+    };
+    PreResult pre;
+    memset(&pre, 0, sizeof pre);
+    if (precompile((const uint8_t *)page, sizeof page - 1, comps, 2, &pre) != 0) {
+        printf("FAIL group binding: %s\n", pre.err);
+        failures++;
+        return;
+    }
+    const char *g = strstr(page, "Group.Sound_Holder.EndPlaySound") + 31;
+    const char *k = strstr(page, "void Sound_Holder.EndPlaySound") + 30;
+    if (pre.event_offsets[0] != (uint32_t)(k - page) || pre.event_offsets[1] != (uint32_t)(g - page)) {
+        printf("FAIL group binding: page %u (want %u), group %u (want %u)\n", pre.event_offsets[0],
+               (unsigned)(k - page), pre.event_offsets[1], (unsigned)(g - page));
+        failures++;
+    }
+    precompile_free(&pre);
+}
+
 int main(void)
 {
-    const char *g = "int r; int a = 5; int b = 3; char c; BYTE y; float f; unsigned u; int arr[4];\r\n"
-                    "CString s; CRect rc;\r\n";
+    check_group_binding();
+    const char *g = "int r; int a = 5; int b = 3; char c; BYTE by; float f; unsigned u; int arr[4];\r\n"
+                    "CString s; CRect rc; BOOL bo;\r\n";
 
     /* evaluation: left to right, no precedence */
     check_int(g, "r = 2 + 3 * 4;", "r", 20);
@@ -156,11 +213,23 @@ int main(void)
     check_int(g, "r = 0 || 5;", "r", 5);
     /* types: result in the left operand's type */
     check_int(g, "c = 100; c += 100;", "c", -56);
-    check_int(g, "y = 200; y += 100;", "y", 44);
+    check_int(g, "by = 200; by += 100;", "by", 44);
     check_int(g, "f = 2.5; r = 1 + f;", "r", 3);   /* float to int: truncation */
     check_int(g, "f = 7.9; r = f;", "r", 7);
     check_int(g, "u = 0 - 1; r = u / 2;", "r", 0x7fffffff); /* unsigned division */
     check_int(g, "c = 300;", "c", 44);
+    /* comparisons (script.md §6): unsigned if either side is; a BOOL right side compares the left
+     * side's low byte, sign-extended */
+    check_int(g, "u = 0 - 1; r = 1 < u;", "r", 1);
+    check_int(g, "u = 0 - 1; r = u > 1;", "r", 1);
+    check_int(g, "r = -1 < 1;", "r", 1);
+    check_int(g, "int big = 256; r = big == bo;", "r", 1);
+    check_int(g, "int big = 255; r = big < bo;", "r", 1);  /* (char)255 = -1 < 0 */
+    check_int(g, "c = 0 - 1; by = 255; r = c == by;", "r", 0); /* -1 vs 255 */
+    check_int(g, "f = 2.5; r = f > 2;", "r", 1);
+    check_int(g, "r = 3; r -= f;", "r", 3); /* f is 0.0 here: int target, ftol */
+    check_int(g, "f = 1.5; r = 4; r -= f;", "r", 2);
+    check_int(g, "c = 10; c -= 300;", "c", -34); /* 300 read as char 44 */
     /* assignment operators */
     check_int(g, "r = 4; r *= 3; r -= 2; r++; r--; r++;", "r", 11);
     check_int(g, "arr[2] = 9; r = arr[2] + arr[1];", "r", 9);
@@ -187,6 +256,15 @@ int main(void)
                "void Set()\r\n{\r\n   int local = 3;\r\n   r = local;\r\n}\r\n"
                "void OnOpenPage(void)\r\n{\r\n   Set();\r\n}\r\n",
                "r", 3);
+    /* page handlers called by the engine with arguments (script.md §5e) */
+    check_handler(g,
+                  "void OnOpenPage(void)\r\n{\r\n}\r\n"
+                  "void OnKeyDown(UINT nChar)\r\n{\r\n   switch (nChar) { case 113: r = 2; break; default: r = 1; }\r\n}\r\n",
+                  EV_ONKEYDOWN, 113, 0, "r", 2); /* VK_F2 = 113 = 'q' */
+    check_handler(g,
+                  "void OnOpenPage(void)\r\n{\r\n}\r\n"
+                  "void OnLButtonDown(int x, int y)\r\n{\r\n   r = x * 1000 + y;\r\n}\r\n",
+                  EV_ONLBUTTONDOWN, 12, 34, "r", 12034);
     /* CString / CRect */
     check_str(g, "s.Format(\"%d-%s-%c-%02d\", 42, \"ab\", 65, 7);", "s", "42-ab-A-07");
     check_str(g, "s.SetString(\"hello\"); s.SetBufferLength(3); s.ReleaseBuffer();", "s", "hel");

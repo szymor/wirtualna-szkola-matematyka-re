@@ -23,20 +23,43 @@ add_library(wsmcore STATIC
     src/formats/bvf.c
     src/script/precompile.c
     src/script/interp.c
+    src/script/bind.c
+    src/media/avi.c
+    src/media/indeo.c
+    src/engine/engine.c
 )
 target_include_directories(wsmcore PUBLIC src)
+
+# Indeo 3 video (V1–V9.AVI) through libavcodec (LGPL), docs/PORTING_PLAN.md D3. Taken from the
+# system for now; a minimal vendored build is planned for packaging (M7). Without it the movies
+# play their sound over black.
+option(WSM_WITH_AVCODEC "Decode Indeo 3 movies with libavcodec" ON)
+if(WSM_WITH_AVCODEC)
+    find_package(PkgConfig)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(AVCODEC IMPORTED_TARGET libavcodec libavutil)
+    endif()
+    if(AVCODEC_FOUND)
+        target_compile_definitions(wsmcore PRIVATE WSM_HAVE_AVCODEC)
+        target_link_libraries(wsmcore PRIVATE PkgConfig::AVCODEC)
+    else()
+        message(WARNING "libavcodec not found: movies will play without picture")
+    endif()
+endif()
 
 # Command-line tool: checks and canonical dumps (links only the core).
 add_executable(wsm-tool src/tool/wsm_tool.c)
 target_link_libraries(wsm-tool PRIVATE wsmcore)
 
-# Player (for now: the viewer). SDL3 is taken from the system for M1; vendoring is decided at M7
+# Player (engine front end) and the page viewer. SDL3 is taken from the system for M1; vendoring is decided at M7
 # (docs/PORTING_PLAN.md, D3).
 option(WSM_BUILD_PLAYER "Build the SDL3 player/viewer" ON)
 if(WSM_BUILD_PLAYER)
     find_package(SDL3 REQUIRED CONFIG)
     add_executable(wsm src/player/main.c)
     target_link_libraries(wsm PRIVATE wsmcore SDL3::SDL3)
+    add_executable(wsm-view src/player/viewer.c)
+    target_link_libraries(wsm-view PRIVATE wsmcore SDL3::SDL3)
 endif()
 
 # Unit tests (no disc needed).

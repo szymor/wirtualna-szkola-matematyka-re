@@ -1,6 +1,6 @@
 # Porting plan: Wirtualna Szkoła – Matematyka (YDP, 1998)
 
-*Status: 2026-11-30, M0 and M1 done, M2 mostly done (Indeo 3 and the VR world format open), M3 done (interpreter dry-runs every handler on the disc). Follows [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md) (cited as §n).
+*Status: 2026-11-30, M0 and M1 done, M2 mostly done (Indeo 3 and the VR world format open), M3 done (interpreter dry-runs every handler on the disc), M4 engine core done (intro runs; PAGE3 components → M5). Follows [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md) (cited as §n).
 Every fact about the original carries an evidence label:
 **[data]** = read from the disc bytes, **[code]** = traced in the EXE (with address), **[obs]** = seen in the
 running original, **[guess]** = unconfirmed.*
@@ -13,7 +13,7 @@ These decide large parts of the plan (§"Decisions that belong to the project ow
 |---|---|---|
 | D1 | Target platforms | **Linux and Windows desktop** (decided 2026-11-30). No macOS, web or mobile builds, CI jobs or platform code. The engine is still one non-blocking step per frame (§6), because that also makes test-driving easy |
 | D2 | Fidelity bar | **Pixel-identical** 640×480 output and exact behaviour (decided 2026-11-30); any later enhancement only as a switchable layer |
-| D3 | Language / libraries / build | **C17 + SDL3 + CMake** (decided 2026-11-30), vendored deps. Indeo 3 decoding: **a ready-made decoder, minimal LGPL libavcodec** (decided 2026-11-30); no own decoder |
+| D3 | Language / libraries / build | **C17 + SDL3 + CMake** (decided 2026-11-30), vendored deps. Indeo 3 decoding: **a ready-made decoder, minimal LGPL libavcodec** (decided 2026-11-30); no own decoder. Until packaging, the build links the system's libavcodec/libavutil (optional, `WSM_WITH_AVCODEC`); the minimal vendored build comes with M7 (needs downloading FFmpeg sources) |
 | D4 | Licence of new code | **GPL-3.0-or-later** (decided 2026-11-30). Packaging/release process follows at M7; game data is never packaged |
 | D5 | Is the image a faithful copy of a pressed disc? | **No physical disc available** (2026-11-30): the ISO (remastered by "ISO Commander 2004") is the only source. It has one data track; missing CD audio tracks cannot be ruled out, but no file or script references any (M2 cross-check) |
 
@@ -182,10 +182,19 @@ interpreter with the same rules, not a C-precedence AST).
    `SetDisplayMode`, `PrintBuffer`), event argument passing, `CVarStorage` backend (M5); a Wine
    oracle comparison of variable values (M5).
 
-### M4 — Engine MVP: intro → main menu, pixel-identical
-- Engine loop as one non-blocking step (SDL3 main callbacks): page load → `OnOpenPage` → events →
-  handlers → media. Video_Holder + `V1.avi` with audio-master clock; `FadeScreen`; `PAGE1`→`PAGE2`→`PAGE3`.
-- Manual pixel comparison with Wine screenshots of these screens.
+### M4 — Engine MVP: intro → main menu — *engine core done 2026-11-30*
+Spec: [engine.md](engine.md).
+1. ✅ Engine (`src/engine`, no SDL): project start, page changes on the 100 ms housekeeping timer,
+   script timer, deferred actions, groups, blocking fades (input queued), cursor, page and component
+   events (script.md §5e). SDL3 front end `wsm` (main callbacks) with a headless mode on a virtual
+   clock (`--headless … --out DIR --every S --click S X Y`); the page viewer is now `wsm-view`.
+2. ✅ Video_Holder: own AVI reader + Indeo 3 through libavcodec (system library for now, see D3),
+   PCM sound to SDL; `MouseClickOn`/`TheEnd`. Intro timeline equals the Wine run (`check.sh` step 7).
+3. ✅ Pixel comparison of PAGE3 with the Wine screenshot: static layers identical; 3.5 % differ, all
+   in component state set by the script (eye mask, slider knob, traffic light, animation frames,
+   edit boxes) — needs the component classes (M5). Movies masked (R2).
+4. Open (engine.md): fade-in palette after a page change, doc+0x108 rectangle, timer granularity,
+   `MessageBox` display, screen enable/disable.
 
 ### M5 — All content
 - All component classes, groups, sprites with drag/drop and `InPlace`, transparent videos, timers
@@ -228,7 +237,9 @@ decision recorded).
 | R7 | Large media (484 MB BDF) | Desktop only (D1): files are read whole into memory on demand, the image is never loaded whole |
 
 ## 6. Immediate next steps
-1. M4: engine loop (SDL3 main callbacks) driving the interpreter through `ScriptHost`; first trace
-   the page-event and component-event argument passing (script.md §8), then PAGE1→PAGE3.
-2. libavcodec: vendor a minimal LGPL build (Indeo 3 + AVI demuxer) when the video player is built (M4).
+1. M5, starting with the components PAGE3 uses (SpriteHolder: phases, animation, MoveTo/GotoXY,
+   mouse events; BitmapHolder; HotSpot; Sound_Holder; TransparentVideoHolder playback), then compare
+   PAGE3 with Wine until only masked areas differ; EditBox text is M6.
+2. libavcodec: vendor a minimal LGPL build (Indeo 3 decoder only; the AVI reader is our own) at
+   packaging (M7); until then the system library is used.
 3. Write `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox); early MinGW cross build.

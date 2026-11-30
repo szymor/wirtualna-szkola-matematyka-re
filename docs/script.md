@@ -78,6 +78,10 @@ by token length + 1 (the byte after the token is never inspected as a token star
    component's name, the word after the dot (length from the inline word/operator rule, 0 if
    whitespace) is matched against that component's event names, and the offset just after the event
    name is recorded. The **last** occurrence in the text wins; strings are not skipped (comments are).
+   The group branch [code 0x4268c0] does the same against the loaded group's components, whose
+   names are stored as `Group.<name>` [data], with the whole extended token; event offsets of both
+   lists are reset first. (The port passes one list, page components then group components: a
+   one-word page token can never equal a `Group.` name and vice versa.)
 2. **Switch tables** [code 0x426150]. For each `switch` followed by `(` while no switch is open: find
    the matching `)` by raw parenthesis counting, expect `{` (offset recorded as the table key), then
    at brace depth 1 record `case <value>:` (value evaluated by the expression evaluator; all 17 893
@@ -226,12 +230,75 @@ An operand is, in this order:
 - **Return value**: a `void` function must not return a value and a typed one must; object types must
   match ("Return argument error").
 - **OnTimer** [0x410890]: runs only if defined, not already running (re-entry guard +0x14e0) and the
-  page is loaded; through the call path above. Other page events: wrappers 0x410930…0x411300;
-  component events: 0x42a850 (to be traced for their arguments).
+  page is loaded; through the call path above. If it fails, the page timer is also killed. Other
+  page events and component events: §5e.
+- **Stop flag and page change** [0x4161a0]: the call routine counts nesting (+0x64); when the
+  outermost call returns with the stop flag set (`LoadPage`), it marks the page change (doc+200),
+  which the view carries out on its next `WM_TIMER` (§5e).
 - **Runtime errors**: the error text plus " in line:N" (or " in Event or User Function. Line:%d") is
   shown — in the editor with the script window; **in the player as a message box "Script code error",
   after which the program posts `WM_CLOSE` and quits**. So a script fault on a path a player reaches
   ends the game (relevant to `PAGE15E1`, §6).
+
+## 5e. Events: sources and arguments **[code 0x42a850, 0x410900…0x411300, view message map 0x4337f8]**
+
+**Page-event slots** (+0x30…+0x58, offsets relative to the script start +0x2c; the stored page table
+uses the same order): `OnClosePage`, `OnOpenPage`, `OnTimer`, `OnKeyDown`, `OnKeyUp`,
+`OnLButtonDown`, `OnLButtonUp`, `OnRButtonDown`, `OnRButtonUp`, `OnMouseMoveStart`,
+`OnMouseMoveStop`. Every wrapper runs only if the slot is non-zero and a page is loaded (doc+0xe0),
+and goes through the call path of §5d (so it does nothing while the stop flag is set). Arguments:
+
+| Event | Wrapper | Arguments (script type) | Source (view message handler) |
+|---|---|---|---|
+| `OnKeyDown(UINT nChar)` | 0x4109a0 | Windows **virtual-key code** (`UINT`) | `WM_KEYDOWN` 0x40ed60, `WM_KEYUP` 0x40f000 — see below |
+| `OnKeyUp(UINT nChar)` | 0x410b50 | virtual-key code (`UINT`) | `WM_KEYUP` |
+| `OnLButtonDown(int x, int y)` | 0x410d00 | page coordinates (`int`) | `WM_LBUTTONDOWN` 0x40d8b0 |
+| `OnLButtonUp(int x, int y)` | 0x410f00 | page coordinates | `WM_LBUTTONUP` 0x40da50 |
+| `OnRButtonDown` | 0x411100 | – | **never called** (no `WM_RBUTTONDOWN` entry in the view's message map; unused on the disc) |
+| `OnRButtonUp(int x, int y)` | 0x411300 | page coordinates | `WM_RBUTTONUP` 0x40df10 |
+| `OnMouseMoveStart()` | 0x410900 | – | `WM_MOUSEMOVE` 0x40db40 |
+| `OnMouseMoveStop()` | 0x410930 | – | main message loop (idle) |
+| `OnTimer()` | 0x410890 | – | `WM_TIMER` 0x40ccc0 with the script timer's id |
+| `OnClosePage()` | 0x410960 | – | `LoadPage` (and page change) |
+
+- **Keys**: the view remembers the last pressed key (view+0xe4). `WM_KEYDOWN` fires `OnKeyDown`
+  only if the key equals the remembered one — i.e. on **auto-repeat**, not on the first press — then
+  remembers it. `WM_KEYUP`, if a key is remembered, first fires `OnKeyDown(nChar)` (plus the
+  component key-down pass), clears the memory, then fires `OnKeyUp(nChar)`. So a tap gives
+  `OnKeyDown` + `OnKeyUp` **at release**; holding gives `OnKeyDown` per repeat and once more at
+  release. After the script, keys go to components (vtable +0x64, from the highest depth level
+  doc+0x104 down to doc+0x100, page components before group components); the one that takes it
+  gets the key-up (vtable +0x68). Values are virtual-key codes (`WM_KEYDOWN` wParam): letters are
+  upper case, so scripts' `case 'q'`-style labels (113, 119, 101 …) actually match F2, F8, numpad 5
+  … — the port must pass VK codes to keep that behaviour. `WM_CHAR` (0x40eec0) feeds edit boxes
+  (M6).
+- **Mouse buttons**: x/y are client coordinates minus the page origin (view+0xac/+0xb0). The script
+  handler fires only if the point is inside the rectangle doc+0x108 (`PtInRect` **[guess: the page
+  rectangle; to confirm in M4]**); then the components get the event by depth (vtable +0x48 for
+  button-down; the taker is remembered in view+0xa4 and gets the button-up, +0x4c / +0x60).
+  `WM_LBUTTONDBLCLK` (0x40d610) fires **no script event**: components get a synthetic
+  down+up and a double-click (+0x50). So on a double click the second press does not run
+  `OnLButtonDown`, while its release runs `OnLButtonUp` **[guess: the view class has
+  `CS_DBLCLKS`, as MFC views do by default — confirm with the Wine oracle]**.
+- **Mouse movement**: every `WM_MOUSEMOVE` sets a deadline now + 500 ms (doc+0xf4) and, if the
+  "stopped" flag (doc+0xf8) is set, clears it and fires `OnMouseMoveStart`. The main loop, after
+  each round of messages, fires `OnMouseMoveStop` once when the deadline has passed (and sets the
+  flag). Time source: the import at 0x43ca2c **[guess: `GetTickCount`/`timeGetTime`]**.
+- **Deferred actions on `WM_TIMER`** [0x40ccc0], any timer id, in this order: a pending
+  `MessageBox` text (0x417350); a pending `CloseGroup` (doc+0xd0 → 0x40a980, ends the tick); a
+  pending page change (doc+200 → 0x407c10, ends the tick); then `OnTimer` if the id is the script
+  timer's; then the animated cursor's next frame.
+
+**Component events** [0x42a850, reached from 50 sink stubs 0x429280…0x42a830, one per event slot
+from 7 (after the `IUnknown`/`IDispatch` entries of the descriptor's event list)]: run only if the
+event is bound (stored offset ≠ 0), a page is loaded and the script is loaded. The arguments are
+what the component fired, converted by the event's stored argument types: `VT_I2` → `int`
+(sign-extended), `VT_I4` → `long`, `VT_R4/R8/DATE` → `int` via `ftol`, `VT_BSTR` → `CString`,
+`VT_INT` (0x16) → `int`; any other type shows a message box and the event is dropped. **Every bound
+event on the disc takes only `VT_INT` arguments** (signatures such as `(int spriteID)`,
+`(int spriteID, int x, int y)`, `(int spriteID, int left, int top, int right, int bottom)`), so the
+values come straight from the component DLLs (M5). A failing handler is reported twice (by the
+call routine and by 0x42a850), and the program quits.
 
 ## 6. Calls
 
@@ -248,17 +315,41 @@ context and must be of type `int` unless noted ("Function argument error").
 |---|---|---|
 | `MessageBox` | `"text"` | stores the text the first time only (doc+0xcc flag); shows nothing here |
 | `Random` | `(a, b)` | `a + r` where `r = rand() % (|b − a| + 1)` (0 if `b == a`), negated if `b < a`; MSVCRT `rand()` |
-| `FadeScreen` | 2 or 3 ints | palette fade (view 0x40eaf0, M4) |
+| `FadeScreen` | 2 or 3 ints | kind 0/1 blocking palette fade to/from black over `ms`, kinds 2–5 dissolves (view 0x40eaf0; engine.md) |
 | `LoadPage` | `"name.bdf"` (CString context) | runs `OnClosePage` first (0x410960; if that fails, stop), stores the next page name (doc+0xc0), sets the stop flag, notifies every page component (vtable +0x40), marks the page change (doc+200) and ends the handler |
 | `Exit` | – | sets the stop flag and posts `WM_CLOSE` |
-| `SetTimer` | ms | page timer (view 0x40eb30) |
-| `SetCursor` | index | cursor (view 0x40eba0) |
+| `SetTimer` | ms | script timer id 5, 0 kills it (view 0x40eb30; engine.md) |
+| `SetCursor` | index | software cursor from the group's list; < 0 system cursor (view 0x40eba0; engine.md) |
 | `CreateDirectSound` / `ReleaseDirectSound` | – | open/close the sound device (0x404fe0 / 0x4050e0) |
 | `EnableScreen` / `DisableScreen` | – | frame flag +0x70 = 1 / 0 |
 | `ShowBuffer` | – | present the frame (0x40e1f0) |
 | `IsProject` | – | returns 1 if a project is loaded, else 0 |
-| `Debug` / `LoadGroup` / `SetDisplayMode` / `PrintBuffer` | | 0x4124d0 / 0x412750 / 0x411ee0 / 0x4121e0 (to trace) |
-| `CloseGroup` | – | doc+0xd0 = 1 (group closed at the end of the handler, to trace) |
+| `LoadGroup` | `"name.grp"` (CString context) | see below |
+| `CloseGroup` | – | doc+0xd0 = 1; the group is closed on the next `WM_TIMER` (§5e), after the handler |
+| `Debug` / `SetDisplayMode` / `PrintBuffer` | | 0x4124d0 / 0x411ee0 / 0x4121e0 (to trace) |
+
+**Groups** [code 0x412750, 0x408710, 0x40a980, 0x407c10]. A group (`.GRP`: components, bitmaps,
+sprites, videos, cursors) is a second component list (doc+0xa8) next to the page's, held open in a
+`CFile` (doc+0xdc).
+- `LoadGroup(name)`: if a group is open and its file name (`CFile::GetFileName`) equals `name`
+  (`_mbscmp`, **case-sensitive**), nothing is loaded; otherwise every current group component is
+  notified (vtable +0x40), the file `<data dir>\name` replaces the group (the same `CFile` is closed
+  and reopened; failure → message, script error), and **the precompiler runs again** over the page
+  script with page + group components, which binds the page's `Group.<name>.<Event>` handlers. In
+  both cases every group component is then activated (vtable +0x3c with 1) and the view is
+  refreshed (0x40ac80). The tables are rebuilt while the calling handler is still running; offsets
+  do not move, since the text is the same.
+- **A group survives page changes**: the page change (0x407c10) does not touch it, and opening the
+  new page runs the precompiler with the group still loaded, so the new page's `Group.*` handlers are
+  bound at once. Scripts keep the current group's name in the global `sCurrentGroup` and call
+  `LoadGroup` in `OnOpenPage`, which costs nothing when the name is unchanged.
+- `CloseGroup()` (deferred, 0x40a980): closes and deletes the group file, notifies (+0x40) and frees
+  the group components, frees the group's cursors, and invalidates the window. The precompiler is
+  not re-run (handlers of the vanished components can no longer fire). A `LoadGroup` of the same
+  name later in the same handler is skipped (the group is still open) and the deferred close then
+  removes it **[code; whether the disc does this is not checked]**.
+- Page change, for comparison: `LoadPage` of the page that is already open (`_mbsicmp`,
+  case-insensitive) only kills the timer: no `OnOpenPage` again.
 
 **Component calls [code 0x419910]**: `Component.Method(args)` (page component, or `Group.Component`).
 The component name is matched **exactly** (same length, then `strncmp`) [code 0x417560 '.' branch]:
@@ -311,9 +402,22 @@ method a `CString`/`CRect` variable yields a copy of its value.
 (truncation); `float` ← converted value. **Assigning to a `BOOL` or to an object variable with `=` is a
 "Variable conversion error"** (no script does it).
 
-**Comparisons [code 0x41ecd0…0x420e00]**: computed numerically between the two values; the result is
-1 or 0 **in the left operand's type** (1.0/0.0 for a float). Comparing `CString`s with `==` is
-"Arguments type mismatch" (scripts use `Compare`).
+**Comparisons [code 0x41ecd0 `<=`, 0x41f3f0 `<`, 0x420830 `==` (instruction level: the decompiler
+shows false float comparisons there); `>=`, `>`, `!=` 0x41fb10/0x420230/0x420e00 assumed to follow the
+same table]**: one helper per operator with a case for every type pair. The result is 1 or 0 **in the
+left operand's type** (a byte for `char`/`BYTE`, 1.0/0.0 for a float). Operands are read as `char`
+sign-extended, `BYTE`/`BOOL` zero-extended from their low byte, the others as 32-bit values; then:
+1. **right operand `BOOL`**: the left operand's **low byte, sign-extended**, is compared signed with
+   the `BOOL`'s 32-bit value — for every left type, even a float (its bit pattern's low byte);
+2. otherwise, if either side is `float`: compared as floats (`unsigned`/`UINT` converted unsigned);
+3. otherwise **unsigned if either side is `unsigned`/`UINT`**, else signed.
+Comparing `CString`s with `==` is "Arguments type mismatch" (scripts use `Compare`).
+
+**`-=` [code 0x41e480]** follows the same per-type table as `+=`: result in the target's type (low
+byte for `char`/`BYTE`), `char` right operands sign-extended, `BYTE`/`BOOL` zero-extended, a float
+right operand via `ftol` of the float difference; `BOOL` targets are allowed (unlike `=`); object
+operands are a type error. The element-address helper 0x41e3d0 only computes strides (1 for
+`char`/`BYTE`, 4 for the rest, pointer table for objects).
 
 Component methods: 60+ names (e.g. page: `PlayDSound` 1 785, `Stop` 801, `ChangePhase` 503,
 `SetText` 499; groups: `Play` 4 205, `ChangePhase` 2 356, `MoveTo` 2 016) — full list from
@@ -321,9 +425,12 @@ Component methods: 60+ names (e.g. page: `PlayDSound` 1 785, `Stop` 801, `Change
 stored method table (formats/bdf.md).
 
 **Static check [data]**: every component call and handler on the disc resolves against the stored
-descriptors, except two faults in the original data — `PAGE15E1` calls `Sound.PlayDSound(textID)`
-but has no component named `Sound` (it has `Sound_Holder`), and `PAGE5B` defines
-`HotSpot_Holder.LeftButtonClickUp`, not an event of that component (so it never runs).
+descriptors, except faults in the original data — `PAGE15E1` calls `Sound.PlayDSound(textID)`
+but has no component named `Sound` (it has `Sound_Holder`), `PAGE5B` defines
+`HotSpot_Holder.LeftButtonClickUp`, not an event of that component (so it never runs), and
+`PAGE9M1` calls `FadeScrenn( 0, 500 )` (typo) in `Group.Transparent_Video_Holder.MouseClickOnDown`
+(found by the dry run once group handlers were bound, §7). The first and the last end the game with
+"Script code error" if reached.
 
 ## 7. Port: interpreter, deviations and dry run
 
@@ -346,27 +453,29 @@ the dry run except as noted):
 - tools may set a statement budget (`interp_set_step_limit`); the player does not.
 
 **Dry run** (`wsm-tool scriptrun DISC [PAGE]`, stub engine: every component call succeeds, `&`
-answers 0, `IsProject` 1, `LoadGroup` loads the group's components): for each page, globals from
-`START.PRJ`, then `OnOpenPage`, then every other page handler and every bound component event, each
-on a freshly opened page with all arguments 0; a failing handler is retried with arguments 3 and 10,
-then "warm" (after every other handler of the page has run once). Result on the disc:
+answers 0, `IsProject` 1, `LoadGroup`/`CloseGroup` as in §6 — loading the group, re-running the
+precompiler, closing after the handler): for each page (without a group, fresh globals), globals from
+`START.PRJ`, then `OnOpenPage`, then every other page handler and every bound component event —
+page and group components — each on a freshly opened page with all arguments 0; a failing handler is
+retried with arguments 3 and 10, then "warm" (after every other handler of the page has run once;
+warm-up handlers that leave the page are left out). Result on the disc:
 
 | | |
 |---|---|
-| pages / handlers run | 250 / 2 371 |
-| pass with arguments 0 on a fresh page | 2 328 |
-| pass only with other arguments or after other events | 11 |
-| need game state the stub cannot produce (negative index, e.g. `dzialania[biezaceDzialanie]` while `biezaceDzialanie` is still −1) | 31 |
-| fail | 1 — `PAGE15E1` `Text_Holder.ClickOnText`: `Sound.PlayDSound(textID)` "Unrecognize command" (the data fault of §6; the original quits there too) |
+| pages / handlers run | 250 / 4 632 (2 261 of group components) |
+| pass with arguments 0 on a fresh page | 4 559 |
+| pass only with other arguments or after other events | 48 (incl. `PAGE15E1` `Text_Holder.ClickOnText`, whose faulty line runs only while `playText` is 0) |
+| need game state the stub cannot produce (negative index, e.g. `dzialania[biezaceDzialanie]` while `biezaceDzialanie` is still −1) | 24 |
+| fail | 1 — `PAGE9M1` `Group.Transparent_Video_Holder.MouseClickOnDown`: `FadeScrenn(…)` "Unrecognize command" (data fault, §6; the original quits there too) |
 
 The run is clean under AddressSanitizer and UndefinedBehaviorSanitizer (no leaks).
 
 ## 8. Not yet traced
 
-- `-=` [0x41e480] (assumed symmetric to `+=`), element access helper [0x41e3d0]; whether `<`/`>`
-  compare signed when the right operand is unsigned (the port: unsigned only if the left one is).
-- `Debug` 0x4124d0, `LoadGroup` 0x412750 (group precompile, scripts in groups), `SetDisplayMode`
-  0x411ee0, `PrintBuffer` 0x4121e0, `CloseGroup` timing.
-- Arguments passed by the page-event wrappers (key code, mouse x/y) 0x410930…0x411300 and by
-  component events 0x42a850; the `CVarStorage` backend (M5).
+- `>=`, `>`, `!=` helpers (assumed to match `<`, `<=`, `==`); `++`/`--` on `BOOL`/`float` targets
+  (unused on the disc).
+- `Debug` 0x4124d0, `SetDisplayMode` 0x411ee0, `PrintBuffer` 0x4121e0; what the component
+  notifications on group/page changes do (vtable +0x3c/+0x40, M5).
+- The rectangle doc+0x108 that gates mouse events, and the time source of the mouse-stop timeout
+  (§5e); the `CVarStorage` backend (M5).
 - Oracle check: run selected handlers in the original under Wine and compare variable values (M5).
