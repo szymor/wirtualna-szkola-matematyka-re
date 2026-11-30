@@ -1,7 +1,7 @@
 # Porting plan: Wirtualna Szkoła – Matematyka (YDP, 1998)
 
-*Status: draft 1, 2026-11-30. Follows [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md) (cited as §n).
-Nothing here is implemented yet. Every fact about the original carries an evidence label:
+*Status: 2026-11-30, M0 and M1 done. Follows [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md) (cited as §n).
+Every fact about the original carries an evidence label:
 **[data]** = read from the disc bytes, **[code]** = traced in the EXE (with address), **[obs]** = seen in the
 running original, **[guess]** = unconfirmed.*
 
@@ -29,7 +29,8 @@ Image: `YDP_WS_MAT.iso`, ISO 9660 without Joliet/Rock Ridge, volume label `YDP_W
 | `DIRECTX/` | DirectX 5 redistributable incl. Polish drivers (1997-07-14) | No |
 | `DATA/DIRS.EXE` | Win16 NE MFC 1.x program **[data]**, used only as a CD marker: the EXE opens `<data dir>DirS.exe` and quits with "Insert CD ROM" if it is missing; nothing runs it **[code 0x40b916, obs]** | No (CD check dropped) |
 | `DATA/START.PRJ` | Project file: page list (`page1.bdf`, `close.bdf`, …, ~636 strings) **[data]** | Yes |
-| `DATA/*.BDF` (251 files, 484 MB) | "YDP Board data file. Ver:1 1996.07." — one page/screen each: header, palette, components, bitmaps, **script source** **[data]** | Yes – core |
+| `DATA/*.BDF` (250 pages, 484 MB) | "YDP Board data file. Ver:1 1996.07." — one page/screen each: header, palette, components with their media, **script source**. Spec: [formats/bdf.md](formats/bdf.md) **[data, code]** | Yes – core |
+| `DATA/PAGE7A.BDF` | Not a page: byte copy of `DIRS.EXE`, used by a second copy-protection check (length compared with `DirS.exe`) **[data, code 0x40ba20]** | No (check dropped) |
 | `DATA/*.GRP` (8 files, 65 MB) | Shared component groups loaded with `LoadGroup("grp.grp")` (cursors `Kursor10_…`, sprites, transparent videos, sounds) **[data]** | Yes – core |
 | `DATA/V1..V9.AVI` (86 MB) | Indeo 3 (`IV32`) 640×480 @ 10 fps + PCM s16le 22 050 Hz mono, 6–64 s **[data: ffprobe]** | Yes |
 
@@ -48,9 +49,9 @@ Image: `YDP_WS_MAT.iso`, ISO 9660 without Joliet/Rock Ridge, volume label `YDP_W
 
 - **Win32 (PE), Windows 95, 1998**, built with MSVC + MFC 4.2 (`MFC42.DLL`, `MSVCRT.DLL`) **[data]**.
   Win16 parts of §4 (NE set-up) do not apply.
-- Graphics: **WinG** (`wing32.dll`) and an 8-bit palette (palette at BDF offset ~0x84 begins with a
-  6×6×6 colour cube) **[data]** → indexed framebuffer with palette handling per page, to be confirmed
-  by hashing all BDF palettes (§3 "Palette").
+- Graphics: **WinG** (`wing32.dll`) and an 8-bit palette per page: 106 different palettes on 250
+  pages, art uses indices 0–235 **[data]** → indexed framebuffer, palette switched on page change
+  (decided at M1).
 - Sound: **DirectSound** (`CreateDirectSound()`, `ReleaseDirectSound()`, `Sound.PlayDSound(n)` in
   scripts) **[data]**. Unlike 16-bit titles, several sounds may overlap → a mixer is likely needed **[guess]**.
 - Components are **OLE Automation objects** (`IDispatch` type info with method signatures stored in each
@@ -114,24 +115,35 @@ Commands and findings: [RE_NOTES.md](RE_NOTES.md).
 3. ✅ `.gitignore` covers the image, `work/`, shots, traces, Ghidra project, Wine prefix.
 4. ✅ Imports of the EXE and all 20 component DLLs. `DIRS.EXE` is only a CD marker; `DIRECTX/` unused.
 5. ✅ Ghidra project `ghidra/wsmatem.gpr` (PE loader, MFC42 ordinals named automatically). Start-up, INI
-   and CD check traced. Component DLLs not imported yet (M1/M2 as needed).
+   and CD check traced. The 15 component DLLs used by the pages were imported at M1.
 6. ✅ (with known gaps) `tools/wine/{oracle_data,setup,run}.sh`: the original runs from launch through
    both intro videos to the player-name screen (`Page3`), screenshots captured. Gaps: videos not visible
    under Wine and "click to skip" can't be exercised (W1–W2 in RE_NOTES); no `x11grab` recording yet;
    DirectSound output not checked (needs a trace, M4).
 7. ✅ `Przeczytaj.doc`: troubleshooting only (DirectX, ACM audio codecs, MIDI controller).
 
-### M1 — Skeleton, VFS, BDF container, viewer
-- CMake project, headless `core` lib + `wsm-tool` CLI + player; VFS (ISO 9660 + directory back ends, §3).
-- Python reference reader for the BDF container: header (magic string, date, 640×480, palette), component
-  table, OLE type-info blocks, bitmap blocks, script text. Acceptance: **consumes every byte of all 251
-  BDFs** (§3 rule 6). Then the C reader; `cmp` of canonical dumps over the whole disc.
-- Bitmap decoder (raw or RLE, indices kept); viewer mode shows any bitmap of any BDF by name.
-- Confirm palette sharing (hash all palettes) → decide global vs per-page palette.
+### M1 — Skeleton, VFS, BDF container, viewer — *done 2026-11-30*
+Spec: [formats/bdf.md](formats/bdf.md); checks: `tools/check.sh` (all pass).
+1. ✅ CMake project: headless `wsmcore` (VFS, byte reader, dump, BDF + component readers),
+   `wsm-tool` (ls/check/dump/dumpall/vfscmp), `wsm` (SDL3 viewer). C17, `-Wall -Wextra -Wpedantic
+   -Wshadow`, no warnings. SDL3 comes from the system for now (3.4); vendoring is part of M7 packaging.
+2. ✅ VFS with ISO 9660 and directory back ends; identical to the 7-Zip extraction (283 files outside
+   `DIRECTX/`) and to `tools/iso9660.py`'s listing (557 files).
+3. ✅ BDF container fully decoded: header, palette, background DIB, component list with event/method
+   tables, the **data of all 14 component classes used on the disc** (traced in their DLLs, incl. the
+   FontControl blocks inside TextHolder/EditBox), script source, script store. Python and C readers
+   consume every byte of all 250 pages; canonical dumps byte-identical (252 936 lines).
+4. ✅ Viewer: any page's background, any BitmapHolder item by name or with Tab; headless `--shot`.
+   Background + palette match the original's screen pixel-for-pixel outside component areas
+   (`PAGE3` vs Wine, see RE_NOTES).
+5. ✅ Palette decision: per-page palette on an indexed framebuffer (106 distinct palettes).
+6. Moved to M2: sprite image blocks (`SpriteHolder` images, version 3 records with phases), item
+   transparency rule, header fields `h_100…h_11c`.
 
 ### M2 — All data formats
 - GRP container (header with counts, named entries `Kursor10_`, sprites with phases, transparent videos,
-  sounds). `START.PRJ`. Sprite phases, hotspot/region geometry, text-holder fonts/colours, sound format.
+  sounds) — probably the same component data as in BDF. `START.PRJ`. Sprite image blocks and phases,
+  BitmapHolder flags and transparency, hotspot/region geometry, text-holder records, sound records.
 - Transparent video format (probably frame list with colour key or mask) — reference reader, frame hashes.
 - AVI: Indeo 3 decode at run time (see R2), audio PCM straight into SDL.
 - Format specs written in `docs/formats/*.md` in the same commits.
@@ -174,7 +186,7 @@ Commands and findings: [RE_NOTES.md](RE_NOTES.md).
 
 ## 4. Dropped on purpose
 `START.EXE` launcher and INI lookup, InstallShield setup/uninstall, DirectX installer, the `DirS.exe`
-CD check ("Insert CD ROM"), the `GetTickCount` anti-debugging check at start-up, the whole authoring mode
+CD check ("Insert CD ROM") and the `Page7a.bdf` length check, the `GetTickCount` anti-debugging check at start-up, the whole authoring mode
 (page/group/project editors, script editor, debug windows), WinG/DirectDraw back ends (one SDL path),
 printing via GDI (→ PNG), `Create/ReleaseDirectSound` device management (become no-ops or audio pause,
 decision recorded).
@@ -185,15 +197,15 @@ decision recorded).
 |---|---|---|
 | R1 | Script semantics are the hardest part; corpus-only guessing will be wrong in edge cases | Grammar and semantics traced in the EXE; corpus parse test; per-page behaviour checks under Wine |
 | R2 | Indeo 3: ffmpeg's decoder may not be bit-exact vs Intel's codec; linking libavcodec has licence/size cost | Compare decoded frames with Wine screenshots early (M0/M2); if exact, a minimal LGPL libavcodec; otherwise mask video areas in regression, or write a small own Indeo 3 decoder |
-| R3 | Transparent videos in GRP are a custom format with 4 206 uses | Prioritise in M2; frame hashes vs Wine recordings |
+| R3 | Transparent videos (4 206 script uses) | Their media is an embedded stream plus an 8-bit bitmap per video (M1); stream format next (M2); frame hashes vs Wine recordings |
 | R4 | Wine oracle gaps: no Indeo 3 codec (worked around with oracle-only re-encoded AVIs), videos invisible, stalls on 8-bit screens | Videos are masked in comparisons anyway; investigate W2 when the port's Video_Holder is built (M4); second oracle: Windows 95/98 in QEMU or 86Box with Intel's codec (needs a Windows image the owner provides) |
-| R5 | Runtime text/edit boxes need font metrics matching GDI | Identify fonts from data first; budget M6; mask text in regression where needed |
+| R5 | Runtime text/edit boxes need font metrics matching GDI | Mostly retired for TextHolder/EditBox: their fonts are stored pre-rendered in the pages (FontControl, M1). SynchroText still uses a `LOGFONTA` → needs GDI-compatible rendering there; mask in regression where needed |
 | R6 | The ISO may be a remaster missing tracks or files | Verify against a physical disc's TOC if available (D5); check all references resolve |
 | R7 | Large media (484 MB BDF) | Desktop only (D1): files are read whole into memory on demand, the image is never loaded whole |
 
 ## 6. Immediate next steps
 1. Owner answers D5 (D1–D4 decided).
-2. First commit of M0 (tools, manifest, docs).
-3. M1: CMake skeleton, VFS, Python BDF reader that consumes every byte, viewer.
-4. Write `docs/INVENTORY.md` from the manifest and `CLAUDE.md` pointing to the guidelines, this plan
+2. M2: GRP container and `START.PRJ`; sprite image blocks; the embedded streams (transparent video,
+   AudioHolder/MultiBmp/VirtualReality) — identify their formats from their first bytes; Indeo 3 (R2).
+3. Write `docs/INVENTORY.md` from the manifest and `CLAUDE.md` pointing to the guidelines, this plan
    and the tool commands (§10 Toolbox).

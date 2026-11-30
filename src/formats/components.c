@@ -1,0 +1,489 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Component payloads: data each ActiveX component writes with its own Serialize, called by the
+ * engine through the board-component interface after the descriptor [code WSMatem.exe 0x42b620].
+ * Addresses are in the component DLLs (image base 0x10000000). Field names follow
+ * tools/components.py; unknown fields keep positional names. Spec: docs/formats/bdf.md. */
+#include "formats/bdf.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static uint32_t at32(const uint8_t *p, size_t off) { return le32(p + off); }
+
+/* Reads n bytes and dumps them; returns pointer (NULL on error). */
+static const uint8_t *blob(Reader *r, Dump *d, const char *key, long idx, size_t n)
+{
+    const uint8_t *p = rd_bytes(r, n);
+    if (p)
+        d_bytes(d, key, idx, p, n);
+    return p;
+}
+
+/* u32 length + bytes. */
+static const uint8_t *lblob(Reader *r, Dump *d, const char *key, long idx, uint32_t *len)
+{
+    uint32_t n = rd_u32(r);
+    if (len)
+        *len = n;
+    return rd_ok(r) ? blob(r, d, key, idx, n) : NULL;
+}
+
+static void cstr(Reader *r, Dump *d, const char *key, long idx)
+{
+    uint32_t n;
+    const uint8_t *s = rd_cstring(r, &n);
+    if (rd_ok(r))
+        d_bytes(d, key, idx, s, n);
+}
+
+/* Guards a count against the remaining bytes (each element needs at least min_size bytes). */
+static uint32_t count(Reader *r, uint32_t n, size_t min_size)
+{
+    if (rd_ok(r) && min_size && n > (r->len - r->pos) / min_size)
+        rd_fail(r, "count %u exceeds remaining data", n);
+    return rd_ok(r) ? n : 0;
+}
+
+static uint32_t version(Reader *r, Dump *d)
+{
+    uint32_t v = rd_u32(r);
+    d_u32(d, "version", 0, v);
+    return v;
+}
+
+/* VideoHolder.dll [code 0x1000336e-0x1000342b]. */
+static void video_holder(Reader *r, Dump *d)
+{
+    version(r, d);
+    uint32_t n = count(r, rd_u32(r), 0x6c);
+    d_open(d, "videos", 0);
+    for (uint32_t i = 0; i < n && rd_ok(r); i++) {
+        d_open(d, NULL, i);
+        blob(r, d, "rec", 0, 0x6c);
+        cstr(r, d, "file", 0);
+        d_close(d);
+    }
+    d_close(d);
+}
+
+/* SpriteHolder.dll [code 0x10006ea0]. */
+static void sprite_holder(Reader *r, Dump *d)
+{
+    version(r, d);
+    uint32_t ni = count(r, rd_u32(r), 4);
+    uint32_t ns = count(r, rd_u32(r), 0x8c);
+    d_open(d, "images", 0);
+    for (uint32_t i = 0; i < ni && rd_ok(r); i++)
+        lblob(r, d, NULL, i, NULL);
+    d_close(d);
+    d_open(d, "sprites", 0);
+    for (uint32_t i = 0; i < ns && rd_ok(r); i++)
+        blob(r, d, NULL, i, 0x8c);
+    d_close(d);
+}
+
+/* BitmapHolder.dll [code 0x100022c0]. Item layout from the editor's import function
+ * [code 0x100043d0]: 0x80-byte header (+0x08..+0x14 rect, +0x34 name), the BMP's 8-bit rows
+ * unchanged (bottom-up, 4-byte aligned, stride from the u16 width), then 0x0e unused bytes of the
+ * allocation plus allocator slack (written via GlobalSize) [data: tails 16..48 bytes]. */
+static void bitmap_holder(Reader *r, BdfPage *pg, Dump *d)
+{
+    version(r, d);
+    uint32_t n = count(r, rd_u32(r), 4 + 0x80);
+    BdfBitmap *bm = realloc(pg->bitmaps, (pg->nbitmaps + n + 1) * sizeof *bm);
+    if (!bm) {
+        rd_fail(r, "out of memory");
+        return;
+    }
+    pg->bitmaps = bm;
+    d_open(d, "items", 0);
+    for (uint32_t i = 0; i < n && rd_ok(r); i++) {
+        uint32_t len = rd_u32(r);
+        const uint8_t *b = rd_bytes(r, len);
+        if (!b)
+            break;
+        if (len < 0x80) {
+            rd_fail(r, "bitmap item shorter than its header");
+            break;
+        }
+        int32_t left = (int32_t)at32(b, 8), top = (int32_t)at32(b, 12);
+        int64_t w = (int64_t)(int32_t)at32(b, 16) - left, h = (int64_t)(int32_t)at32(b, 20) - top;
+        int64_t end = 0x80 + (((w & 0xffff) + 3) & ~3) * h;
+        if (w < 0 || h < 0 || len < end + 0x0e || len - end > 64) {
+            rd_fail(r, "bitmap item size %u vs %lldx%lld", len, (long long)w, (long long)h);
+            break;
+        }
+        d_open(d, NULL, i);
+        d_bytes(d, "header", 0, b, 0x80);
+        d_i32(d, "width", 0, (int32_t)w);
+        d_i32(d, "height", 0, (int32_t)h);
+        d_bytes(d, "pixels", 0, b + 0x80, (size_t)(end - 0x80));
+        d_bytes(d, "tail", 0, b + end, (size_t)(len - end));
+        d_close(d);
+        BdfBitmap *o = &pg->bitmaps[pg->nbitmaps++];
+        memset(o, 0, sizeof *o);
+        memcpy(o->name, b + 0x34, 12); /* NUL-padded; o->name[12] stays 0 */
+        o->left = left;
+        o->top = top;
+        o->width = (int32_t)w;
+        o->height = (int32_t)h;
+        o->pixels = b + 0x80;
+    }
+    d_close(d);
+}
+
+/* HotSpotHolder.dll [code 0x100033fa-0x10003590]. */
+static void hotspot_holder(Reader *r, Dump *d)
+{
+    version(r, d);
+    uint8_t c0 = rd_u8(r), c1 = rd_u8(r), c2 = rd_u8(r);
+    char buf[16];
+    snprintf(buf, sizeof buf, "%u %u %u", c0, c1, c2);
+    d_text(d, "colour", 0, buf);
+    uint32_t n = count(r, rd_u32(r), 0x65);
+    d_open(d, "hotspots", 0);
+    for (uint32_t i = 0; i < n && rd_ok(r); i++) {
+        d_open(d, NULL, i);
+        blob(r, d, "rec", 0, 0x64);
+        cstr(r, d, "str", 0);
+        d_close(d);
+    }
+    d_close(d);
+    d_u32(d, "h1f0", 0, rd_u32(r));
+    d_u32(d, "h1c8", 0, rd_u32(r));
+}
+
+/* Sound.dll [code 0x10002590]: samples, 0x6c record, WAVEFORMATEX (cbSize + 18 bytes). */
+static void sound(Reader *r, Dump *d)
+{
+    version(r, d);
+    uint32_t n = count(r, rd_u32(r), 8 + 0x6c);
+    d_open(d, "sounds", 0);
+    for (uint32_t i = 0; i < n && rd_ok(r); i++) {
+        d_open(d, NULL, i);
+        lblob(r, d, "samples", 0, NULL);
+        blob(r, d, "rec", 0, 0x6c);
+        uint32_t fl;
+        const uint8_t *f = lblob(r, d, "wave_format", 0, &fl);
+        if (f && (fl < 18 || le16(f + 16) + 18u != fl))
+            rd_fail(r, "WAVEFORMATEX length mismatch");
+        d_close(d);
+    }
+    d_close(d);
+}
+
+/* FontControl.dll [code 0x10002930 save, 0x100029d1 load]: 50 slots of pre-rendered fonts. */
+static void font_control(Reader *r, Dump *d)
+{
+    d_open(d, "fonts", 0);
+    for (int i = 0; i < 50 && rd_ok(r); i++) {
+        if (!rd_u32(r)) {
+            if (rd_ok(r))
+                d_none(d, NULL, i);
+            continue;
+        }
+        const uint8_t *rec = rd_bytes(r, 0xc84);
+        if (!rec)
+            break;
+        d_open(d, NULL, i);
+        d_bytes(d, "rec", 0, rec, 0xc84);
+        d_open(d, "glyphs", 0);
+        if (at32(rec, 0xc28)) {
+            uint32_t height = at32(rec, 0xc00);
+            for (int g = 0; g < 256 && rd_ok(r); g++) {
+                if (!at32(rec, 4 * (size_t)g))
+                    continue;
+                uint32_t w = le16(rec + 0x800 + 4 * (size_t)g);
+                char key[8];
+                snprintf(key, sizeof key, "%d", g);
+                blob(r, d, key, 0, (size_t)((w + 3) & ~3u) * height);
+            }
+        }
+        d_close(d);
+        d_close(d);
+    }
+    d_close(d);
+}
+
+/* TextHolder.dll [code 0x100075a0], item [code 0x10007180]. */
+static void text_holder(Reader *r, Dump *d)
+{
+    version(r, d);
+    uint32_t n = count(r, rd_u32(r), 0xc4);
+    blob(r, d, "b148", 0, 4);
+    d_open(d, "items", 0);
+    for (uint32_t i = 0; i < n && rd_ok(r); i++) {
+        d_open(d, NULL, i);
+        const uint8_t *rec = blob(r, d, "rec", 0, 0xc4);
+        if (rec && at32(rec, 0x70)) {
+            int inline_snd = at32(rec, 0x90) == 0;
+            if (inline_snd)
+                lblob(r, d, "samples", 0, NULL);
+            const uint8_t *sub = blob(r, d, "sub", 0, 0x68);
+            if (sub && at32(sub, 0xc) && at32(sub, 0x10))
+                blob(r, d, "sub_table", 0, 4 * (size_t)count(r, at32(sub, 0x10), 4));
+            if (!inline_snd)
+                cstr(r, d, "sub_name", 0);
+        }
+        cstr(r, d, "text", 0);
+        d_close(d);
+    }
+    d_close(d);
+    font_control(r, d);
+}
+
+/* EditBox.dll [code 0x1000415a-0x10004408]. */
+static void edit_box(Reader *r, Dump *d)
+{
+    version(r, d);
+    d_u32(d, "b3c", 0, rd_u8(r));
+    uint32_t n = count(r, rd_u32(r), 0x28a);
+    d_open(d, "boxes", 0);
+    for (uint32_t i = 0; i < n && rd_ok(r); i++) {
+        d_open(d, NULL, i);
+        blob(r, d, "rec", 0, 0x288);
+        cstr(r, d, "s230", 0);
+        cstr(r, d, "s238", 0);
+        d_close(d);
+    }
+    d_close(d);
+    const uint8_t *blk = blob(r, d, "blk158", 0, 0x74);
+    cstr(r, d, "s164", 0);
+    uint32_t k = blk ? count(r, at32(blk, 0x14), 12) : 0;
+    d_open(d, "table168", 0);
+    for (uint32_t i = 0; i < k && rd_ok(r); i++)
+        blob(r, d, NULL, i, 12);
+    d_close(d);
+    blob(r, d, "blk114", 0, 0x34);
+    d_u32(d, "u148", 0, rd_u32(r));
+    d_u32(d, "u14c", 0, rd_u32(r));
+    font_control(r, d);
+}
+
+/* TransparentVideoHolder.dll [code 0x10006e60]. */
+static void transparent_video_holder(Reader *r, Dump *d)
+{
+    version(r, d);
+    uint32_t n = count(r, rd_u32(r), 4 + 0x568);
+    d_open(d, "videos", 0);
+    for (uint32_t i = 0; i < n && rd_ok(r); i++) {
+        d_open(d, NULL, i);
+        lblob(r, d, "stream", 0, NULL);
+        const uint8_t *rec = blob(r, d, "rec", 0, 0x568);
+        if (rec) {
+            uint64_t w = at32(rec, 0x80), h = at32(rec, 0x84);
+            uint64_t sz = ((w * 8 + 31) >> 3 & ~(uint64_t)3) * h;
+            if (sz > r->len - r->pos)
+                rd_fail(r, "transparent video bitmap too large");
+            else
+                blob(r, d, "bitmap", 0, (size_t)sz);
+        }
+        d_close(d);
+    }
+    d_close(d);
+}
+
+/* RegionHolder.dll [code 0x10002993-0x10002ba4]. */
+static void region_holder(Reader *r, Dump *d)
+{
+    version(r, d);
+    uint32_t n = count(r, rd_u32(r), 0x78);
+    d_open(d, "regions", 0);
+    for (uint32_t i = 0; i < n && rd_ok(r); i++) {
+        d_open(d, NULL, i);
+        blob(r, d, "rec", 0, 0x74);
+        uint32_t k = count(r, rd_u32(r), 8);
+        d_open(d, "points", 0);
+        for (uint32_t j = 0; j < k && rd_ok(r); j++) {
+            int32_t x = rd_i32(r), y = rd_i32(r);
+            char buf[32];
+            snprintf(buf, sizeof buf, "%d %d", x, y);
+            d_text(d, NULL, j, buf);
+        }
+        d_close(d);
+        d_close(d);
+    }
+    d_close(d);
+}
+
+/* Panorama.dll [code 0x10003a22]. */
+static void panorama(Reader *r, Dump *d)
+{
+    version(r, d);
+    uint32_t n = count(r, rd_u32(r), 0x224);
+    d_open(d, "panoramas", 0);
+    for (uint32_t i = 0; i < n && rd_ok(r); i++) {
+        d_open(d, NULL, i);
+        const uint8_t *rec = blob(r, d, "rec", 0, 0x224);
+        if (!rec)
+            break;
+        uint64_t sz = (uint64_t)at32(rec, 4) * at32(rec, 8);
+        if (sz > r->len - r->pos) {
+            rd_fail(r, "panorama image too large");
+            break;
+        }
+        blob(r, d, "image", 0, (size_t)sz);
+        uint32_t nl = count(r, at32(rec, 0x150), 0x78);
+        d_open(d, "layers", 0);
+        for (uint32_t j = 0; j < nl && rd_ok(r); j++) {
+            d_open(d, NULL, j);
+            const uint8_t *sub = blob(r, d, "rec", 0, 0x78);
+            if (sub) {
+                uint64_t s2 = (uint64_t)at32(sub, 0x24) * at32(sub, 0x2c);
+                if (s2 > r->len - r->pos)
+                    rd_fail(r, "panorama layer too large");
+                else
+                    blob(r, d, "image", 0, (size_t)s2);
+            }
+            d_close(d);
+        }
+        d_close(d);
+        uint32_t ns = count(r, at32(rec, 0x21c), 0x34);
+        d_open(d, "spots", 0);
+        for (uint32_t j = 0; j < ns && rd_ok(r); j++)
+            blob(r, d, NULL, j, 0x34);
+        d_close(d);
+        d_close(d);
+    }
+    d_close(d);
+}
+
+/* MultiBmp.dll [code 0x100031fe]. */
+static void multi_bmp(Reader *r, Dump *d)
+{
+    version(r, d);
+    uint32_t n = count(r, rd_u32(r), 4 + 0xc0);
+    d_open(d, "items", 0);
+    for (uint32_t i = 0; i < n && rd_ok(r); i++) {
+        d_open(d, NULL, i);
+        lblob(r, d, "stream", 0, NULL);
+        blob(r, d, "rec", 0, 0xc0);
+        d_close(d);
+    }
+    d_close(d);
+}
+
+/* VirtualRealityHolder.dll [code 0x1000fe20]. */
+static void virtual_reality_holder(Reader *r, Dump *d)
+{
+    version(r, d);
+    uint32_t n = count(r, rd_u32(r), 4 + 0x50 + 1);
+    d_open(d, "worlds", 0);
+    for (uint32_t i = 0; i < n && rd_ok(r); i++) {
+        d_open(d, NULL, i);
+        lblob(r, d, "stream", 0, NULL);
+        blob(r, d, "rec", 0, 0x50);
+        cstr(r, d, "name", 0);
+        d_close(d);
+    }
+    d_close(d);
+}
+
+/* SynchroText.dll [code 0x10006cef], item [code 0x100066ad]. */
+static void synchro_text(Reader *r, Dump *d)
+{
+    version(r, d);
+    uint32_t n = count(r, rd_u32(r), 0x299);
+    d_open(d, "items", 0);
+    for (uint32_t i = 0; i < n && rd_ok(r); i++) {
+        d_open(d, NULL, i);
+        const uint8_t *rec = blob(r, d, "rec", 0, 0x298);
+        cstr(r, d, "text", 0);
+        if (rec && at32(rec, 0x244)) {
+            int inline_snd = at32(rec, 0x240) == 0;
+            if (inline_snd)
+                lblob(r, d, "samples", 0, NULL);
+            const uint8_t *sub = blob(r, d, "sub", 0, 0x74);
+            lblob(r, d, "wave_format", 0, NULL);
+            if (sub && at32(sub, 0x10) && at32(sub, 0x14))
+                blob(r, d, "table10", 0, 4 * (size_t)count(r, at32(sub, 0x14), 4));
+            if (sub && at32(sub, 0x34) && at32(sub, 0x14))
+                blob(r, d, "table34", 0, 4 * (size_t)count(r, at32(sub, 0x14), 4));
+            if (!inline_snd)
+                cstr(r, d, "sound_file", 0);
+        }
+        d_close(d);
+    }
+    d_close(d);
+}
+
+/* AudioHolder.dll ("Sound_Holder") [code 0x100021a0]. */
+static void audio_holder(Reader *r, Dump *d)
+{
+    version(r, d);
+    uint32_t n = count(r, rd_u32(r), 4 + 0x5c);
+    d_open(d, "sounds", 0);
+    for (uint32_t i = 0; i < n && rd_ok(r); i++) {
+        d_open(d, NULL, i);
+        lblob(r, d, "stream", 0, NULL);
+        blob(r, d, "rec", 0, 0x5c);
+        d_close(d);
+    }
+    d_close(d);
+}
+
+typedef enum {
+    C_VIDEO, C_SPRITE, C_BITMAP, C_HOTSPOT, C_SOUND, C_TEXT, C_EDIT, C_TVIDEO, C_REGION,
+    C_PANORAMA, C_MULTIBMP, C_VR, C_SYNCHRO, C_AUDIO
+} Kind;
+
+static const struct {
+    const char *guid, *name;
+    Kind kind;
+} classes[] = {
+    {"b2cdc8de-5359-11d0-b445-008048eb5d40", "VideoHolder", C_VIDEO},
+    {"b64f3336-5368-11d0-b445-008048eb5d40", "SpriteHolder", C_SPRITE},
+    {"0d8a5736-5337-11d0-b444-008048eb5d40", "BitmapHolder", C_BITMAP},
+    {"da768116-5341-11d0-b444-008048eb5d40", "HotSpotHolder", C_HOTSPOT},
+    {"c20e8bb5-96e5-11d1-9c61-008048eb5d40", "Sound", C_SOUND},
+    {"ad45adb6-5290-11d0-b442-008048eb5d40", "TextHolder", C_TEXT},
+    {"a407d8b1-d0f5-11d0-b2e5-008048eb5d40", "EditBox", C_EDIT},
+    {"2f3c5846-5413-11d0-b447-008048eb5d40", "TransparentVideoHolder", C_TVIDEO},
+    {"9dbd6ef1-c6d0-11d0-b2d7-008048eb5d40", "RegionHolder", C_REGION},
+    {"8b446b11-0746-11d1-9b09-008048eb5d40", "Panorama", C_PANORAMA},
+    {"f7794041-1eb4-11d1-9b25-008048eb5d40", "MultiBmp", C_MULTIBMP},
+    {"778a8f56-5757-11d0-b44c-008048eb5d40", "VirtualRealityHolder", C_VR},
+    {"4f718875-87f9-11d1-9c3d-008048eb5d40", "SynchroText", C_SYNCHRO},
+    {"1720d306-6932-11d0-b468-008048eb5d40", "AudioHolder", C_AUDIO},
+};
+
+static void guid_str(const uint8_t g[16], char out[37])
+{
+    snprintf(out, 37, "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", g[3],
+             g[2], g[1], g[0], g[5], g[4], g[7], g[6], g[8], g[9], g[10], g[11], g[12], g[13], g[14],
+             g[15]);
+}
+
+int bdf_read_component(Reader *r, const uint8_t clsid[16], BdfPage *pg, Dump *d, const char **cls)
+{
+    char s[37];
+    guid_str(clsid, s);
+    for (size_t i = 0; i < sizeof classes / sizeof classes[0]; i++) {
+        if (strcmp(s, classes[i].guid) != 0)
+            continue;
+        *cls = classes[i].name;
+        d_text(d, "class", 0, classes[i].name);
+        d_open(d, "data", 0);
+        switch (classes[i].kind) {
+        case C_VIDEO: video_holder(r, d); break;
+        case C_SPRITE: sprite_holder(r, d); break;
+        case C_BITMAP: bitmap_holder(r, pg, d); break;
+        case C_HOTSPOT: hotspot_holder(r, d); break;
+        case C_SOUND: sound(r, d); break;
+        case C_TEXT: text_holder(r, d); break;
+        case C_EDIT: edit_box(r, d); break;
+        case C_TVIDEO: transparent_video_holder(r, d); break;
+        case C_REGION: region_holder(r, d); break;
+        case C_PANORAMA: panorama(r, d); break;
+        case C_MULTIBMP: multi_bmp(r, d); break;
+        case C_VR: virtual_reality_holder(r, d); break;
+        case C_SYNCHRO: synchro_text(r, d); break;
+        case C_AUDIO: audio_holder(r, d); break;
+        }
+        d_close(d);
+        return rd_ok(r) ? 0 : -1;
+    }
+    rd_fail(r, "no reader for component CLSID %s", s);
+    return -1;
+}

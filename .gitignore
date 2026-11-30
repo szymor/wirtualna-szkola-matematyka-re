@@ -18,3 +18,4 @@ ghidra/
 wineprefix/
 # Python
 __pycache__/
+build/

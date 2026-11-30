@@ -20,6 +20,12 @@ tools/wine/setup.sh
 ```bash
 tools/wine/run.sh 110 +file
 ```
+```bash
+cmake -S . -B build -G Ninja && cmake --build build
+```
+```bash
+tools/check.sh
+```
 
 - `extract.sh`: disc → `work/iso/` (7-Zip, `DIRECTX/` skipped); installer payload → `work/install/Group1..4/`
   via `tools/is3extract.py` (own InstallShield 3 + PKWARE DCL reader; every file's size and compressed
@@ -83,8 +89,30 @@ the MIDI controller. Confirms that some sounds need ACM decoding **[data]**.
   nothing executes it **[obs: no process start in trace]**. The code around it also compares two
   `GetTickCount` values and posts `WM_CLOSE` if more than 4 ms passed **[code 0x40b90e–0x40b978]** —
   an anti-debugging timer (dropped in the port).
-- Under Wine it also opens `D:\DATA\Page7a.bdf` once at start and `DIRS.EXE` three times **[obs]** —
-  purpose not traced yet.
+- Second copy-protection check **[code 0x40ba0d-0x40ba7d]**: opens `<dir>Page7a.bdf` (string at
+  0x439480) and compares its length (`CFile::GetLength`) with the opened `DirS.exe`; a mismatch posts
+  `WM_CLOSE`. `DATA/PAGE7A.BDF` is a byte-identical copy of `DATA/DIRS.EXE` (SHA-256 `12402370…e17b`)
+  and no page or project references it **[data]** — it is not a page. Dropped in the port.
+  Under Wine this shows as one open of `Page7a.bdf` and three of `DIRS.EXE` at start **[obs]**.
+
+### Page loading (BDF) — summary, full spec in [formats/bdf.md](formats/bdf.md)
+
+- `CGraphBrdDoc::Serialize` **[code 0x4067c0]** (vtable 0x4335e0, constructor 0x405840): header,
+  palette, background DIB, then `Serialize` of three members — doc+0xa4 component list
+  **[code 0x4257b0]** (class constructed at 0x4246d0, vtable 0x4343c8), doc+0x9c script editor
+  **[code 0x422e50]** (constructor 0x421750, vtable 0x433f28), doc+0xb4 script/variable store
+  **[code 0x41aa10]** (constructor 0x40fc90, vtable 0x433c38) — then `COleDocument::Serialize`.
+- Components are created with `CoCreateInstance(clsid)` **[code 0x424ce0]** ("This is not board
+  component" on failure); the wrapper (0x114 bytes, constructor 0x428d90, vtable 0x4347c8) serialises
+  the event/method tables **[code 0x42b620]** and then calls the component's own `Serialize` through
+  the interface `{96209A61-C39B-11CF-A5EF-000080804848}` (vtable +0x44).
+- Each component DLL's `Serialize` is reached only through vtables, so Ghidra's auto-analysis leaves
+  several of them undefined. Recreate by importing the DLL (default PE loader), auto-analysing, then
+  `create_function` (with clearing) at: TransparentVideoHolder 0x10006e60, VirtualRealityHolder
+  0x1000fe20, AudioHolder 0x100021a0; in WSMatem.exe 0x41aa10 (store) and 0x4257b0 (component list,
+  readable as disassembly). Others are found via xrefs to `CArchive::FillBuffer`/`Read`.
+- TextHolder and EditBox each own a FontControl instance (created internally, "Can't find
+  FontControl component"), serialised after their own data; its fonts are stored pre-rendered.
 
 ### Observed run (Wine, `tools/wine/run.sh 110 +file`) **[obs]**
 
@@ -101,9 +129,20 @@ the 640×480 top-left of the desktop, no window frame. This matches the `PAGE1` 
 | W3 | On an 8-bit (PseudoColor) Xvfb screen the program stalls before loading any component | Harness uses a 24-bit screen; Wine emulates the palette. Palette fades (`AnimatePalette`) under emulation still to be checked |
 | W4 | The title expects a 640×480 desktop (full-screen borderless window) | `run.sh` uses a 640×480 Wine virtual desktop |
 
-## Open questions (for M1+)
+## Viewer check against the original (M1)
+
+`build/wsm --shot out.bmp YDP_WS_MAT.iso PAGE3.BDF` (background DIB + page palette) compared with the
+Wine screenshot of the player-name screen (`run.sh 110`, top-left 640×480): identical except in the
+areas where components draw (portrait, edit box, traffic light, robot sprite, two animated areas)
+— 13 748 of 307 200 pixels, all inside those areas **[obs]**. Confirms the palette decoding, the
+DIB row order and that Wine's 24-bit palette emulation reproduces the palette RGB exactly.
+
+## Open questions
 
 - Exact meaning of `this+0xe4` (player mode) vs `this+0xe0` (set after loading the first page).
-- Why `Page7a.bdf` is opened at start (hard-coded string at 0x439480).
 - Video window sizing in `VideoHolder.dll` (W2) — needed for the port anyway.
 - `[FONT] size=98`: which objects use it (`FUN_004223a0` on `this+0x9c` and `this+0xa0`).
+- How the engine realises the per-page palettes on an 8-bit display (static colours, `h_11c`,
+  `CreateHalftonePalette` import) and which colour of a BitmapHolder item is transparent (+0x04 is
+  the candidate) — engine drawing code, M2/M4.
+- Meaning of the header fields `h_100`, `h_104`, `h_118`, `h_11c` and of the store tables (M3).
