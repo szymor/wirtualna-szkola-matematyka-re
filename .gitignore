@@ -1,0 +1,20 @@
+YDP_WS_MAT.iso
+# Original data and anything derived from it (PORTING_GUIDELINES.md §1, §9): never commit.
+*.iso
+*.bin
+*.cue
+work/
+extracted/
+shots/
+recordings/
+traces/
+# Reverse-engineering databases
+*.gpr
+*.rep/
+*.lock
+*.lock~
+ghidra/
+# Wine prefix
+wineprefix/
+# Python
+__pycache__/

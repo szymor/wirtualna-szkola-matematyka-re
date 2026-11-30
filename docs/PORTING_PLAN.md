@@ -1,0 +1,199 @@
+# Porting plan: Wirtualna Szkoła – Matematyka (YDP, 1998)
+
+*Status: draft 1, 2026-11-30. Follows [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md) (cited as §n).
+Nothing here is implemented yet. Every fact about the original carries an evidence label:
+**[data]** = read from the disc bytes, **[code]** = traced in the EXE (with address), **[obs]** = seen in the
+running original, **[guess]** = unconfirmed.*
+
+## 0. Decisions for the project owner
+
+These decide large parts of the plan (§"Decisions that belong to the project owner").
+
+| # | Question | Answer |
+|---|---|---|
+| D1 | Target platforms | **Linux and Windows desktop** (decided 2026-11-30). No macOS, web or mobile builds, CI jobs or platform code. The engine is still one non-blocking step per frame (§6), because that also makes test-driving easy |
+| D2 | Fidelity bar | **Pixel-identical** 640×480 output and exact behaviour (decided 2026-11-30); any later enhancement only as a switchable layer |
+| D3 | Language / libraries / build | **C17 + SDL3 + CMake** (decided 2026-11-30), vendored deps. Indeo 3 decoding: minimal LGPL libavcodec or an own decoder — chosen after R2 is measured |
+| D4 | Licence of new code | **GPL-3.0-or-later** (decided 2026-11-30). Packaging/release process follows at M7; game data is never packaged |
+| D5 | Is the image a faithful copy of a pressed disc? | *Open.* The ISO was remastered by "ISO Commander 2004"; if a physical disc exists, check its TOC for audio tracks (§2) |
+
+## 1. What is on the disc (inventory, first pass)
+
+Image: `YDP_WS_MAT.iso`, ISO 9660 without Joliet/Rock Ridge, volume label `YDP_WS_MAT`, 319 365 × 2048 B
+= exactly the file size, so one data track only **[data]**. 561 entries.
+
+| Path | What | Port needs it? |
+|---|---|---|
+| `AUTORUN.INF` → `START.EXE` | Win32 PE launcher (1998-03-16). Looks up `[PROGRAM_DIRECTORY]` in `WSMatem.ini` in the Windows dir, then `WinExec`s `WSMatem.exe`, else `setup.exe` **[data: strings + imports]** | No (dropped) |
+| `SETUP.EXE`, `SETUP.INS/.ISS/.PKG/.INI`, `_SETUP.1`, `_SETUP.LIB`, `_SETUP.DLL`, `_INST32I.EX_`, `_ISDEL.EXE`, `DISK1.ID` | InstallShield 3.0 (silent response file, one bitmap dialog). `_SETUP.1` is an IS3 "Z" archive. `SETUP.PKG` lists `WSMatem.exe`, `Przeczytaj.doc`, `MFC42.DLL`, `MSVCRT.DLL`, `OLEAUT32.DLL`, `wing32.dll` **[data]** | **Only to extract `WSMatem.exe`** (the real engine) and `Przeczytaj.doc` (readme) |
+| `DIRECTX/` | DirectX 5 redistributable incl. Polish drivers (1997-07-14) | No |
+| `DATA/DIRS.EXE` | Win16 NE MFC 1.x program **[data]**, used only as a CD marker: the EXE opens `<data dir>DirS.exe` and quits with "Insert CD ROM" if it is missing; nothing runs it **[code 0x40b916, obs]** | No (CD check dropped) |
+| `DATA/START.PRJ` | Project file: page list (`page1.bdf`, `close.bdf`, …, ~636 strings) **[data]** | Yes |
+| `DATA/*.BDF` (251 files, 484 MB) | "YDP Board data file. Ver:1 1996.07." — one page/screen each: header, palette, components, bitmaps, **script source** **[data]** | Yes – core |
+| `DATA/*.GRP` (8 files, 65 MB) | Shared component groups loaded with `LoadGroup("grp.grp")` (cursors `Kursor10_…`, sprites, transparent videos, sounds) **[data]** | Yes – core |
+| `DATA/V1..V9.AVI` (86 MB) | Indeo 3 (`IV32`) 640×480 @ 10 fps + PCM s16le 22 050 Hz mono, 6–64 s **[data: ffprobe]** | Yes |
+
+### File naming **[data, partly guess]**
+
+- `14_<topic>_<subtopic>_<n>.BDF` – exercise boards; topics `1`–`9`, `A`; `n` = step (some start at `0`).
+  `14` is probably the product/series number **[guess]**.
+- `PAGE*.BDF` – intro/menus (`PAGE1` plays `V1.avi` then `LoadPage("Page2.bdf")`, click → `Page3.bdf`);
+  `PAGE8M*`, `PAGE9M*`, `PAGE10M*`, `PAGE15E*` sub-menus.
+- `PAN_W*.BDF` – panoramas (`RuchPanoramy`, `StopPanoramy` in scripts).
+- `WYDRUK.BDF` – printing ("wydruk"), `KONIEC.BDF` – end, `CLOSE.BDF` – exit.
+- Cross-check task: every name referenced by `LoadPage`/`LoadGroup`/`PlayVideo`/`START.PRJ` must exist,
+  and every unreferenced file must be explained (§2).
+
+### Platform picture
+
+- **Win32 (PE), Windows 95, 1998**, built with MSVC + MFC 4.2 (`MFC42.DLL`, `MSVCRT.DLL`) **[data]**.
+  Win16 parts of §4 (NE set-up) do not apply.
+- Graphics: **WinG** (`wing32.dll`) and an 8-bit palette (palette at BDF offset ~0x84 begins with a
+  6×6×6 colour cube) **[data]** → indexed framebuffer with palette handling per page, to be confirmed
+  by hashing all BDF palettes (§3 "Palette").
+- Sound: **DirectSound** (`CreateDirectSound()`, `ReleaseDirectSound()`, `Sound.PlayDSound(n)` in
+  scripts) **[data]**. Unlike 16-bit titles, several sounds may overlap → a mixer is likely needed **[guess]**.
+- Components are **OLE Automation objects** (`IDispatch` type info with method signatures stored in each
+  BDF) **[data]**, hosted by MFC (`OLEAUT32.DLL`). Each class is its **own ActiveX DLL** installed from
+  `_SETUP.1` (`SpriteHolder.dll`, `TransparentVideoHolder.dll`, … 20 in all), so component behaviour must
+  be traced in those DLLs, not only in the EXE **[data]** (details in [RE_NOTES.md](RE_NOTES.md)).
+- `WSMatem.exe` is the "GraphBoard" authoring tool and player in one; it runs as the player when
+  `<data dir>Start.prj` opens. The data dir comes from `WSMatem.INI` `[SOURCE_DIRECTORY] dir=`
+  **[code 0x4082d0]**.
+- No existing open-source engine or extractor for YDP "Board" files was found (web search, 2026-11-30;
+  ScummVM has none) — this is a from-scratch reimplementation (§1.1).
+
+## 2. The key architectural finding: a script-driven engine
+
+Each BDF ends with **plain-text script source** (CRLF, likely CP1250) **[data]**, e.g. `PAGE1.BDF`:
+
+```
+OnOpenPage() { ReleaseDirectSound(); Video_Holder.Play(0); }
+VOID Video_Holder.TheEnd(int videoID)      { LoadPage("Page2.bdf"); }
+VOID Video_Holder.MouseClickOnDown(int id) { FadeScreen(0,0); CreateDirectSound(); LoadPage("Page3.bdf"); }
+```
+
+The language is a C/C++ subset: `int`, arrays (`int taskPoints[200]`), `CRect` with `SetRect`/`.left`,
+CString-like methods (`Format`, `GetString`, `SetString`, `GetLength`, `Compare`), `if/while/switch/
+break/return`, user functions, page-level event handlers (`OnOpenPage`, `OnClosePage`, `OnTimer`,
+`OnKeyDown`, `OnKeyUp`) and component event handlers (`void Sprite_Holder.InPlace(int id,int x,int y)`).
+Notable semantics already visible **[data]**: "variables defined in `OnOpenPage` are global for this page";
+a guard `if (IsProject() == 0) { int taskPoints[200]; … }` suggests some variables survive page changes;
+the same variable is declared twice in one handler (`int indexGlob`).
+
+So per §10 ("bytecode engine"), the work is **decode the containers + implement an interpreter for the YDP
+script dialect + implement the component classes and built-ins**. The runtime parses the **source text**
+when a page loads: its error messages carry source line numbers ("Precompiler error: %s in line:%d") and
+the INI's `[DEBUG]` section shows a variables window and an output window **[data: strings, obs]**.
+
+### Component classes and API surface (call counts across all BDF/GRP, first pass) **[data]**
+
+| Class | Methods / events seen |
+|---|---|
+| `Sprite_Holder` (176 files) | `ShowSprite`, `HideSprite`, `MoveTo`, `GotoXY`, `ChangePhase`, `SetDeep`, `GetPosition`; events `MouseMoveIn/Out`, `MouseClickOnDown/Up`, `InPlace`, `EndAnimation` |
+| `Bitmap_Holder` (145) | `ShowBitmap`, `HideBitmap`, `MoveTo`, `GetPixel`, `EnableDrag`, `DisableDrag`; events incl. `MouseDrop4(id,l,t,r,b)` |
+| `HotSpot_Holder` (135) | `MoveTo`, `EnableHotSpot`, `DisableHotSpot`, `PointInHotSpot`; events `MouseMoveIn/Out`, `LeftButtonClickOn(Up)` |
+| `Text_Holder` (71), `EditBox` | `SetText`; `EditBox.SetText/SetFocus/SetMask` → **runtime text and text input** |
+| `Region_Holder` (28) | to decode |
+| `Sound_Holder` / `Sound` (24) | `PlayDSound`, `Stop`; event `EndPlaySound` |
+| `Video_Holder` (9) | `Play`, `PlayFromTo`, `NewOpen/NewPlay/NewStop/NewClose`; events `TheEnd`, `MouseClickOn(Down)` |
+| `Transparent_Video_Holder` (groups only) | `Play(id,…)`, `Stop`, `Show/HideFirsLastVideoFrame` (sic); event `TheEnd` — 4 206 calls, the main animation mechanism; stored inside GRP files, format unknown |
+| Built-ins | `LoadPage`, `LoadGroup`, `CloseGroup`, `SetCursor`, `SetTimer`, `FadeScreen`, `PlayVideo`, `Random`, `DisableScreen`/`EnableScreen`, `IsProject`, `Create/ReleaseDirectSound`, … (full list to be generated by tool) |
+
+## 3. Milestones
+
+Each milestone ends with a comparison against the original (§8, rule 10), not "it compiles".
+
+### M0 — Tooling, extraction, oracle (no port code yet) — *done 2026-11-30, except where noted*
+Commands and findings: [RE_NOTES.md](RE_NOTES.md).
+1. ✅ `tools/manifest.py` (with `tools/iso9660.py`, the Python reference for the VFS) → `docs/manifest.tsv`;
+   557 files, hashes agree with 7-Zip's extraction.
+2. ✅ `tools/extract.sh` + `tools/is3extract.py` (own InstallShield 3 / PKWARE DCL reader instead of
+   `unshieldv3`; all 29 files decode to their recorded sizes). EXE hash recorded; version resource: "GraphBoard Application" 1.0.0.1, `GRAPHBRD.EXE`,
+   © Young Digital Poland, Jarosław Kowalewski 1997.
+3. ✅ `.gitignore` covers the image, `work/`, shots, traces, Ghidra project, Wine prefix.
+4. ✅ Imports of the EXE and all 20 component DLLs. `DIRS.EXE` is only a CD marker; `DIRECTX/` unused.
+5. ✅ Ghidra project `ghidra/wsmatem.gpr` (PE loader, MFC42 ordinals named automatically). Start-up, INI
+   and CD check traced. Component DLLs not imported yet (M1/M2 as needed).
+6. ✅ (with known gaps) `tools/wine/{oracle_data,setup,run}.sh`: the original runs from launch through
+   both intro videos to the player-name screen (`Page3`), screenshots captured. Gaps: videos not visible
+   under Wine and "click to skip" can't be exercised (W1–W2 in RE_NOTES); no `x11grab` recording yet;
+   DirectSound output not checked (needs a trace, M4).
+7. ✅ `Przeczytaj.doc`: troubleshooting only (DirectX, ACM audio codecs, MIDI controller).
+
+### M1 — Skeleton, VFS, BDF container, viewer
+- CMake project, headless `core` lib + `wsm-tool` CLI + player; VFS (ISO 9660 + directory back ends, §3).
+- Python reference reader for the BDF container: header (magic string, date, 640×480, palette), component
+  table, OLE type-info blocks, bitmap blocks, script text. Acceptance: **consumes every byte of all 251
+  BDFs** (§3 rule 6). Then the C reader; `cmp` of canonical dumps over the whole disc.
+- Bitmap decoder (raw or RLE, indices kept); viewer mode shows any bitmap of any BDF by name.
+- Confirm palette sharing (hash all palettes) → decide global vs per-page palette.
+
+### M2 — All data formats
+- GRP container (header with counts, named entries `Kursor10_`, sprites with phases, transparent videos,
+  sounds). `START.PRJ`. Sprite phases, hotspot/region geometry, text-holder fonts/colours, sound format.
+- Transparent video format (probably frame list with colour key or mask) — reference reader, frame hashes.
+- AVI: Indeo 3 decode at run time (see R2), audio PCM straight into SDL.
+- Format specs written in `docs/formats/*.md` in the same commits.
+
+### M3 — Script language
+- Grammar written down from (a) the corpus of all ~260 scripts and (b) the EXE's lexer/parser **[code]**.
+- Lexer + parser in the port; acceptance: **every script on the disc parses**; AST dump compared with the
+  Python reference parser.
+- Interpreter semantics from the EXE: scoping (page globals, cross-page persistence, redeclaration),
+  integer arithmetic/overflow, string type, `CRect`, argument passing, `switch` fall-through, errors at
+  run time (what the original does on an unknown name).
+- Static checker in `wsm-tool`: every called built-in/method exists in the port, every `LoadPage` target
+  exists (data-integrity self-test, §8.2).
+
+### M4 — Engine MVP: intro → main menu, pixel-identical
+- Engine loop as one non-blocking step (SDL3 main callbacks): page load → `OnOpenPage` → events →
+  handlers → media. Video_Holder + `V1.avi` with audio-master clock; `FadeScreen`; `PAGE1`→`PAGE2`→`PAGE3`.
+- Manual pixel comparison with Wine screenshots of these screens.
+
+### M5 — All content
+- All component classes, groups, sprites with drag/drop and `InPlace`, transparent videos, timers
+  (`SetTimer` — reproduce effective Win95 timer granularity, decision recorded), `Random` (MSVCRT `rand()`
+  LCG; find seeding in EXE), DirectSound playback/mixing, panoramas, `WYDRUK` (printing → save PNG),
+  user state (`WSMatem.ini`, scores/`taskPoints`) under `SDL_GetPrefPath()`.
+- Self-test: open every page through the engine.
+
+### M6 — Text, input widgets, cursors
+- `Text_Holder` / `EditBox` text rendering (fonts named in data; metric-compatible fonts, no antialiasing,
+  CP1250 → UTF-8), `SetMask` input rules, keyboard (`OnKeyDown/Up`).
+- Cursors: from GRP bitmaps (`Kursor…`) selected by `SetCursor(n)` — drawn into the frame (§6 cursors).
+
+### M7 — Polish and packaging
+- Settings, port additions clearly marked (fullscreen toggle, scaling).
+- Packaging for Linux and Windows (MinGW-w64 cross build, SDL built statically), `COPYING` (GPL-3.0),
+  licences of every bundled/linked component, and a notice that the content belongs to its owners.
+
+### M8 — Regression harness
+- Named screens list, driver script (`--goto <page>`, click/wait-for-screen/shot), deterministic mode
+  (virtual clock, fixed seed), client-area comparison against Wine with masks, `tools/check`.
+
+## 4. Dropped on purpose
+`START.EXE` launcher and INI lookup, InstallShield setup/uninstall, DirectX installer, the `DirS.exe`
+CD check ("Insert CD ROM"), the `GetTickCount` anti-debugging check at start-up, the whole authoring mode
+(page/group/project editors, script editor, debug windows), WinG/DirectDraw back ends (one SDL path),
+printing via GDI (→ PNG), `Create/ReleaseDirectSound` device management (become no-ops or audio pause,
+decision recorded).
+
+## 5. Risks
+
+| # | Risk | Mitigation |
+|---|---|---|
+| R1 | Script semantics are the hardest part; corpus-only guessing will be wrong in edge cases | Grammar and semantics traced in the EXE; corpus parse test; per-page behaviour checks under Wine |
+| R2 | Indeo 3: ffmpeg's decoder may not be bit-exact vs Intel's codec; linking libavcodec has licence/size cost | Compare decoded frames with Wine screenshots early (M0/M2); if exact, a minimal LGPL libavcodec; otherwise mask video areas in regression, or write a small own Indeo 3 decoder |
+| R3 | Transparent videos in GRP are a custom format with 4 206 uses | Prioritise in M2; frame hashes vs Wine recordings |
+| R4 | Wine oracle gaps: no Indeo 3 codec (worked around with oracle-only re-encoded AVIs), videos invisible, stalls on 8-bit screens | Videos are masked in comparisons anyway; investigate W2 when the port's Video_Holder is built (M4); second oracle: Windows 95/98 in QEMU or 86Box with Intel's codec (needs a Windows image the owner provides) |
+| R5 | Runtime text/edit boxes need font metrics matching GDI | Identify fonts from data first; budget M6; mask text in regression where needed |
+| R6 | The ISO may be a remaster missing tracks or files | Verify against a physical disc's TOC if available (D5); check all references resolve |
+| R7 | Large media (484 MB BDF) | Desktop only (D1): files are read whole into memory on demand, the image is never loaded whole |
+
+## 6. Immediate next steps
+1. Owner answers D5 (D1–D4 decided).
+2. First commit of M0 (tools, manifest, docs).
+3. M1: CMake skeleton, VFS, Python BDF reader that consumes every byte, viewer.
+4. Write `docs/INVENTORY.md` from the manifest and `CLAUDE.md` pointing to the guidelines, this plan
+   and the tool commands (§10 Toolbox).

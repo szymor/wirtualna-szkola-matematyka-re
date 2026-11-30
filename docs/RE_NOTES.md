@@ -1,0 +1,109 @@
+# Reverse-engineering notes
+
+Evidence labels as in [PORTING_PLAN.md](PORTING_PLAN.md): **[data]**, **[code `addr`]**, **[obs]**,
+**[guess]**. Addresses are virtual addresses in `WSMatem.exe` (PE, image base 0x00400000).
+
+## Reproducing the analysis from the disc image
+
+```bash
+python3 -I tools/manifest.py YDP_WS_MAT.iso > docs/manifest.tsv
+```
+```bash
+tools/extract.sh
+```
+```bash
+tools/wine/oracle_data.sh
+```
+```bash
+tools/wine/setup.sh
+```
+```bash
+tools/wine/run.sh 110 +file
+```
+
+- `extract.sh`: disc → `work/iso/` (7-Zip, `DIRECTX/` skipped); installer payload → `work/install/Group1..4/`
+  via `tools/is3extract.py` (own InstallShield 3 + PKWARE DCL reader; every file's size and compressed
+  length are checked).
+- Ghidra project: `ghidra/wsmatem.gpr` (git-ignored). Recreate: import `work/install/Group1/WSMatem.exe`
+  with the default PE loader (**not** with an explicit language, which selects the raw-binary loader),
+  then auto-analyse. Ghidra names the MFC42 ordinal imports from its bundled `mfc42.exports`.
+- `run.sh SECONDS [WINEDEBUG]`: Xvfb `:77` 800×600×24, Wine virtual desktop 640×480, screenshot every
+  2 s into `shots/`, Wine log in `traces/run.log` (all git-ignored).
+
+## Installer payload (`_SETUP.1`, InstallShield 3.00) **[data]**
+
+| Group | Destination | Files |
+|---|---|---|
+| Group1 | program dir | `WSMatem.exe` (274 944 B, 1998-03-17, SHA-256 `b842d67f…a235`), `Przeczytaj.doc` |
+| Group2 | system dir | `MFC42.DLL`, `MSVCRT.DLL`, `OLEAUT32.DLL`, `wing32.dll` |
+| Group3 | Windows dir **[guess, consistent with code]** | `WSMatem.INI` (`[FONT] name=Times New Roman size=98`, `[DEBUG]` window flags) |
+| Group4 | program dir | 20 ActiveX component DLLs + `REGISTER.BAT` (`regsvr32 /s /c` each) + `REGSVR32.EXE` |
+
+Component DLLs: `AudioHolder`, `BitmapHolder`, `ColorFill`, `EditBox`, `FontControl`, `HotSpotHolder`,
+`MultiBmp`, `Panorama`, `PanoramaHolder`, `Puzzle`, `Recorder`, `RegionHolder`, `SetColor`, `Sound`,
+`SpriteHolder`, `SynchroText`, `TextHolder`, `TransparentVideoHolder`, `VideoHolder`,
+`VirtualRealityHolder`. All MSVC + MFC 4.2. Notable imports: `Sound`/`SynchroText` → MSACM32 + WINMM
+(compressed audio), `TransparentVideoHolder` → AVIFIL32 + WINMM, `VideoHolder` → MSVFW32 (MCI AVI),
+`Recorder` → WINMM. **The component behaviour (sprites, hotspots, transparent video, text) lives in these
+DLLs, not in the EXE** — they are analysis targets too.
+
+Readme (`Przeczytaj.doc`, Word 95, CP1250): troubleshooting only — jerky mouse → reinstall DirectX /
+display driver; no sound → install Windows "audio compression" (ACM codecs); stuttering sound → disable
+the MIDI controller. Confirms that some sounds need ACM decoding **[data]**.
+
+## WSMatem.exe
+
+- Version resource **[data]**: "GraphBoard Application" 1.0.0.1, original name `GRAPHBRD.EXE`,
+  "©Young Digital Poland, ©Jaroslaw Kowalewski 1997" — a generic engine renamed for this title.
+- Identity: MFC "GraphBoard" document/view app (`CGraphBrdDoc`, `CGraphBrdView`), i.e. the **authoring
+  tool and the player in one EXE**: page/group/project editors, script editor ("Script code", "Global
+  variables"), "Variables list" and "Debug output window" are created at start-up and hidden **[obs:
+  window list under Wine]** **[data: strings]**.
+- Imports **[data]**: DSOUND (`DirectSoundCreate`), WING32 (4 functions), GDI palette functions incl.
+  `AnimatePalette`, `CreateHalftonePalette`; MSVCRT `rand`/`srand`/`time`, `atof`; ole32 `CoCreateInstance`,
+  `CLSIDFromString`; ADVAPI32 registry enumeration; USER32 `SetTimer`, `ClipCursor`, `ShowCursor`,
+  `GetAsyncKeyState`. 415 MFC42 imports by ordinal.
+- Script interpreter works on **source text** at load time: messages "Precompiler error: %s in line:%d",
+  "Global var error: %s in line:%d", "Syntax error : missing ';'", "Variable name redefinition (global)",
+  "Unknown function in class CVarStore", "Illegal break/continue", "Too many switches" **[data: strings]**.
+
+### Start-up and data directory
+
+- `FUN_004082d0` **[code 0x4082d0]** reads the MFC profile `WSMatem.INI` (Windows dir):
+  `[FONT] size` (default 100) → applied to two objects; `[DEBUG] variables*, output*` → position/show the
+  debug windows; then, only while `this+0xe4 == 0`, `[SOURCE_DIRECTORY] dir` (default empty) → if
+  non-empty becomes the data directory `this+0x1ec`, with `\` appended if missing. Otherwise the data
+  directory is the EXE's folder **[obs: Wine trace opens `C:\WSMatem\Start.prj`]**.
+- `FUN_00405ee0` **[code 0x405ee0]**: `OpenProject(<dir>Start.prj)` (`FUN_00408520`).
+  - fails → authoring mode (editor dialogs created).
+  - succeeds → `this+0xe4 = 1` (player mode), open the first page `<dir><first page>`
+    (`FUN_004078b0`); if that fails: message "Insert CD ROM" and `WM_CLOSE`.
+- CD check in the start-up code **[code 0x40b916–0x40b9be]**: opens `<dir>DirS.exe` read-only; failure →
+  "Insert CD ROM" and quit. `DATA/DIRS.EXE` (a Win16 MFC program) is therefore only a **marker file**;
+  nothing executes it **[obs: no process start in trace]**. The code around it also compares two
+  `GetTickCount` values and posts `WM_CLOSE` if more than 4 ms passed **[code 0x40b90e–0x40b978]** —
+  an anti-debugging timer (dropped in the port).
+- Under Wine it also opens `D:\DATA\Page7a.bdf` once at start and `DIRS.EXE` three times **[obs]** —
+  purpose not traced yet.
+
+### Observed run (Wine, `tools/wine/run.sh 110 +file`) **[obs]**
+
+`Start.prj` → `page1.bdf` → `V1.avi` plays → `TheEnd` → `Page2.bdf` → `V2.avi` → `Page3.bdf` +
+`grcurs.grp` → player-name screen (edit box with caret, character portrait, traffic light), drawn in
+the 640×480 top-left of the desktop, no window frame. This matches the `PAGE1` script decoded from data.
+
+## Known differences of the Wine oracle (mask, never reproduce)
+
+| # | Difference | Cause / handling |
+|---|---|---|
+| W1 | Wine has no Indeo 3 VfW codec → MCI fails on `V*.AVI` ("undetectable problem in loading the specified device driver") and `PAGE1` never ends | `oracle_data.sh` re-encodes the AVIs (uncompressed, same frame count/rate/audio) for the oracle only. Video pixels on the oracle are not a reference |
+| W2 | Intro videos play (their end events fire) but are not visible; `VideoHolder`'s "Video parent Wnd" is 1×1 | Not investigated yet. Clicks during the video are not delivered, so "click to skip" can't be tested in Wine |
+| W3 | On an 8-bit (PseudoColor) Xvfb screen the program stalls before loading any component | Harness uses a 24-bit screen; Wine emulates the palette. Palette fades (`AnimatePalette`) under emulation still to be checked |
+| W4 | The title expects a 640×480 desktop (full-screen borderless window) | `run.sh` uses a 640×480 Wine virtual desktop |
+
+## Open questions (for M1+)
+
+- Exact meaning of `this+0xe4` (player mode) vs `this+0xe0` (set after loading the first page).
+- Why `Page7a.bdf` is opened at start (hard-coded string at 0x439480).
+- Video window sizing in `VideoHolder.dll` (W2) — needed for the port anyway.
+- `[FONT] size=98`: which objects use it (`FUN_004223a0` on `this+0x9c` and `this+0xa0`).
