@@ -31,12 +31,15 @@ python3 -I "$root/tools/bdf.py" check "$root/work/iso/DATA" | tail -1 | sed 's/^
 echo "4. BDF C reader"
 "$tool" check "$img" | tail -1 | sed 's/^/   /' || fail=1
 
-echo "5. BDF dumps C vs Python"
+echo "5. Dumps C vs Python: pages, groups, project, video frames/audio"
 mkdir "$tmp/py" "$tmp/c"
 python3 -I "$root/tools/bdf.py" dumpall "$root/work/iso/DATA" "$tmp/py"
+python3 -I "$root/tools/grp.py" dumpall "$root/work/iso/DATA" "$tmp/py"
+python3 -I "$root/tools/prj.py" dumpall "$root/work/iso/DATA" "$tmp/py"
+python3 -I "$root/tools/bvf.py" dumpall "$root/work/iso/DATA" "$tmp/py" > /dev/null
 "$tool" dumpall "$img" "$tmp/c"
 if diff -rq "$tmp/py" "$tmp/c" > "$tmp/diff"; then
-    echo "   ok ($(ls "$tmp/c" | wc -l) pages, $(cat "$tmp/c"/* | wc -l) lines identical)"
+    echo "   ok ($(ls "$tmp/c" | wc -l) files, $(cat "$tmp/c"/* | wc -l) lines identical)"
 else
     cat "$tmp/diff"; fail=1
 fi

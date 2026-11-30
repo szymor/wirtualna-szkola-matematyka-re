@@ -154,7 +154,7 @@ static void read_descriptor(Reader *r, Dump *d, uint8_t clsid_out[16], char *nam
 }
 
 /* Component list: object at doc+0xa4 [code 0x4257b0]. */
-static void read_components(Reader *r, BdfPage *pg, Dump *d)
+void bdf_read_components(Reader *r, BdfPage *pg, Dump *d)
 {
     d_u32(d, "components_version", 0, rd_u32(r));
     uint32_t count = rd_u32(r);
@@ -186,10 +186,15 @@ static void read_components(Reader *r, BdfPage *pg, Dump *d)
             break;
         }
         const char *cls = NULL;
+        size_t tv0 = pg->ntvideos;
         /* d_text for "class" must precede "data"; the reader returns the class name first. */
         if (bdf_read_component(r, g, pg, d, &cls) != 0)
             break;
         snprintf(c->cls, sizeof c->cls, "%s", cls);
+        for (size_t k = tv0; k < pg->ntvideos; k++) {
+            pg->tvideos[k].comp = i;
+            pg->tvideos[k].index = (uint32_t)(k - tv0);
+        }
         d_close(d);
     }
     d_close(d);
@@ -265,7 +270,7 @@ int bdf_parse(const uint8_t *data, size_t len, BdfPage *pg, Dump *d, char *err, 
     rd_init(&r, data, len);
     read_header(&r, pg, d);
     if (rd_ok(&r))
-        read_components(&r, pg, d);
+        bdf_read_components(&r, pg, d);
     if (rd_ok(&r))
         read_script(&r, pg, d);
     if (rd_ok(&r))
@@ -290,7 +295,14 @@ void bdf_free(BdfPage *pg)
 {
     free(pg->components);
     free(pg->bitmaps);
+    free(pg->sprite_images);
+    free(pg->tvideos);
+    free(pg->sprites);
+    pg->sprites = NULL;
+    pg->nsprites = 0;
     pg->components = NULL;
     pg->bitmaps = NULL;
-    pg->ncomponents = pg->nbitmaps = 0;
+    pg->sprite_images = NULL;
+    pg->tvideos = NULL;
+    pg->ncomponents = pg->nbitmaps = pg->nsprite_images = pg->ntvideos = 0;
 }

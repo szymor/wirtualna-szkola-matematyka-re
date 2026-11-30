@@ -29,6 +29,38 @@ typedef struct {
     const uint8_t *pixels;
 } BdfBitmap;
 
+/* SpriteHolder image block (built from a .ydo animation) [code SpriteHolder 0x100024b0]. */
+typedef struct {
+    const uint8_t *block;
+    uint32_t len;
+    uint32_t nphases;
+    char name[10];
+} BdfSpriteImage;
+
+/* One phase: `frames` frames side by side in an 8-bit strip, rows of ((strip_w + 3) & ~3) bytes. */
+typedef struct {
+    uint32_t frames, key, strip_w, frame_w, height, frame_time;
+    const uint8_t *pixels;
+} BdfSpritePhase;
+
+/* SpriteHolder sprite record (0x8c bytes) [obs: PAGE3 sprites at these positions match the
+ * original's screen]: +0x00 image index, +0x04 depth, +0x08 x, +0x0c y, +0x10 visible. */
+typedef struct {
+    uint32_t image; /* index into BdfPage.sprite_images */
+    int32_t depth, x, y;
+    uint32_t visible;
+    const uint8_t *rec;
+} BdfSprite;
+
+/* TransparentVideoHolder item: embedded Board Video stream, 0x568-byte record, frame-0 bitmap. */
+typedef struct {
+    const uint8_t *stream;
+    uint32_t stream_len;
+    const uint8_t *rec;
+    const uint8_t *bitmap;
+    uint32_t comp, index; /* component index in the list, video index within it */
+} BdfTVideo;
+
 typedef struct {
     char name[64];  /* script-visible name, e.g. "Bitmap_Holder" */
     char cls[32];   /* reader class, e.g. "BitmapHolder" */
@@ -43,6 +75,12 @@ typedef struct {
     size_t ncomponents;
     BdfBitmap *bitmaps;
     size_t nbitmaps;
+    BdfSpriteImage *sprite_images;
+    size_t nsprite_images;
+    BdfTVideo *tvideos;
+    size_t ntvideos;
+    BdfSprite *sprites;
+    size_t nsprites;
     const uint8_t *script; /* CP1250 source text */
     uint32_t script_len;
 } BdfPage;
@@ -51,6 +89,12 @@ typedef struct {
  * Returns 0 on success, otherwise fills err. */
 int bdf_parse(const uint8_t *data, size_t len, BdfPage *page, Dump *dump, char *err, size_t errlen);
 void bdf_free(BdfPage *page);
+
+/* Phase i of a sprite image (offsets validated by the reader). Returns 0 on success. */
+int bdf_sprite_phase(const BdfSpriteImage *img, uint32_t i, BdfSpritePhase *out);
+
+/* Component list as stored in pages (doc+0xa4) and groups (doc+0xa8) [code 0x4257b0]. */
+void bdf_read_components(Reader *r, BdfPage *page, Dump *d);
 
 /* Internal: component payload readers (src/formats/components.c). */
 int bdf_read_component(Reader *r, const uint8_t clsid[16], BdfPage *page, Dump *d, const char **cls);

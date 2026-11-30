@@ -1,6 +1,6 @@
 # Porting plan: Wirtualna Szkoła – Matematyka (YDP, 1998)
 
-*Status: 2026-11-30, M0 and M1 done. Follows [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md) (cited as §n).
+*Status: 2026-11-30, M0 and M1 done, M2 mostly done (Indeo 3 and the VR world format open). Follows [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md) (cited as §n).
 Every fact about the original carries an evidence label:
 **[data]** = read from the disc bytes, **[code]** = traced in the EXE (with address), **[obs]** = seen in the
 running original, **[guess]** = unconfirmed.*
@@ -140,13 +140,22 @@ Spec: [formats/bdf.md](formats/bdf.md); checks: `tools/check.sh` (all pass).
 6. Moved to M2: sprite image blocks (`SpriteHolder` images, version 3 records with phases), item
    transparency rule, header fields `h_100…h_11c`.
 
-### M2 — All data formats
-- GRP container (header with counts, named entries `Kursor10_`, sprites with phases, transparent videos,
-  sounds) — probably the same component data as in BDF. `START.PRJ`. Sprite image blocks and phases,
-  BitmapHolder flags and transparency, hotspot/region geometry, text-holder records, sound records.
-- Transparent video format (probably frame list with colour key or mask) — reference reader, frame hashes.
-- AVI: Indeo 3 decode at run time (see R2), audio PCM straight into SDL.
-- Format specs written in `docs/formats/*.md` in the same commits.
+### M2 — All data formats — *mostly done 2026-11-30*
+Specs: [formats/grp.md](formats/grp.md), [formats/prj.md](formats/prj.md), [formats/bvf.md](formats/bvf.md),
+sprite sections in [formats/bdf.md](formats/bdf.md). `tools/check.sh` compares C and Python on all
+pages, groups, the project and every video frame (308 dump files, all identical).
+1. ✅ GRP container (cursors + component list) — all 8 files to the last byte.
+2. ✅ `START.PRJ` — first page, stale editor lists, product key (dropped check), project script.
+   Reference cross-check: every reachable page and group exists.
+3. ✅ Sprite image blocks (phases, frame strips) and sprite records (position, depth, visible).
+   Viewer draws visible sprites; `PAGE3` matches the original except where scripts/animation act.
+4. ✅ Transparent video = "Board Video File": decoded in Python and C, 220 streams, 5 704 frames,
+   audio extracted (R3 retired as a format risk).
+5. ✅ Identified: AudioHolder streams = RIFF WAVE; Sound = PCM/MS-ADPCM samples + `WAVEFORMATEX`;
+   MultiBmp = raw 8-bit pictures.
+6. Open, moved: VirtualRealityHolder world format (M5, with panoramas); BitmapHolder flags and
+   transparency, cursor row order (M5/M6); Indeo 3 AVI decoding (R2) — needs either a decision on
+   libavcodec or an own decoder, and a reference from the real codec (Wine has none).
 
 ### M3 — Script language
 - Grammar written down from (a) the corpus of all ~260 scripts and (b) the EXE's lexer/parser **[code]**.
@@ -197,7 +206,7 @@ decision recorded).
 |---|---|---|
 | R1 | Script semantics are the hardest part; corpus-only guessing will be wrong in edge cases | Grammar and semantics traced in the EXE; corpus parse test; per-page behaviour checks under Wine |
 | R2 | Indeo 3: ffmpeg's decoder may not be bit-exact vs Intel's codec; linking libavcodec has licence/size cost | Compare decoded frames with Wine screenshots early (M0/M2); if exact, a minimal LGPL libavcodec; otherwise mask video areas in regression, or write a small own Indeo 3 decoder |
-| R3 | Transparent videos (4 206 script uses) | Their media is an embedded stream plus an 8-bit bitmap per video (M1); stream format next (M2); frame hashes vs Wine recordings |
+| R3 | Transparent videos (4 206 script uses) | Format solved (M2, own RLE "Board Video File", two decoders agree). Remaining: playback timing and audio sync, to be checked against Wine recordings (M4/M5) |
 | R4 | Wine oracle gaps: no Indeo 3 codec (worked around with oracle-only re-encoded AVIs), videos invisible, stalls on 8-bit screens | Videos are masked in comparisons anyway; investigate W2 when the port's Video_Holder is built (M4); second oracle: Windows 95/98 in QEMU or 86Box with Intel's codec (needs a Windows image the owner provides) |
 | R5 | Runtime text/edit boxes need font metrics matching GDI | Mostly retired for TextHolder/EditBox: their fonts are stored pre-rendered in the pages (FontControl, M1). SynchroText still uses a `LOGFONTA` → needs GDI-compatible rendering there; mask in regression where needed |
 | R6 | The ISO may be a remaster missing tracks or files | Verify against a physical disc's TOC if available (D5); check all references resolve |
@@ -205,7 +214,8 @@ decision recorded).
 
 ## 6. Immediate next steps
 1. Owner answers D5 (D1–D4 decided).
-2. M2: GRP container and `START.PRJ`; sprite image blocks; the embedded streams (transparent video,
-   AudioHolder/MultiBmp/VirtualReality) — identify their formats from their first bytes; Indeo 3 (R2).
-3. Write `docs/INVENTORY.md` from the manifest and `CLAUDE.md` pointing to the guidelines, this plan
-   and the tool commands (§10 Toolbox).
+2. R2 decision: Indeo 3 for `V1–V9.AVI` (9 intro/menu videos) — minimal LGPL libavcodec vs own
+   decoder; pixel reference needs Intel's codec (Windows VM) or acceptance of ffmpeg's output.
+3. M3: script language — grammar from the corpus (250 page scripts + project script) and the EXE's
+   parser; Python reference parser, C parser, AST dumps compared.
+4. Write `docs/INVENTORY.md` from the manifest and `CLAUDE.md` (§10 Toolbox).

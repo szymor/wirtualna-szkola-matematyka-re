@@ -67,19 +67,114 @@ static void video_holder(Reader *r, Dump *d)
     d_close(d);
 }
 
+/* Grows an array by one element; returns the new element or NULL. */
+static void *grow(void **arr, size_t *n, size_t elem)
+{
+    void *p = realloc(*arr, (*n + 1) * elem);
+    if (!p)
+        return NULL;
+    *arr = p;
+    memset((char *)p + *n * elem, 0, elem);
+    return (char *)p + (*n)++ * elem;
+}
+
+/* SpriteHolder image block [code SpriteHolder 0x100024b0, data: all 1768 blocks]: +0x00 phase
+ * count k, +0x04 name, +0x6c k phase records of 0x4c bytes (+0x00 frames, +0x04 transparent
+ * colour, +0x10 strip width, +0x14 frame width, +0x18 height, +0x20 frame time, +0x48 pixel offset
+ * from block+0xb8), contiguous strips, then 80 unused bytes plus slack (tail <= 128). */
+static void sprite_image(Reader *r, BdfPage *pg, Dump *d, long idx)
+{
+    uint32_t len = rd_u32(r);
+    const uint8_t *b = rd_bytes(r, len);
+    if (!b)
+        return;
+    if (len < 0x6c || at32(b, 0) > (len - 0x6c) / 0x4c) {
+        rd_fail(r, "sprite image shorter than its phase table");
+        return;
+    }
+    uint32_t k = at32(b, 0);
+    size_t off = 0x6c + 0x4c * (size_t)k;
+    d_open(d, NULL, idx);
+    d_bytes(d, "header", 0, b, 0x6c);
+    d_open(d, "phases", 0);
+    for (uint32_t i = 0; i < k; i++) {
+        const uint8_t *rec = b + 0x6c + 0x4c * (size_t)i;
+        uint64_t size = (uint64_t)(((at32(rec, 0x10) & 0xffff) + 3) & ~3u) * at32(rec, 0x18);
+        if (0xb8 + (uint64_t)at32(rec, 0x48) != off || off + size > len) {
+            rd_fail(r, "sprite phase strips are not contiguous");
+            return;
+        }
+        d_open(d, NULL, i);
+        d_bytes(d, "rec", 0, rec, 0x4c);
+        d_bytes(d, "pixels", 0, b + off, (size_t)size);
+        d_close(d);
+        off += (size_t)size;
+    }
+    d_close(d);
+    if (len - off > 128) {
+        rd_fail(r, "sprite image size %u vs used %zu", len, off);
+        return;
+    }
+    d_bytes(d, "tail", 0, b + off, len - off);
+    d_close(d);
+    BdfSpriteImage *img = grow((void **)&pg->sprite_images, &pg->nsprite_images, sizeof *img);
+    if (!img) {
+        rd_fail(r, "out of memory");
+        return;
+    }
+    img->block = b;
+    img->len = len;
+    img->nphases = k;
+    memcpy(img->name, b + 4, 9);
+}
+
+int bdf_sprite_phase(const BdfSpriteImage *img, uint32_t i, BdfSpritePhase *out)
+{
+    if (i >= img->nphases)
+        return -1;
+    const uint8_t *rec = img->block + 0x6c + 0x4c * (size_t)i;
+    out->frames = at32(rec, 0);
+    out->key = at32(rec, 4);
+    out->strip_w = at32(rec, 0x10);
+    out->frame_w = at32(rec, 0x14);
+    out->height = at32(rec, 0x18);
+    out->frame_time = at32(rec, 0x20);
+    out->pixels = img->block + 0xb8 + at32(rec, 0x48);
+    return 0;
+}
+
 /* SpriteHolder.dll [code 0x10006ea0]. */
-static void sprite_holder(Reader *r, Dump *d)
+static void sprite_holder(Reader *r, BdfPage *pg, Dump *d)
 {
     version(r, d);
     uint32_t ni = count(r, rd_u32(r), 4);
     uint32_t ns = count(r, rd_u32(r), 0x8c);
+    size_t base = pg->nsprite_images;
     d_open(d, "images", 0);
     for (uint32_t i = 0; i < ni && rd_ok(r); i++)
-        lblob(r, d, NULL, i, NULL);
+        sprite_image(r, pg, d, i);
     d_close(d);
     d_open(d, "sprites", 0);
-    for (uint32_t i = 0; i < ns && rd_ok(r); i++)
-        blob(r, d, NULL, i, 0x8c);
+    for (uint32_t i = 0; i < ns && rd_ok(r); i++) {
+        const uint8_t *rec = blob(r, d, NULL, i, 0x8c);
+        if (!rec)
+            break;
+        if (at32(rec, 0) >= ni) {
+            rd_fail(r, "sprite %u uses image %u of %u", i, at32(rec, 0), ni);
+            break;
+        }
+        BdfSprite *s = grow((void **)&pg->sprites, &pg->nsprites, sizeof *s);
+        if (!s) {
+            rd_fail(r, "out of memory");
+            break;
+        }
+        s->image = (uint32_t)base + at32(rec, 0);
+        s->depth = (int32_t)at32(rec, 4);
+        s->x = (int32_t)at32(rec, 8);
+        s->y = (int32_t)at32(rec, 12);
+        s->visible = at32(rec, 16);
+        s->rec = rec;
+    }
     d_close(d);
 }
 
@@ -262,22 +357,35 @@ static void edit_box(Reader *r, Dump *d)
 }
 
 /* TransparentVideoHolder.dll [code 0x10006e60]. */
-static void transparent_video_holder(Reader *r, Dump *d)
+static void transparent_video_holder(Reader *r, BdfPage *pg, Dump *d)
 {
     version(r, d);
     uint32_t n = count(r, rd_u32(r), 4 + 0x568);
     d_open(d, "videos", 0);
     for (uint32_t i = 0; i < n && rd_ok(r); i++) {
         d_open(d, NULL, i);
-        lblob(r, d, "stream", 0, NULL);
+        uint32_t slen;
+        const uint8_t *stream = lblob(r, d, "stream", 0, &slen);
         const uint8_t *rec = blob(r, d, "rec", 0, 0x568);
+        const uint8_t *bm = NULL;
         if (rec) {
             uint64_t w = at32(rec, 0x80), h = at32(rec, 0x84);
             uint64_t sz = ((w * 8 + 31) >> 3 & ~(uint64_t)3) * h;
             if (sz > r->len - r->pos)
                 rd_fail(r, "transparent video bitmap too large");
             else
-                blob(r, d, "bitmap", 0, (size_t)sz);
+                bm = blob(r, d, "bitmap", 0, (size_t)sz);
+        }
+        if (stream && rec && bm) {
+            BdfTVideo *t = grow((void **)&pg->tvideos, &pg->ntvideos, sizeof *t);
+            if (!t) {
+                rd_fail(r, "out of memory");
+            } else {
+                t->stream = stream;
+                t->stream_len = slen;
+                t->rec = rec;
+                t->bitmap = bm;
+            }
         }
         d_close(d);
     }
@@ -467,13 +575,13 @@ int bdf_read_component(Reader *r, const uint8_t clsid[16], BdfPage *pg, Dump *d,
         d_open(d, "data", 0);
         switch (classes[i].kind) {
         case C_VIDEO: video_holder(r, d); break;
-        case C_SPRITE: sprite_holder(r, d); break;
+        case C_SPRITE: sprite_holder(r, pg, d); break;
         case C_BITMAP: bitmap_holder(r, pg, d); break;
         case C_HOTSPOT: hotspot_holder(r, d); break;
         case C_SOUND: sound(r, d); break;
         case C_TEXT: text_holder(r, d); break;
         case C_EDIT: edit_box(r, d); break;
-        case C_TVIDEO: transparent_video_holder(r, d); break;
+        case C_TVIDEO: transparent_video_holder(r, pg, d); break;
         case C_REGION: region_holder(r, d); break;
         case C_PANORAMA: panorama(r, d); break;
         case C_MULTIBMP: multi_bmp(r, d); break;

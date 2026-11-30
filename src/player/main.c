@@ -1,21 +1,24 @@
-/* wsm: player front end. M1: page viewer (not the engine yet).
+/* wsm: player front end. page viewer (not the engine yet).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  *   wsm DISC [PAGE]                 window; DISC = .iso image or extracted disc directory
  *   wsm --shot OUT.bmp DISC PAGE [BITMAP]   render one frame headless and save it (no window)
  *
- * Keys: Left/Right previous/next page, Tab next bitmap item (BitmapHolder) shown alone over the
- * background, Backspace back to the background only, F integer scaling on/off, Esc quit.
+ * Keys: Left/Right previous/next page, S sprites on/off, Tab next bitmap item (BitmapHolder)
+ * drawn opaque over the picture, V next transparent video (plays looped at its position),
+ * Backspace clears item/video, F integer scaling on/off, Esc quit.
  *
  * The frame is an indexed 640x480 buffer converted with the page palette only when presenting
- * (PORTING_GUIDELINES.md rule 7). Bitmap items are drawn opaque at their stored rectangle: their
- * transparency rule is not traced yet (BitmapHolder drawing code, M2), so this view is a decoder
- * check, not the game's composition. */
+ * (PORTING_GUIDELINES.md rule 7). Layers: background DIB; visible sprites (record visible flag),
+ * phase 0 frame 0, in ascending depth, key colour transparent, frames bottom-up [obs: matches the
+ * original's PAGE3 screen]; then the selected item/video. This is a viewer, not the engine: no
+ * scripts run, so it shows each page's initial state as stored. */
 #define SDL_MAIN_USE_CALLBACKS 1
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
 #include "formats/bdf.h"
+#include "formats/bvf.h"
 #include "vfs/vfs.h"
 
 #include <stdio.h>
@@ -32,7 +35,12 @@ typedef struct {
     uint8_t *file; /* current page file (BdfPage points into it) */
     BdfPage page;
     int loaded;
-    long item; /* -1 = background only */
+    long item;  /* -1 = none */
+    long video; /* -1 = none */
+    int show_sprites;
+    BvfDecoder vdec;
+    int vdec_open;
+    uint64_t vnext_ms;
     uint8_t frame[W * H];
     SDL_Window *win;
     SDL_Renderer *ren;
@@ -40,7 +48,9 @@ typedef struct {
     int integer_scale;
 } App;
 
-static void blit8(uint8_t *dst, int dx, int dy, const uint8_t *src, int w, int h, int stride, int bottom_up)
+/* key < 0: opaque; otherwise pixels equal to key are not drawn. */
+static void blit8(uint8_t *dst, int dx, int dy, const uint8_t *src, int w, int h, int stride, int bottom_up,
+                  int key)
 {
     for (int y = 0; y < h; y++) {
         int ty = dy + y;
@@ -49,7 +59,7 @@ static void blit8(uint8_t *dst, int dx, int dy, const uint8_t *src, int w, int h
         const uint8_t *row = src + (size_t)(bottom_up ? h - 1 - y : y) * (size_t)stride;
         for (int x = 0; x < w; x++) {
             int tx = dx + x;
-            if (tx >= 0 && tx < W)
+            if (tx >= 0 && tx < W && row[x] != key)
                 dst[ty * W + tx] = row[x];
         }
     }
@@ -64,12 +74,31 @@ static void compose(App *a)
     if (p->has_dib && p->dib.bpp == 8 && p->dib.compression == 0) {
         int h = p->dib.height < 0 ? -p->dib.height : p->dib.height;
         int stride = ((p->dib.width * 8 + 31) >> 3) & ~3;
-        blit8(a->frame, 0, 0, p->dib.bits, p->dib.width, h, stride, p->dib.height > 0);
+        blit8(a->frame, 0, 0, p->dib.bits, p->dib.width, h, stride, p->dib.height > 0, -1);
+    }
+    if (a->show_sprites) {
+        /* ascending depth, stable by record order */
+        for (int depth = -16; depth <= 64; depth++)
+            for (size_t i = 0; i < p->nsprites; i++) {
+                const BdfSprite *s = &p->sprites[i];
+                BdfSpritePhase ph;
+                if (!s->visible || s->depth != depth || s->image >= p->nsprite_images ||
+                    bdf_sprite_phase(&p->sprite_images[s->image], 0, &ph) != 0)
+                    continue;
+                blit8(a->frame, s->x, s->y, ph.pixels, (int)ph.frame_w, (int)ph.height,
+                      (int)(((ph.strip_w & 0xffff) + 3) & ~3u), 1, (int)(ph.key & 0xff));
+            }
     }
     if (a->item >= 0 && (size_t)a->item < p->nbitmaps) {
         const BdfBitmap *b = &p->bitmaps[a->item];
         /* Rows are the imported BMP's rows unchanged: bottom-up [code BitmapHolder 0x100043d0]. */
-        blit8(a->frame, b->left, b->top, b->pixels, b->width, b->height, ((b->width & 0xffff) + 3) & ~3, 1);
+        blit8(a->frame, b->left, b->top, b->pixels, b->width, b->height, ((b->width & 0xffff) + 3) & ~3, 1, -1);
+    }
+    if (a->vdec_open && a->video >= 0) {
+        const uint8_t *rec = p->tvideos[a->video].rec;
+        /* position +0x54c/+0x550, key +0x74 [data; matches TransparentVideoHolder records] */
+        blit8(a->frame, (int32_t)le32(rec + 0x54c), (int32_t)le32(rec + 0x550), a->vdec.canvas, (int)a->vdec.width,
+              (int)a->vdec.height, (int)a->vdec.width, 0, rec[0x74]);
     }
 }
 
@@ -89,8 +118,37 @@ static void frame_rgb(const App *a, uint8_t *rgb, int pitch)
         }
 }
 
+static void video_stop(App *a)
+{
+    if (a->vdec_open)
+        bvf_close(&a->vdec);
+    a->vdec_open = 0;
+    a->video = -1;
+}
+
+/* Starts video i (or stops if out of range); decodes its first frame. */
+static void video_start(App *a, long i)
+{
+    video_stop(a);
+    if (!a->loaded || i < 0 || (size_t)i >= a->page.ntvideos)
+        return;
+    const BdfTVideo *t = &a->page.tvideos[i];
+    char err[128];
+    if (bvf_open(&a->vdec, t->stream, t->stream_len, t->rec, err, sizeof err) != 0 ||
+        bvf_next(&a->vdec, NULL, NULL, err, sizeof err) != 1) {
+        SDL_Log("video %ld: %s", i, err);
+        if (a->vdec.canvas)
+            bvf_close(&a->vdec);
+        return;
+    }
+    a->vdec_open = 1;
+    a->video = i;
+    a->vnext_ms = SDL_GetTicks() + le32(t->rec + 0x7c);
+}
+
 static void unload(App *a)
 {
+    video_stop(a);
     if (a->loaded)
         bdf_free(&a->page);
     free(a->file);
@@ -103,6 +161,7 @@ static int load(App *a, size_t idx)
     unload(a);
     a->cur = idx;
     a->item = -1;
+    a->video = -1;
     char err[256];
     size_t len;
     if (vfs_read(a->vfs, a->pages[idx], &a->file, &len, err, sizeof err) != 0 ||
@@ -117,7 +176,11 @@ static int load(App *a, size_t idx)
 static void update_title(App *a)
 {
     char t[160];
-    if (a->item >= 0)
+    if (a->video >= 0)
+        snprintf(t, sizeof t, "wsm viewer - %s - video %ld/%zu \"%.9s\" frame %u/%u", a->pages[a->cur] + 5,
+                 a->video + 1, a->page.ntvideos, (const char *)a->page.tvideos[a->video].rec + 0x540,
+                 a->vdec.frame, a->vdec.nframes);
+    else if (a->item >= 0)
         snprintf(t, sizeof t, "wsm viewer - %s - bitmap %ld/%zu \"%s\" %dx%d at %d,%d", a->pages[a->cur] + 5,
                  a->item + 1, a->page.nbitmaps, a->page.bitmaps[a->item].name, a->page.bitmaps[a->item].width,
                  a->page.bitmaps[a->item].height, a->page.bitmaps[a->item].left, a->page.bitmaps[a->item].top);
@@ -171,6 +234,8 @@ static int shot(int argc, char **argv)
         return 2;
     }
     static App a;
+    a.show_sprites = 1;
+    a.video = -1;
     if (open_disc(&a, argv[3]) != 0)
         return 1;
     long p = find_page(&a, argv[4]);
@@ -210,6 +275,8 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
     App *a = calloc(1, sizeof *a);
     if (!a || open_disc(a, argv[1]) != 0)
         return SDL_APP_FAILURE;
+    a->show_sprites = 1;
+    a->video = -1;
     *state = a;
     long start = argc > 2 ? find_page(a, argv[2]) : find_page(a, "PAGE3.BDF");
     load(a, start >= 0 ? (size_t)start : 0);
@@ -241,7 +308,15 @@ SDL_AppResult SDL_AppEvent(void *state, SDL_Event *e)
         if (a->loaded && a->page.nbitmaps)
             a->item = (a->item + 1) % (long)a->page.nbitmaps;
         break;
-    case SDLK_BACKSPACE: a->item = -1; break;
+    case SDLK_BACKSPACE:
+        a->item = -1;
+        video_stop(a);
+        break;
+    case SDLK_S: a->show_sprites = !a->show_sprites; break;
+    case SDLK_V:
+        if (a->loaded && a->page.ntvideos)
+            video_start(a, (a->video + 1) % (long)a->page.ntvideos);
+        break;
     case SDLK_F:
         a->integer_scale = !a->integer_scale;
         SDL_SetRenderLogicalPresentation(a->ren, W, H,
@@ -260,6 +335,21 @@ SDL_AppResult SDL_AppIterate(void *state)
     App *a = state;
     void *px;
     int pitch;
+    if (a->vdec_open && SDL_GetTicks() >= a->vnext_ms) {
+        /* frame time +0x7c in ms [guess: 100 on most videos, matches 10 fps]; loop at the end */
+        char err[128];
+        int rc = bvf_next(&a->vdec, NULL, NULL, err, sizeof err);
+        if (rc == 0)
+            video_start(a, a->video);
+        else if (rc < 0) {
+            SDL_Log("video: %s", err);
+            video_stop(a);
+        }
+        if (a->vdec_open)
+            a->vnext_ms += le32(a->page.tvideos[a->video].rec + 0x7c);
+        compose(a);
+        update_title(a);
+    }
     if (SDL_LockTexture(a->tex, NULL, &px, &pitch)) {
         frame_rgb(a, px, pitch);
         SDL_UnlockTexture(a->tex);

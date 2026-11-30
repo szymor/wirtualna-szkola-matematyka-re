@@ -4,9 +4,13 @@
  *   wsm-tool ls DISC                     list files (DISC = .iso image or extracted directory)
  *   wsm-tool check DISC                  parse every DATA/<name>.BDF to its last byte
  *   wsm-tool dump DISC NAME              canonical dump of one page (same text as tools/bdf.py)
- *   wsm-tool dumpall DISC OUTDIR         one dump per page: OUTDIR/<NAME>.txt
+ *   wsm-tool dumpall DISC OUTDIR         canonical dumps: OUTDIR/<NAME>.txt for every page, group and
+ *                                        START.PRJ, OUTDIR/<NAME>.bvf.txt with video frame/audio CRCs
  *   wsm-tool vfscmp IMAGE DIR            ISO back end vs directory back end: names, sizes, bytes */
 #include "formats/bdf.h"
+#include "formats/bvf.h"
+#include "formats/grp.h"
+#include "util/dump.h"
 #include "vfs/vfs.h"
 
 #include <stdio.h>
@@ -22,10 +26,90 @@ static Vfs *open_disc(const char *path)
     return v;
 }
 
-static int is_page(const char *name)
+static int has_ext(const char *name, const char *ext)
 {
     size_t n = strlen(name);
-    return strncmp(name, "DATA/", 5) == 0 && n > 4 && strcmp(name + n - 4, ".BDF") == 0;
+    return strncmp(name, "DATA/", 5) == 0 && n > 4 && strcmp(name + n - 4, ext) == 0;
+}
+
+static int is_page(const char *name) { return has_ext(name, ".BDF"); }
+
+typedef struct {
+    uint32_t crc;
+    size_t n;
+} AudioSum;
+
+static void audio_sum(void *ud, const uint8_t *pcm, size_t n)
+{
+    /* CRC-32 over the concatenated audio, computed incrementally (same as zlib.crc32). */
+    AudioSum *a = ud;
+    static uint32_t table[256];
+    if (!table[1])
+        for (uint32_t i = 0; i < 256; i++) {
+            uint32_t c = i;
+            for (int k = 0; k < 8; k++)
+                c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            table[i] = c;
+        }
+    uint32_t c = a->crc ^ 0xFFFFFFFFu;
+    for (size_t i = 0; i < n; i++)
+        c = table[(c ^ pcm[i]) & 0xFF] ^ (c >> 8);
+    a->crc = c ^ 0xFFFFFFFFu;
+    a->n += n;
+}
+
+/* Decodes every video of a container; writes the per-video lines of tools/bvf.py dumpall to out
+ * (may be NULL). Returns number of failed videos. */
+static int dump_videos(const BdfPage *pg, const char *name, FILE *out, size_t *nlines)
+{
+    int bad = 0;
+    char err[256];
+    for (size_t i = 0; i < pg->ntvideos; i++) {
+        const BdfTVideo *t = &pg->tvideos[i];
+        BvfDecoder v;
+        if (bvf_open(&v, t->stream, t->stream_len, t->rec, err, sizeof err) != 0) {
+            fprintf(stderr, "FAIL %s video %zu: %s\n", name, i, err);
+            bad++;
+            continue;
+        }
+        size_t cap = 64, n = 0;
+        uint32_t *crcs = malloc(cap * sizeof *crcs);
+        AudioSum a = {0, 0};
+        int rc;
+        while (crcs && (rc = bvf_next(&v, audio_sum, &a, err, sizeof err)) == 1) {
+            if (n == 0) { /* frame 0 must equal the record's bottom-up bitmap [code 0x100020d0] */
+                size_t stride = (v.width + 3) & ~3u;
+                for (uint32_t y = 0; y < v.height && rc == 1; y++)
+                    if (memcmp(t->bitmap + (size_t)(v.height - 1 - y) * stride, v.canvas + (size_t)y * v.width,
+                               v.width) != 0) {
+                        snprintf(err, sizeof err, "frame 0 differs from the record bitmap");
+                        rc = -1;
+                    }
+                if (rc != 1)
+                    break;
+            }
+            if (n == cap) {
+                uint32_t *p = realloc(crcs, (cap *= 2) * sizeof *crcs);
+                if (!p)
+                    break;
+                crcs = p;
+            }
+            crcs[n++] = crc32_iso(v.canvas, (size_t)v.width * v.height);
+        }
+        if (!crcs || rc != 0) {
+            fprintf(stderr, "FAIL %s component %u video %u: %s\n", name, t->comp, t->index, crcs ? err : "oom");
+            bad++;
+        } else if (out) {
+            fprintf(out, "component %u video %u: %ux%u %zu frames, audio %zu bytes crc32:%08x\n", t->comp,
+                    t->index, v.width, v.height, n, a.n, a.crc);
+            for (size_t k = 0; k < n; k++)
+                fprintf(out, "  frame %zu crc32:%08x\n", k, crcs[k]);
+            (*nlines)++;
+        }
+        free(crcs);
+        bvf_close(&v);
+    }
+    return bad;
 }
 
 /* Returns 0 ok, 1 parse failure, 2 skipped (not a page: the MZ marker copy PAGE7A.BDF). */
@@ -91,22 +175,61 @@ static int cmd_dumpall(Vfs *v, const char *outdir)
     char err[256], path[1024];
     for (size_t i = 0; i < vfs_count(v); i++) {
         const char *name = vfs_name(v, i);
-        if (!is_page(name))
+        int page = is_page(name), group = has_ext(name, ".GRP"), prj = strcmp(name, "DATA/START.PRJ") == 0;
+        if (!page && !group && !prj)
             continue;
+        uint8_t *data;
+        size_t len;
+        if (vfs_read(v, name, &data, &len, err, sizeof err) != 0) {
+            fprintf(stderr, "FAIL %s: %s\n", name, err);
+            bad++;
+            continue;
+        }
+        if (len >= 2 && data[0] == 'M' && data[1] == 'Z') { /* PAGE7A.BDF: CD marker copy */
+            free(data);
+            continue;
+        }
         snprintf(path, sizeof path, "%s/%s.txt", outdir, name + 5);
         FILE *f = fopen(path, "wb");
         if (!f) {
             fprintf(stderr, "wsm-tool: cannot write %s\n", path);
+            free(data);
             return 1;
         }
-        int rc = parse_one(v, name, f, err, sizeof err);
+        Dump dump = {f, 0};
+        BdfPage pg, *comps = NULL;
+        GrpFile g;
+        PrjFile p;
+        int rc;
+        if (page) {
+            rc = bdf_parse(data, len, &pg, &dump, err, sizeof err);
+            comps = rc == 0 ? &pg : NULL;
+        } else if (group) {
+            rc = grp_parse(data, len, &g, &dump, err, sizeof err);
+            comps = rc == 0 ? &g.comps : NULL;
+        } else {
+            rc = prj_parse(data, len, &p, &dump, err, sizeof err);
+            if (rc == 0)
+                prj_free(&p);
+        }
         fclose(f);
-        if (rc == 2)
-            remove(path);
-        else if (rc == 1) {
+        if (rc != 0) {
             fprintf(stderr, "FAIL %s: %s\n", name, err);
             bad++;
         }
+        if (comps && comps->ntvideos) {
+            snprintf(path, sizeof path, "%s/%s.bvf.txt", outdir, name + 5);
+            FILE *vf = fopen(path, "wb");
+            size_t nl = 0;
+            bad += dump_videos(comps, name, vf, &nl);
+            if (vf)
+                fclose(vf);
+        }
+        if (page && rc == 0)
+            bdf_free(&pg);
+        if (group && rc == 0)
+            grp_free(&g);
+        free(data);
     }
     return bad ? 1 : 0;
 }

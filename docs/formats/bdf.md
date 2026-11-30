@@ -75,18 +75,18 @@ file directly. Either way the bytes are inline in the page.
 
 | CLSID | DLL | Pages | Data (after `u32 version`) |
 |---|---|---|---|
-| `B64F3336-5368-11D0-B445-008048EB5D40` | SpriteHolder | 170 | `u32 n_images`, `u32 n_sprites`; images: `u32 len` + block; sprites: 0x8c-byte records (field 0 = image index) **[code 0x10006ea0]** |
-| `C20E8BB5-96E5-11D1-9C61-008048EB5D40` | Sound | 185 | `u32 n`; per sound: `u32 len` + samples, 0x6c-byte record, `u32 len` + `WAVEFORMATEX` (len = cbSize + 18) **[code 0x10002590]** |
+| `B64F3336-5368-11D0-B445-008048EB5D40` | SpriteHolder | 170 | `u32 n_images`, `u32 n_sprites`; images: `u32 len` + image block (below); sprites: 0x8c-byte records (below) **[code 0x10006ea0]** |
+| `C20E8BB5-96E5-11D1-9C61-008048EB5D40` | Sound | 185 | `u32 n`; per sound: `u32 len` + raw samples, 0x6c-byte record, `u32 len` + `WAVEFORMATEX` (len = cbSize + 18). Formats: PCM 16-bit mono 22 050 Hz (816 sounds), MS-ADPCM 4-bit 22 050 Hz, block 512 (519), PCM 16-bit stereo (3) **[code 0x10002590, data]** |
 | `0D8A5736-5337-11D0-B444-008048EB5D40` | BitmapHolder | 128 | `u32 n`; items: `u32 len` + item block (below) **[code 0x100022c0]** |
 | `DA768116-5341-11D0-B444-008048EB5D40` | HotSpotHolder | 128 | `u8 r, g, b`; `u32 n`; per hotspot: 0x64-byte record + `CString`; `u32 h1f0`, `u32 h1c8` (version written as 0) **[code 0x100033fa]** |
 | `AD45ADB6-5290-11D0-B442-008048EB5D40` | TextHolder | 60 | `u32 n`, `u8[4]`; items (below); then a FontControl block **[code 0x100075a0]** |
 | `A407D8B1-D0F5-11D0-B2E5-008048EB5D40` | EditBox | 52 | `u8`; `u32 n`; per box 0x288-byte record + 2 `CString`; 0x74-byte block (its +0x14 = k); `CString`; k × 12 bytes; 0x34-byte block; `u32`, `u32`; FontControl block **[code 0x1000415a]** |
-| `2F3C5846-5413-11D0-B447-008048EB5D40` | TransparentVideoHolder | 42 | `u32 n`; per video: stream, 0x568-byte record, 8-bit bitmap of rec+0x80 × rec+0x84 pixels (4-byte rows). Version 3 **[code 0x10006e60]** |
-| `1720D306-6932-11D0-B468-008048EB5D40` | AudioHolder (`Sound_Holder`) | 24 | `u32 n`; per sound: stream, 0x5c-byte record. Version 2 **[code 0x100021a0]** |
+| `2F3C5846-5413-11D0-B447-008048EB5D40` | TransparentVideoHolder | 42 | `u32 n`; per video: stream ([Board Video File](bvf.md)), 0x568-byte record, frame 0 as an 8-bit bottom-up bitmap of rec+0x80 × rec+0x84 pixels (4-byte rows). Version 3 **[code 0x10006e60]** |
+| `1720D306-6932-11D0-B468-008048EB5D40` | AudioHolder (`Sound_Holder`) | 24 | `u32 n`; per sound: stream = a complete RIFF WAVE file (PCM, 22 050 Hz, 16-bit stereo on the inspected files), 0x5c-byte record. Version 2 **[code 0x100021a0, data]** |
 | `9DBD6EF1-C6D0-11D0-B2D7-008048EB5D40` | RegionHolder | 24 | `u32 n`; per region: 0x74-byte record, `u32 k`, k × (`i32 x`, `i32 y`) → `CreatePolygonRgn(…, WINDING)` **[code 0x10002993]** |
 | `8B446B11-0746-11D1-9B09-008048EB5D40` | Panorama | 15 | `u32 n`; per panorama: 0x224-byte record, rec+4 × rec+8 bytes image, rec+0x150 × (0x78-byte record + sub+0x24 × sub+0x2c bytes), rec+0x21c × 0x34 bytes **[code 0x10003a22]** |
-| `F7794041-1EB4-11D1-9B25-008048EB5D40` | MultiBmp (`MultiBitmap`) | 12 | `u32 n`; per item: stream, 0xc0-byte record **[code 0x100031fe]** |
-| `778A8F56-5757-11D0-B44C-008048EB5D40` | VirtualRealityHolder | 10 | `u32 n`; per world: stream, 0x50-byte record, `CString`. Version 2 **[code 0x1000fe20]** |
+| `F7794041-1EB4-11D1-9B25-008048EB5D40` | MultiBmp (`MultiBitmap`) | 12 | `u32 n`; per item: stream = raw 8-bit picture of rec+0x10 × rec+0x14 pixels, rows padded to 4 bytes (e.g. 640 × 478 → 305 920 bytes); 0xc0-byte record (+0x04 colour index, +0x28 name) **[code 0x100031fe, data]** |
+| `778A8F56-5757-11D0-B44C-008048EB5D40` | VirtualRealityHolder | 10 | `u32 n`; per world: stream (own "world" format, not yet decoded — M5), 0x50-byte record, `CString`. Version 2 **[code 0x1000fe20]** |
 | `B2CDC8DE-5359-11D0-B445-008048EB5D40` | VideoHolder | 9 | `u32 n`; per video: 0x6c-byte record + `CString` file name (e.g. `V1.avi`) **[code 0x1000336e]** |
 | `4F718875-87F9-11D1-9C3D-008048EB5D40` | SynchroText | 9 | `u32 n`; items (below) **[code 0x10006cef]** |
 
@@ -111,6 +111,33 @@ Layout from the editor's import function **[code BitmapHolder 0x100043d0]**: all
 
 Items have no palette; they use the page palette. Items may lie off-screen (e.g. x = 640) and be
 moved by scripts.
+
+### SpriteHolder image block **[code SpriteHolder 0x100024b0]**
+
+Built by the editor from a `.ydo` animation file (an OLE compound file with a `Contents` stream).
+`k` = phase count.
+
+| Offset | Field |
+|---|---|
+| +0x00 | u32 k |
+| +0x04 | name, ≤ 9 characters |
+| +0x6c | k phase records of 0x4c bytes: +0x00 frames, +0x04 transparent colour index, +0x10 strip width (= frames × frame width on 2919 of 2924 phases), +0x14 frame width, +0x18 height, +0x20 frame time **[guess]**, +0x48 offset of the strip from block+0xb8 |
+| +0x6c + 0x4c·k | the strips, contiguous, in phase order: 8-bit, `height` rows of `((strip width & 0xffff) + 3) & ~3` bytes, **bottom-up**, frames side by side |
+| end | 80 unused bytes (the allocation reserves 0xbc + 0x4c·k header bytes) plus slack; 19 blocks end 4–16 bytes after the strips **[data]** |
+
+### SpriteHolder sprite record (0x8c bytes)
+
+| Offset | Field |
+|---|---|
+| +0x00 | image index (in this component's image list) |
+| +0x04 | depth (0, 4, 5 on `PAGE3`) — drawing order, ascending **[obs, weak: order changes 11 pixels]** |
+| +0x08, +0x0c | x, y |
+| +0x10 | visible (1/0) |
+
+**[obs]** On `PAGE3`, the 10 visible sprites drawn at (x, y), phase 0 frame 0, key colour transparent,
+bottom-up, match the original's screen (Wine) on 100 % of their opaque pixels for 8 sprites, 97.6 %
+and 82.4 % for the two partly covered by other components; the 2 sprites with visible = 0 are not on
+screen.
 
 ### TextHolder item **[code 0x10007180]**
 

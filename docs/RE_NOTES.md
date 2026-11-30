@@ -129,19 +129,45 @@ the 640×480 top-left of the desktop, no window frame. This matches the `PAGE1` 
 | W3 | On an 8-bit (PseudoColor) Xvfb screen the program stalls before loading any component | Harness uses a 24-bit screen; Wine emulates the palette. Palette fades (`AnimatePalette`) under emulation still to be checked |
 | W4 | The title expects a 640×480 desktop (full-screen borderless window) | `run.sh` uses a 640×480 Wine virtual desktop |
 
-## Viewer check against the original (M1)
+## Viewer check against the original (M1, M2)
 
-`build/wsm --shot out.bmp YDP_WS_MAT.iso PAGE3.BDF` (background DIB + page palette) compared with the
-Wine screenshot of the player-name screen (`run.sh 110`, top-left 640×480): identical except in the
-areas where components draw (portrait, edit box, traffic light, robot sprite, two animated areas)
-— 13 748 of 307 200 pixels, all inside those areas **[obs]**. Confirms the palette decoding, the
-DIB row order and that Wine's 24-bit palette emulation reproduces the palette RGB exactly.
+`build/wsm --shot out.bmp YDP_WS_MAT.iso PAGE3.BDF` compared with the Wine screenshot of the
+player-name screen (`run.sh 110`, top-left 640×480), exact RGB comparison **[obs]**:
+
+| Render | Differing pixels | Where |
+|---|---|---|
+| background DIB only (M1) | 68 521 (22.3 %) | all inside areas where components draw |
+| + visible sprites (M2) | 10 580 (3.4 %) | portrait (clipped by the eye-shaped `maska` bitmap in the original), edit-box caret, animated sprites on other frames (laser, slider knob, top-left ball), traffic light |
+
+Confirms the palette decoding, the DIB and sprite row order, sprite position/visibility/key colour,
+and that Wine's 24-bit palette emulation reproduces the palette RGB exactly. (The M1 note quoted
+13 748 from ImageMagick's AE metric, which is not an exact count; corrected.)
+
+## M2 findings
+
+- `LoadGroup` **[code 0x412750]** → `FUN_00408710` (open `<data dir>name`) → `FUN_00406580`: cursors +
+  component list at doc+0xa8 ([formats/grp.md](formats/grp.md)).
+- `START.PRJ` **[code 0x408520 → 0x4060e0]**: page/group lists are stale editor data; a product key
+  (bytes + 0x21 = `Matematyka`) is a third protection check ([formats/prj.md](formats/prj.md)).
+- Reference cross-check over all scripts and VideoHolders: every reachable page/group exists;
+  `GRDZIEN.GRP` is never loaded.
+- TransparentVideoHolder media is the editor's own "Board Video File" (RLE delta frames + 1-second
+  PCM audio chunks), not AVI ([formats/bvf.md](formats/bvf.md)); found via the editor's AVI import
+  **[code TransparentVideoHolder 0x100020d0]** and `CVideoPacker` (0x100099b0, 0x10009c10, 0x1000a370,
+  0x1000a710). The player's decoder is not traced yet; the decoder rules are the inverse of the packer
+  and are confirmed by 220/220 frame-0 matches with the separately stored bitmap.
+- SpriteHolder images come from `.ydo` animation files (OLE compound file, `Contents` stream)
+  **[code SpriteHolder 0x100024b0]**.
+- Sound formats: PCM and MS-ADPCM (`WAVEFORMATEX` stored beside the samples) — SDL's WAV loader can
+  decode both after wrapping them in a RIFF header (M4).
 
 ## Open questions
 
 - Exact meaning of `this+0xe4` (player mode) vs `this+0xe0` (set after loading the first page).
 - Video window sizing in `VideoHolder.dll` (W2) — needed for the port anyway.
 - `[FONT] size=98`: which objects use it (`FUN_004223a0` on `this+0x9c` and `this+0xa0`).
+- TransparentVideoHolder playback: frame timing (+0x7c), +0x70 flag, how audio is synchronised.
+- VirtualRealityHolder world stream format (10 pages).
 - How the engine realises the per-page palettes on an 8-bit display (static colours, `h_11c`,
   `CreateHalftonePalette` import) and which colour of a BitmapHolder item is transparent (+0x04 is
   the candidate) — engine drawing code, M2/M4.

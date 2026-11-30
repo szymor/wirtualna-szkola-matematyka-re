@@ -38,9 +38,35 @@ class SpriteHolder:
         v = {'version': r.u32()}           # written as 1, skipped on load
         n_images = r.u32()                 # +0xf4
         n_sprites = r.u32()                # +0x350
-        v['images'] = [r.bytes(r.u32()) for _ in range(n_images)]
+        v['images'] = [split_sprite_image(r.bytes(r.u32())) for _ in range(n_images)]
         v['sprites'] = [r.bytes(0x8c) for _ in range(n_sprites)]  # field 0 = image index on disk
         return v
+
+
+def split_sprite_image(b):
+    """SpriteHolder image block, built from a .ydo animation by the editor [code 0x100024b0]:
+    +0x00 u32 phase count k, +0x04 name (9 bytes), then from +0x6c k phase records of 0x4c bytes
+    (+0x00 frames, +0x04 transparent colour index, +0x10 strip width = frames x frame width,
+    +0x14 frame width, +0x18 height, +0x20 frame time, +0x48 pixel offset from block+0xb8), then
+    each phase's strip: 8-bit, height rows of ((strip width + 3) & ~3) bytes, bottom-up like the
+    other DIB-derived pictures [guess]. The allocation reserves 0xbc + k*0x4c header bytes but uses
+    0x6c + k*0x4c, so blocks end with 80 unused bytes plus slack [data: tails 4..104, strips
+    contiguous in all 1768 blocks]."""
+    k = u32at(b, 0)
+    hdr_end = 0x6c + 0x4c * k
+    if len(b) < hdr_end:
+        raise ValueError('sprite image shorter than its phase table')
+    phases, off = [], hdr_end
+    for i in range(k):
+        rec = b[0x6c + 0x4c * i:0x6c + 0x4c * (i + 1)]
+        if 0xb8 + u32at(rec, 0x48) != off:
+            raise ValueError('sprite phase strips are not contiguous')
+        size = (((u32at(rec, 0x10) & 0xffff) + 3) & ~3) * u32at(rec, 0x18)
+        phases.append({'rec': rec, 'pixels': b[off:off + size]})
+        off += size
+    if not 0 <= len(b) - off <= 128:
+        raise ValueError(f'sprite image size {len(b)} vs used {off}')
+    return {'header': b[:0x6c], 'phases': phases, 'tail': b[off:]}
 
 
 @component('0D8A5736-5337-11D0-B444-008048EB5D40')

@@ -19,6 +19,8 @@ add_library(wsmcore STATIC
     src/formats/bdf.c
     src/formats/components.c
     src/util/dump.c
+    src/formats/grp.c
+    src/formats/bvf.c
 )
 target_include_directories(wsmcore PUBLIC src)
 
