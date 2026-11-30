@@ -27,6 +27,8 @@ typedef struct {
     char name[13];
     int32_t left, top, width, height;
     const uint8_t *pixels;
+    const uint8_t *header; /* 0x80 bytes (docs/components.md) */
+    uint32_t comp;         /* component index in the list */
 } BdfBitmap;
 
 /* SpriteHolder image block (built from a .ydo animation) [code SpriteHolder 0x100024b0]. */
@@ -50,6 +52,8 @@ typedef struct {
     int32_t depth, x, y;
     uint32_t visible;
     const uint8_t *rec;
+    uint32_t comp;       /* component index in the list */
+    uint32_t first_image; /* index of this component's image 0 in BdfPage.sprite_images */
 } BdfSprite;
 
 /* TransparentVideoHolder item: embedded Board Video stream, 0x568-byte record, frame-0 bitmap. */

@@ -155,6 +155,12 @@ the 640×480 top-left of the desktop, no window frame. This matches the `PAGE1` 
   calibrated with `GetTickCount`) or dissolves 0x40e890 (`rand()` per block); `SetCursor` 0x40eba0
   (software cursor from the group's list). VideoHolder.dll plays through `MCIWndCreateA` (style
   0x80001f0a) with a subclassed WndProc 0x10003470 (L/R button → `MouseClickOn`).
+- Components (components.md): the host interface of every component DLL (draw +0x24, tick +0x74
+  from the idle loop 0x40550d, hover +0x54/+0x58, buttons +0x48/+0x4c); dual-interface methods
+  follow the descriptor order after the 7 IDispatch slots (dispatch ids 0x60020000+k). Many
+  vtable targets in the component DLLs were not functions in Ghidra's analysis — define them by
+  hand from the vtables (SpriteHolder host table 0x1000edf8, dual 0x1000eda0; BitmapHolder
+  0x10009210, dual 0x100091d8).
 - The constructor of the script object calls `srand(time(0))` **[guess: MSVCRT imports at
   0x43d100/0x43d0fc, to be confirmed with the `Random` built-in]**.
 

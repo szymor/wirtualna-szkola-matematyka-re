@@ -10,6 +10,8 @@
 #  6. Script interpreter: unit tests, and a dry run of every page/component handler on the disc
 #  7. Engine: headless intro timeline (PAGE1 movie → PAGE2 movie → PAGE3, as in the Wine run) and
 #     a click on the first movie (→ PAGE3 directly)
+#  8. Engine: PAGE3 at 100 s against the Wine screenshot shots/run-100s.png (not committed; skipped
+#     without it), cursor and edit-box caret masked
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 img=${1:-$root/YDP_WS_MAT.iso}
@@ -71,5 +73,25 @@ if [ -x "$root/build/wsm" ]; then
     fi
 else
     echo "   skipped (no build/wsm)"
+fi
+echo "8. Engine: PAGE3 against the Wine screenshot"
+if [ -x "$root/build/wsm" ] && [ -f "$root/shots/run-100s.png" ]; then
+    mkdir -p "$tmp/p3"
+    "$root/build/wsm" --headless "$img" --out "$tmp/p3" --until 100 --every 100 --mouse 400 300 > /dev/null 2>&1 || true
+    if python3 -I - "$tmp/p3/t-100s.bmp" "$root/shots/run-100s.png" > "$tmp/p3.out" <<'PY'
+import sys
+from PIL import Image, ImageChops
+a = Image.open(sys.argv[1]).convert('RGB')
+b = Image.open(sys.argv[2]).convert('RGB').crop((0, 0, 640, 480))
+d = ImageChops.difference(a, b).convert('L')
+for box in ((385, 285, 420, 320), (188, 214, 194, 240)):  # cursor (animated), caret (EditBox, M6)
+    d.paste(0, box)
+n = sum(1 for v in d.get_flattened_data() if v)
+print(n)
+sys.exit(1 if n else 0)
+PY
+    then echo "   ok (identical outside the cursor and the caret)"; else echo "   DIFFERENT: $(cat "$tmp/p3.out") pixels"; fail=1; fi
+else
+    echo "   skipped (no build/wsm or no Wine screenshot)"
 fi
 [ $fail = 0 ] && echo "ALL OK" || { echo "FAILURES"; exit 1; }

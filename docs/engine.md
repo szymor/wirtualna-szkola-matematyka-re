@@ -88,10 +88,10 @@ SDL's double clicks to `WM_LBUTTONDBLCLK`.
 - Runs the intro on the disc image: `PAGE1` movie → `TheEnd` → `PAGE2` movie → `PAGE3`, with sound,
   fades and timers; a click on a movie skips to `PAGE3`. Headless timeline equals the Wine run's
   (PAGE3 visible at 90 s in both); `tools/check.sh` step 7.
-- `PAGE3` against the Wine screenshot at 100 s: 10 799 pixels differ (3.5 %), all in component state
-  changed by the script — the portrait's eye mask, the slider knob (`Sprite_Holder.MoveTo`), the
-  traffic light, sprite animation frames, edit boxes. The static layers are identical. Component
-  methods other than VideoHolder's are logged as not implemented: that is M5 (SpriteHolder first).
+- `PAGE3` against the Wine screenshot at 100 s: M4 10 799 pixels differed (3.5 %); with the
+  component framework, SpriteHolder and BitmapHolder (M5, [components.md](components.md)) and the
+  pointer where Wine's rests (screen centre, `--mouse 400 300`) the frame is **identical**; at other
+  times only the cursor's animation phase and the edit box caret (M6) differ (`check.sh` step 8).
 - Open: the fade-in palette after a page change, the doc+0x108 rectangle, timer granularity,
   `MessageBox` display (0x417350), `EnableScreen`/`DisableScreen`/`ShowBuffer` (the port freezes the
   picture while disabled **[guess]**).

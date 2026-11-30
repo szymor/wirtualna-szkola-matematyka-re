@@ -3,6 +3,8 @@
  * docs/engine.md. Addresses are in WSMatem.exe unless noted. */
 #include "engine/engine.h"
 
+#include "engine/comp.h"
+
 #include "formats/bdf.h"
 #include "formats/grp.h"
 #include "media/avi.h"
@@ -24,17 +26,10 @@
 
 enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO };
 
-typedef struct {
-    const BdfComponent *bc;
-    int cls, group;
-    size_t index;      /* in its own list */
-    size_t event_base; /* first slot in the precompiler's event table */
-} Comp;
-
 /* VideoHolder movie in its MCI window [VideoHolder.dll 0x10003c70, 0x10003b90]. */
 typedef struct {
     int active;        /* window exists (from Play until Stop/page change) */
-    int comp;          /* page component index */
+    Comp *comp;        /* its page component */
     uint32_t index;    /* movie index within the component (event argument) */
     uint8_t *file;
     AviFile avi;
@@ -75,8 +70,10 @@ struct Engine {
     /* precompiler tables in use (page + group components) */
     PreResult pre;
     int have_pre;
-    Comp comps[MAX_COMPS];
-    size_t ncomps;
+    /* components: page and group lists keep their state while the other list changes */
+    Comp pcomps[MAX_COMPS], gcomps[MAX_COMPS];
+    size_t npc, ngc;
+    Comp *hovered, *pressed; /* view +0xb4, +0xa4 */
     /* deferred actions, run on the next WM_TIMER [code 0x40ccc0] */
     char msgbox[256];
     int msgbox_pending, close_group_pending, page_change_pending;
@@ -183,29 +180,62 @@ static int cls_of(const BdfComponent *c)
     return CL_OTHER;
 }
 
-static void rebuild_comps(Engine *e)
+static void free_comps(Comp *list, size_t *n)
 {
-    const BdfPage *src[2] = {e->have_page ? &e->page : NULL, e->have_grp ? &e->grp.comps : NULL};
+    for (size_t i = 0; i < *n; i++)
+        if (list[i].ops && list[i].ops->free)
+            list[i].ops->free(&list[i]);
+    memset(list, 0, *n * sizeof *list);
+    *n = 0;
+}
+
+/* Builds the runtime components of a page or a group (without activating them). */
+static void build_comps(Engine *e, Comp *list, size_t *n, const BdfPage *src, int group)
+{
+    free_comps(list, n);
+    for (size_t i = 0; i < src->ncomponents && *n < MAX_COMPS; i++) {
+        Comp *c = &list[(*n)++];
+        c->bc = &src->components[i];
+        c->src = src;
+        c->cls = cls_of(c->bc);
+        c->group = group;
+        c->index = i;
+        int rc = 0;
+        if (c->cls == CL_SPRITE)
+            rc = sprite_create(c);
+        else if (c->cls == CL_BITMAP)
+            rc = bitmap_create(c);
+        if (rc != 0)
+            elog(e, "%s: cannot create component", c->bc->name);
+    }
+}
+
+static void activate_comps(Engine *e, Comp *list, size_t n)
+{
+    for (size_t i = 0; i < n; i++)
+        if (list[i].ops && list[i].ops->activate)
+            list[i].ops->activate(e, &list[i]);
+}
+
+/* Event slots: page components, then group components, in list order. */
+static void event_bases(Engine *e)
+{
     size_t base = 0;
-    e->ncomps = 0;
-    for (int g = 0; g < 2; g++)
-        for (size_t i = 0; src[g] && i < src[g]->ncomponents && e->ncomps < MAX_COMPS; i++) {
-            Comp *c = &e->comps[e->ncomps++];
-            c->bc = &src[g]->components[i];
-            c->cls = cls_of(c->bc);
-            c->group = g;
-            c->index = i;
-            c->event_base = base;
-            base += c->bc->nevents;
-        }
+    for (size_t i = 0; i < e->npc; i++) {
+        e->pcomps[i].event_base = base;
+        base += e->pcomps[i].bc->nevents;
+    }
+    for (size_t i = 0; i < e->ngc; i++) {
+        e->gcomps[i].event_base = base;
+        base += e->gcomps[i].bc->nevents;
+    }
 }
 
 static Comp *find_comp(Engine *e, int group, size_t index)
 {
-    for (size_t i = 0; i < e->ncomps; i++)
-        if (e->comps[i].group == group && e->comps[i].index == index)
-            return &e->comps[i];
-    return NULL;
+    if (group)
+        return index < e->ngc ? &e->gcomps[index] : NULL;
+    return index < e->npc ? &e->pcomps[index] : NULL;
 }
 
 /* Re-runs the precompiler over the page script with page + group components [code 0x425fd0]. */
@@ -230,7 +260,7 @@ static int precompile_all(Engine *e)
     int had = e->have_pre;
     e->pre = pre;
     e->have_pre = 1;
-    rebuild_comps(e);
+    event_bases(e);
     interp_set_page(e->in, e->page.script, e->page.script_len, &e->pre, e->page_ct.sc, e->page_ct.n);
     interp_set_groups(e->in, e->have_grp ? e->grp_ct.sc : NULL, e->have_grp ? e->grp_ct.n : 0);
     if (had)
@@ -283,7 +313,7 @@ static void movie_start(Engine *e, const Comp *c, int32_t index)
     if (!m->dec)
         elog(e, "%s: %s", name, err);
     m->active = 1;
-    m->comp = (int)(c - e->comps);
+    m->comp = (Comp *)c;
     m->index = (uint32_t)index;
     m->start = e->now;
 }
@@ -321,7 +351,7 @@ static void movie_update(Engine *e)
         /* MCIWNDM_NOTIFYMODE → stopped: the TheEnd event; the window keeps the last picture */
         m->ended = 1;
         int32_t arg = (int32_t)m->index;
-        fire_event(e, &e->comps[m->comp], "TheEnd", &arg, 1);
+        fire_event(e, m->comp, "TheEnd", &arg, 1);
     }
 }
 
@@ -379,7 +409,12 @@ static void free_group(Engine *e)
         return;
     e->have_grp = 0;
     interp_set_groups(e->in, NULL, 0);
-    rebuild_comps(e);
+    if (e->hovered && e->hovered->group)
+        e->hovered = NULL;
+    if (e->pressed && e->pressed->group)
+        e->pressed = NULL;
+    free_comps(e->gcomps, &e->ngc);
+    event_bases(e);
     comptable_free(&e->grp_ct);
     grp_free(&e->grp);
     free(e->grp_data);
@@ -391,8 +426,10 @@ static void free_group(Engine *e)
 /* LoadGroup [code 0x412750]: same file name (case-sensitive) → nothing to load. */
 static int load_group(Engine *e, const char *name, char *err, size_t errlen)
 {
-    if (e->have_grp && strcmp(e->grp_name, name) == 0)
+    if (e->have_grp && strcmp(e->grp_name, name) == 0) {
+        activate_comps(e, e->gcomps, e->ngc); /* vtable +0x3c(1) in both cases */
         return 1;
+    }
     uint8_t *data;
     size_t len;
     GrpFile g;
@@ -417,7 +454,11 @@ static int load_group(Engine *e, const char *name, char *err, size_t errlen)
     e->grp_ct = ct;
     e->have_grp = 1;
     snprintf(e->grp_name, sizeof e->grp_name, "%s", name);
-    return precompile_all(e) == 0;
+    build_comps(e, e->gcomps, &e->ngc, &e->grp.comps, 1);
+    if (precompile_all(e) != 0)
+        return 0;
+    activate_comps(e, e->gcomps, e->ngc);
+    return 1;
 }
 
 /* Page change [code 0x407c10] (also the first page). */
@@ -456,8 +497,12 @@ static void open_page(Engine *e, const char *name)
     e->page_ct = ct;
     e->have_page = 1;
     snprintf(e->page_name, sizeof e->page_name, "%s", name);
+    e->hovered = e->pressed = NULL;
+    free_comps(e->pcomps, &e->npc);
+    build_comps(e, e->pcomps, &e->npc, &e->page, 0);
     if (precompile_all(e) != 0)
         return;
+    activate_comps(e, e->pcomps, e->npc);
     if (had_page) {
         comptable_free(&old_ct);
         bdf_free(&old_page);
@@ -580,6 +625,8 @@ static int host_component(void *ud, int group, int comp, const char *method, Val
         movie_stop(e);
         return 1;
     }
+    if (c->ops && c->ops->call && c->ops->call(e, c, method, args, nargs))
+        return 1;
     note_unimplemented(e, c->bc->name, method);
     return 1;
 }
@@ -645,6 +692,8 @@ static void timer_tick(Engine *e, int script)
 }
 
 static void replay_input(Engine *e);
+static void tick_comps(Engine *e);
+static Comp *route(Engine *e, int x, int y, int click);
 
 void engine_update(Engine *e, uint64_t now)
 {
@@ -681,6 +730,8 @@ void engine_update(Engine *e, uint64_t now)
         if (e->fade_active)
             return;
     }
+    if (!e->fade_active && !e->finished)
+        tick_comps(e);
     /* mouse stop timeout, checked by the message loop [code 0x4054e0] */
     if (!e->move_stopped && now > e->move_deadline && !e->fade_active) {
         e->move_stopped = 1;
@@ -699,27 +750,49 @@ static void do_mouse(Engine *e, int kind, int x, int y)
          * [VideoHolder.dll 0x10003470] */
         if (kind == EM_LDOWN || kind == EM_RDOWN || kind == EM_LDBLCLK) {
             int32_t arg = (int32_t)e->mv.index;
-            fire_event(e, &e->comps[e->mv.comp], "MouseClickOn", &arg, 1);
+            fire_event(e, e->mv.comp, "MouseClickOn", &arg, 1);
         }
         return;
     }
     int inside = x >= 0 && y >= 0 && x < W && y < H; /* doc+0x108 [guess: the page rectangle] */
     int32_t xy[2] = {x, y};
     switch (kind) {
-    case EM_MOVE:
+    case EM_MOVE: {
         e->move_deadline = e->now + MOUSE_STOP_MS;
         if (e->move_stopped) {
             e->move_stopped = 0;
             page_event(e, EV_ONMOUSEMOVESTART, NULL, 0);
         }
+        if (!e->loaded)
+            break;
+        Comp *h = route(e, x, y, 0);
+        if (h != e->hovered) {
+            Comp *old = e->hovered;
+            e->hovered = h;
+            if (old && old->ops && old->ops->mouse_leave)
+                old->ops->mouse_leave(e, old);
+        }
         break;
+    }
     case EM_LDOWN:
         if (inside)
             page_event(e, EV_ONLBUTTONDOWN, xy, 2);
+        if (e->loaded && !e->finished)
+            e->pressed = route(e, x, y, 1);
+        break;
+    case EM_LDBLCLK: /* components only: a down and an up [code 0x40d610] */
+        if (e->loaded) {
+            Comp *c = route(e, x, y, 1);
+            if (c && c->ops && c->ops->button_up)
+                c->ops->button_up(e, c, x, y);
+        }
         break;
     case EM_LUP:
         if (inside)
             page_event(e, EV_ONLBUTTONUP, xy, 2);
+        if (e->pressed && e->pressed->ops && e->pressed->ops->button_up && !e->finished)
+            e->pressed->ops->button_up(e, e->pressed, x, y);
+        e->pressed = NULL;
         break;
     case EM_RUP:
         if (inside)
@@ -794,38 +867,49 @@ void engine_key(Engine *e, int down, uint32_t vk, uint64_t now)
 
 /* ------------------------------------------------------------------ rendering ---------------- */
 
-static void blit8(uint8_t *dst, int dx, int dy, const uint8_t *src, int w, int h, int stride, int bottom_up,
-                  int key)
+void blit8(uint8_t *dst, int dx, int dy, const uint8_t *src, int sx, int w, int h, int stride, int key)
 {
     for (int y = 0; y < h; y++) {
         int ty = dy + y;
         if (ty < 0 || ty >= H)
             continue;
-        const uint8_t *row = src + (size_t)(bottom_up ? h - 1 - y : y) * (size_t)stride;
+        const uint8_t *row = src + (size_t)(h - 1 - y) * (size_t)stride + sx;
         for (int x = 0; x < w; x++) {
             int tx = dx + x;
-            if (tx >= 0 && tx < W && row[x] != key)
+            if (tx >= 0 && tx < W && (key >= 0x100 || row[x] != (uint8_t)key))
                 dst[ty * W + tx] = row[x];
         }
     }
 }
 
-static void draw_sprites(uint8_t *f, const BdfPage *p)
+/* Depth levels to draw: from the lowest to the highest any component reports [doc+0x100/0x104]. */
+static int level_range(Engine *e, int *lo, int *hi)
 {
-    for (int depth = -16; depth <= 64; depth++)
-        for (size_t i = 0; i < p->nsprites; i++) {
-            const BdfSprite *s = &p->sprites[i];
-            BdfSpritePhase ph;
-            if (!s->visible || s->depth != depth || s->image >= p->nsprite_images ||
-                bdf_sprite_phase(&p->sprite_images[s->image], 0, &ph) != 0)
+    int found = 0;
+    *lo = 0;
+    *hi = -1;
+    Comp *lists[2] = {e->pcomps, e->gcomps};
+    size_t ns[2] = {e->npc, e->ngc};
+    for (int g = 0; g < 2; g++)
+        for (size_t i = 0; i < ns[g]; i++) {
+            Comp *c = &lists[g][i];
+            if (!c->ops || !c->ops->depth_range)
                 continue;
-            blit8(f, s->x, s->y, ph.pixels, (int)ph.frame_w, (int)ph.height,
-                  (int)(((ph.strip_w & 0xffff) + 3) & ~3u), 1, (int)(ph.key & 0xff));
+            int a, b;
+            c->ops->depth_range(c, &a, &b);
+            if (a == -1 && b == -1)
+                continue;
+            if (!found || a < *lo)
+                *lo = a;
+            if (!found || b > *hi)
+                *hi = b;
+            found = 1;
         }
+    return found;
 }
 
-/* The page as stored (background DIB, visible sprites in depth order) [obs: viewer check, M2];
- * component state changes are M5. */
+/* View draw [code 0x40c950]: background, then each depth level with the group's components
+ * first and the page's after them (so page components lie on top within a level). */
 static void compose(Engine *e)
 {
     memset(e->frame, 0, sizeof e->frame);
@@ -835,11 +919,59 @@ static void compose(Engine *e)
     if (p->has_dib && p->dib.bpp == 8 && p->dib.compression == 0) {
         int h = p->dib.height < 0 ? -p->dib.height : p->dib.height;
         int stride = ((p->dib.width * 8 + 31) >> 3) & ~3;
-        blit8(e->frame, 0, 0, p->dib.bits, p->dib.width, h, stride, p->dib.height > 0, -1);
+        for (int y = 0; y < h && y < H; y++) {
+            const uint8_t *row = p->dib.bits + (size_t)(p->dib.height > 0 ? h - 1 - y : y) * (size_t)stride;
+            memcpy(e->frame + (size_t)y * W, row, (size_t)(p->dib.width < W ? p->dib.width : W));
+        }
     }
-    draw_sprites(e->frame, p);
-    if (e->have_grp)
-        draw_sprites(e->frame, &e->grp.comps);
+    int lo, hi;
+    if (!level_range(e, &lo, &hi))
+        return;
+    for (int level = lo; level <= hi; level++) {
+        for (size_t i = 0; i < e->ngc; i++)
+            if (e->gcomps[i].ops && e->gcomps[i].ops->draw)
+                e->gcomps[i].ops->draw(e, &e->gcomps[i], e->frame, level);
+        for (size_t i = 0; i < e->npc; i++)
+            if (e->pcomps[i].ops && e->pcomps[i].ops->draw)
+                e->pcomps[i].ops->draw(e, &e->pcomps[i], e->frame, level);
+    }
+}
+
+/* Component tick from the idle loop [code 0x40550d]: page components, then the group's. */
+static void tick_comps(Engine *e)
+{
+    uint32_t now = (uint32_t)e->now;
+    for (size_t i = 0; i < e->npc && !e->finished; i++)
+        if (e->pcomps[i].ops && e->pcomps[i].ops->tick)
+            e->pcomps[i].ops->tick(e, &e->pcomps[i], now);
+    for (size_t i = 0; i < e->ngc && !e->finished; i++)
+        if (e->gcomps[i].ops && e->gcomps[i].ops->tick)
+            e->gcomps[i].ops->tick(e, &e->gcomps[i], now);
+}
+
+/* Hover and click routing [code 0x40dd29, 0x40d8b0]: from the highest level down, page
+ * components before the group's; the first component that takes the point wins. */
+static Comp *route(Engine *e, int x, int y, int click)
+{
+    int lo, hi;
+    if (!level_range(e, &lo, &hi))
+        return NULL;
+    for (int level = hi; level >= lo; level--) {
+        Comp *lists[2] = {e->pcomps, e->gcomps};
+        size_t ns[2] = {e->npc, e->ngc};
+        for (int g = 0; g < 2; g++)
+            for (size_t i = 0; i < ns[g]; i++) {
+                Comp *c = &lists[g][i];
+                if (!c->ops)
+                    continue;
+                if (click ? c->ops->button_down && c->ops->button_down(e, c, x, y, level)
+                          : c->ops->mouse_move && c->ops->mouse_move(e, c, x, y, level))
+                    return c;
+                if (e->finished)
+                    return NULL;
+            }
+    }
+    return NULL;
 }
 
 static void draw_cursor(Engine *e, uint8_t *f)
@@ -911,6 +1043,40 @@ void engine_render(Engine *e, uint8_t *rgb, int pitch)
     }
 }
 
+/* ------------------------------------------------------------------ component callbacks ------ */
+
+void engine_fire(Engine *e, const Comp *c, const char *event, const int32_t *args, int nargs)
+{
+    fire_event(e, c, event, args, nargs);
+}
+
+uint32_t engine_now(const Engine *e) { return (uint32_t)e->now; }
+
+void engine_log(Engine *e, const char *fmt, ...)
+{
+    char buf[400];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    elog(e, "%s", buf);
+}
+
+void value_set_ref(Value *v, int32_t x)
+{
+    Var *r = v->ref;
+    if (!r || r->type > T_BOOL)
+        return;
+    uint32_t *slot = r->count && v->ref_index >= 0 && v->ref_index < r->count ? &r->nums[v->ref_index] : &r->bits;
+    if (r->type == T_CHAR || r->type == T_BYTE)
+        *slot = (*slot & ~0xffu) | ((uint32_t)x & 0xff);
+    else if (r->type == T_FLOAT) {
+        float f = (float)x;
+        memcpy(slot, &f, 4);
+    } else
+        *slot = (uint32_t)x;
+}
+
 /* ------------------------------------------------------------------ lifecycle ---------------- */
 
 Engine *engine_new(Vfs *vfs, const EngineHost *host, uint32_t seed, char *err, size_t errlen)
@@ -965,6 +1131,7 @@ void engine_free(Engine *e)
         return;
     movie_stop(e);
     free_group(e);
+    free_comps(e->pcomps, &e->npc);
     interp_free(e->in);
     if (e->have_pre)
         precompile_free(&e->pre);

@@ -191,6 +191,8 @@ static void sprite_holder(Reader *r, BdfPage *pg, Dump *d)
         s->y = (int32_t)at32(rec, 12);
         s->visible = at32(rec, 16);
         s->rec = rec;
+        s->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
+        s->first_image = (uint32_t)base;
     }
     d_close(d);
 }
@@ -241,6 +243,8 @@ static void bitmap_holder(Reader *r, BdfPage *pg, Dump *d)
         o->width = (int32_t)w;
         o->height = (int32_t)h;
         o->pixels = b + 0x80;
+        o->header = b;
+        o->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
     }
     d_close(d);
 }

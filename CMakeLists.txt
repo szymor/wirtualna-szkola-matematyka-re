@@ -27,8 +27,13 @@ add_library(wsmcore STATIC
     src/media/avi.c
     src/media/indeo.c
     src/engine/engine.c
+    src/engine/comp_sprite.c
+    src/engine/comp_bitmap.c
 )
 target_include_directories(wsmcore PUBLIC src)
+if(NOT MSVC)
+    target_link_libraries(wsmcore PUBLIC m)
+endif()
 
 # Indeo 3 video (V1–V9.AVI) through libavcodec (LGPL), docs/PORTING_PLAN.md D3. Taken from the
 # system for now; a minimal vendored build is planned for packaging (M7). Without it the movies

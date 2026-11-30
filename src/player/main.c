@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  *   wsm DISC                     play; DISC = .iso image or extracted disc directory
- *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--click S X Y]...
+ *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y]...
  *                                run on a virtual clock without window or sound and save the
  *                                screen as DIR/t-XXXs.bmp every S seconds (regression shots)
  *
@@ -128,6 +128,7 @@ static int headless(int argc, char **argv)
     const char *disc = NULL, *out = NULL;
     double until = 120, every = 2;
     uint32_t seed = 1;
+    int mx = -1, my = -1;
     double clicks[32][3];
     int nclicks = 0;
     for (int i = 2; i < argc; i++) {
@@ -137,7 +138,11 @@ static int headless(int argc, char **argv)
             until = atof(argv[++i]);
         else if (strcmp(argv[i], "--every") == 0 && i + 1 < argc)
             every = atof(argv[++i]);
-        else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc)
+        else if (strcmp(argv[i], "--mouse") == 0 && i + 2 < argc) {
+            mx = atoi(argv[i + 1]);
+            my = atoi(argv[i + 2]);
+            i += 2;
+        } else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc)
             seed = (uint32_t)strtoul(argv[++i], NULL, 0);
         else if (strcmp(argv[i], "--click") == 0 && i + 3 < argc && nclicks < 32) {
             clicks[nclicks][0] = atof(argv[i + 1]);
@@ -153,7 +158,7 @@ static int headless(int argc, char **argv)
         }
     }
     if (!disc || !out) {
-        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--click S X Y]...\n");
+        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y]...\n");
         return 2;
     }
     char err[256];
@@ -171,6 +176,8 @@ static int headless(int argc, char **argv)
         rc = 1;
     }
     uint64_t next_shot = (uint64_t)(every * 1000);
+    if (!rc && mx >= 0)
+        engine_mouse(e, EM_MOVE, mx, my, 0); /* where the pointer rests (Wine: screen centre) */
     for (uint64_t t = 0; !rc && t <= (uint64_t)(until * 1000); t += 10) {
         for (int c = 0; c < nclicks; c++) {
             uint64_t at = (uint64_t)(clicks[c][0] * 1000);
