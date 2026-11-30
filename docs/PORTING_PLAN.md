@@ -1,6 +1,6 @@
 # Porting plan: Wirtualna Szkoła – Matematyka (YDP, 1998)
 
-*Status: 2026-11-30, M0 and M1 done, M2 mostly done (Indeo 3 and the VR world format open). Follows [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md) (cited as §n).
+*Status: 2026-11-30, M0 and M1 done, M2 mostly done (Indeo 3 and the VR world format open), M3 part 1 done. Follows [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md) (cited as §n).
 Every fact about the original carries an evidence label:
 **[data]** = read from the disc bytes, **[code]** = traced in the EXE (with address), **[obs]** = seen in the
 running original, **[guess]** = unconfirmed.*
@@ -13,9 +13,9 @@ These decide large parts of the plan (§"Decisions that belong to the project ow
 |---|---|---|
 | D1 | Target platforms | **Linux and Windows desktop** (decided 2026-11-30). No macOS, web or mobile builds, CI jobs or platform code. The engine is still one non-blocking step per frame (§6), because that also makes test-driving easy |
 | D2 | Fidelity bar | **Pixel-identical** 640×480 output and exact behaviour (decided 2026-11-30); any later enhancement only as a switchable layer |
-| D3 | Language / libraries / build | **C17 + SDL3 + CMake** (decided 2026-11-30), vendored deps. Indeo 3 decoding: minimal LGPL libavcodec or an own decoder — chosen after R2 is measured |
+| D3 | Language / libraries / build | **C17 + SDL3 + CMake** (decided 2026-11-30), vendored deps. Indeo 3 decoding: **a ready-made decoder, minimal LGPL libavcodec** (decided 2026-11-30); no own decoder |
 | D4 | Licence of new code | **GPL-3.0-or-later** (decided 2026-11-30). Packaging/release process follows at M7; game data is never packaged |
-| D5 | Is the image a faithful copy of a pressed disc? | *Open.* The ISO was remastered by "ISO Commander 2004"; if a physical disc exists, check its TOC for audio tracks (§2) |
+| D5 | Is the image a faithful copy of a pressed disc? | **No physical disc available** (2026-11-30): the ISO (remastered by "ISO Commander 2004") is the only source. It has one data track; missing CD audio tracks cannot be ruled out, but no file or script references any (M2 cross-check) |
 
 ## 1. What is on the disc (inventory, first pass)
 
@@ -157,15 +157,24 @@ pages, groups, the project and every video frame (308 dump files, all identical)
    transparency, cursor row order (M5/M6); Indeo 3 AVI decoding (R2) — needs either a decision on
    libavcodec or an own decoder, and a reference from the real codec (Wine has none).
 
-### M3 — Script language
-- Grammar written down from (a) the corpus of all ~260 scripts and (b) the EXE's lexer/parser **[code]**.
-- Lexer + parser in the port; acceptance: **every script on the disc parses**; AST dump compared with the
-  Python reference parser.
-- Interpreter semantics from the EXE: scoping (page globals, cross-page persistence, redeclaration),
-  integer arithmetic/overflow, string type, `CRect`, argument passing, `switch` fall-through, errors at
-  run time (what the original does on an unknown name).
-- Static checker in `wsm-tool`: every called built-in/method exists in the port, every `LoadPage` target
-  exists (data-integrity self-test, §8.2).
+### M3 — Script language — *part 1 done 2026-11-30*
+Spec: [script.md](script.md). The original interprets the **source text directly** (no bytecode);
+a load-time "precompiler" records offsets. The port follows the same model (decided at M3: a text
+interpreter with the same rules, not a C-precedence AST).
+1. ✅ Lexical rules, keyword/type/event/built-in tables, program structure.
+2. ✅ Precompiler (4 passes) in Python (`tools/script_pre.py`) and C (`src/script/precompile.c`):
+   reproduces the event offsets, switch tables, handler offsets and user-function tables stored in
+   all 250 pages; C and Python dumps identical (`tools/check.sh`).
+3. ✅ Expression evaluation semantics: left to right, **no operator precedence**, `&&`/`||` end the
+   expression early, result type = left operand's type.
+4. ✅ Control flow `if`/`else`, `while`, `switch`, `break`/`continue`/`return`, incl. two original
+   quirks (unchecked `)` after `if`, ignored result codes of unbraced `while` bodies).
+5. ✅ Call inventory and static check (`tools/script_inventory.py`): all calls resolve except two
+   faults in the original data (PAGE15E1, PAGE5B).
+6. Part 2 (next): declarations, variables and scopes, assignments, operand parser and literals,
+   built-ins, user calls, component calls (`IDispatch`), `CString`/`CRect`/`CVarStorage` methods,
+   conversions, runtime error behaviour; then the interpreter itself (C), with a test harness that
+   runs handlers of every page against stub components.
 
 ### M4 — Engine MVP: intro → main menu, pixel-identical
 - Engine loop as one non-blocking step (SDL3 main callbacks): page load → `OnOpenPage` → events →
@@ -204,18 +213,16 @@ decision recorded).
 
 | # | Risk | Mitigation |
 |---|---|---|
-| R1 | Script semantics are the hardest part; corpus-only guessing will be wrong in edge cases | Grammar and semantics traced in the EXE; corpus parse test; per-page behaviour checks under Wine |
-| R2 | Indeo 3: ffmpeg's decoder may not be bit-exact vs Intel's codec; linking libavcodec has licence/size cost | Compare decoded frames with Wine screenshots early (M0/M2); if exact, a minimal LGPL libavcodec; otherwise mask video areas in regression, or write a small own Indeo 3 decoder |
+| R1 | Script semantics are the hardest part; corpus-only guessing will be wrong in edge cases (confirmed: no operator precedence, early-exit `&&`/`||`, left-operand result types — M3) | Grammar and semantics traced in the EXE; corpus parse test; per-page behaviour checks under Wine |
+| R2 | Indeo 3 (`V1–V9.AVI`): ffmpeg's decoder may not be bit-exact vs Intel's codec | Decided: link minimal LGPL libavcodec (D3). No Intel-codec reference available under Wine, so video areas are masked in regression; revisit only if a Windows VM with the original codec becomes available |
 | R3 | Transparent videos (4 206 script uses) | Format solved (M2, own RLE "Board Video File", two decoders agree). Remaining: playback timing and audio sync, to be checked against Wine recordings (M4/M5) |
 | R4 | Wine oracle gaps: no Indeo 3 codec (worked around with oracle-only re-encoded AVIs), videos invisible, stalls on 8-bit screens | Videos are masked in comparisons anyway; investigate W2 when the port's Video_Holder is built (M4); second oracle: Windows 95/98 in QEMU or 86Box with Intel's codec (needs a Windows image the owner provides) |
 | R5 | Runtime text/edit boxes need font metrics matching GDI | Mostly retired for TextHolder/EditBox: their fonts are stored pre-rendered in the pages (FontControl, M1). SynchroText still uses a `LOGFONTA` → needs GDI-compatible rendering there; mask in regression where needed |
-| R6 | The ISO may be a remaster missing tracks or files | Verify against a physical disc's TOC if available (D5); check all references resolve |
+| R6 | The ISO may be a remaster missing tracks or files | No physical disc (D5). Every reference resolves (M2); no CD-audio use found in the code or scripts so far — re-check when the engine (MCI calls) is traced |
 | R7 | Large media (484 MB BDF) | Desktop only (D1): files are read whole into memory on demand, the image is never loaded whole |
 
 ## 6. Immediate next steps
-1. Owner answers D5 (D1–D4 decided).
-2. R2 decision: Indeo 3 for `V1–V9.AVI` (9 intro/menu videos) — minimal LGPL libavcodec vs own
-   decoder; pixel reference needs Intel's codec (Windows VM) or acceptance of ffmpeg's output.
-3. M3: script language — grammar from the corpus (250 page scripts + project script) and the EXE's
-   parser; Python reference parser, C parser, AST dumps compared.
-4. Write `docs/INVENTORY.md` from the manifest and `CLAUDE.md` (§10 Toolbox).
+1. M3 part 2: trace declarations/variables/assignments, operands, calls and methods (script.md §7);
+   write the C text interpreter with a dry-run harness over all page handlers.
+2. libavcodec: vendor a minimal LGPL build (Indeo 3 + AVI demuxer) when the video player is built (M4).
+3. Write `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox); early MinGW cross build.

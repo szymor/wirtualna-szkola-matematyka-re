@@ -167,10 +167,21 @@ load (M3).
 
 ## Store **[code 0x41aa10]**
 
-`u32 version` (4 on 249 pages, 2 on one), `u32 n`, `u32 s38, s3c, s30, s34`; n × { `u32` (the writer
-stores field 0 twice; the loader keeps the second), `u32 e0`, `u32 k`, `u32 e0c`, `u32 e10`, k ×
-(`u32`, `u32`) }; `u32 m`, `u32[m]`, `u32[m]`; version > 1: 4 × `u32`; > 2: `u32`; > 3: `u32`.
-Meaning to be traced with the interpreter (M3).
+The editor's copy of the script precompiler's output ([script.md](../script.md) §3); the player
+recomputes it on every page load. Fields in file order:
+
+| Field | Meaning |
+|---|---|
+| `u32 version` | 4 (249 pages), 2 (one) — later fields are version-gated on load |
+| `u32 n` | switch count |
+| `s38, s3c, s30, s34` | handler offsets: OnTimer, OnKeyDown, OnClosePage, OnOpenPage (0 = none) |
+| n × switch | `u32` table key (written twice), `u32 k`, `u32` end offset, `u32` default offset, k × (`u32` case value, `u32` case offset) |
+| `u32 m`, `u32[m]`, `u32[m]` | user functions: name offsets, type indices |
+| version > 1: `s44, s48, s4c, s50` | OnLButtonDown, OnLButtonUp, OnRButtonDown, OnRButtonUp |
+| version > 2: `s54`; > 3: `s58` | OnMouseMoveStart, OnMouseMoveStop |
+
+The OnKeyUp offset is not stored. Component event `e0` fields in the descriptors are the pass-1 event
+offsets. **[data]** All of it is reproduced by `tools/script_pre.py` for all 250 pages.
 
 ## Port notes
 

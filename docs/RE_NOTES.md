@@ -120,6 +120,18 @@ the MIDI controller. Confirms that some sounds need ACM decoding **[data]**.
 `grcurs.grp` → player-name screen (edit box with caret, character portrait, traffic light), drawn in
 the 640×480 top-left of the desktop, no window frame. This matches the `PAGE1` script decoded from data.
 
+## M3 findings (script interpreter) — details in [script.md](script.md)
+
+- The interpreter walks the source text; object at doc+0xb4 (class constructed at 0x40fc90) holds
+  the script cursor (+0x5c = end), error text (+0x70), variable stack (+0x78, count +0x1018), switch
+  tables (+0x1020, count +0x11b0), user functions (+0x11b4/+0x1344, count +0x14d4), handler offsets
+  (+0x30…+0x58), in-switch/in-loop counters (+0x14d8/+0x14dc), stop flag (+0x68).
+- Traced: token reader 0x417380, comment skip 0x4107e0, table match 0x4101f0, paren skip 0x412bb0,
+  precompiler 0x425fd0 (passes 0x4266b0, 0x426150, 0x427130 with 0x426eb0, 0x427a80), expression
+  evaluator 0x41b2b0, statement executor 0x417560, `if` 0x4190d0, `while` 0x418b60, `switch` 0x4182d0.
+- The constructor of the script object calls `srand(time(0))` **[guess: MSVCRT imports at
+  0x43d100/0x43d0fc, to be confirmed with the `Random` built-in]**.
+
 ## Known differences of the Wine oracle (mask, never reproduce)
 
 | # | Difference | Cause / handling |

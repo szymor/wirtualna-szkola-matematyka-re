@@ -21,6 +21,7 @@ add_library(wsmcore STATIC
     src/util/dump.c
     src/formats/grp.c
     src/formats/bvf.c
+    src/script/precompile.c
 )
 target_include_directories(wsmcore PUBLIC src)
 

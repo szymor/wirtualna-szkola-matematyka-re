@@ -10,6 +10,7 @@
 #include "formats/bdf.h"
 #include "formats/bvf.h"
 #include "formats/grp.h"
+#include "script/precompile.h"
 #include "util/dump.h"
 #include "vfs/vfs.h"
 
@@ -169,6 +170,66 @@ static int cmd_dump(Vfs *v, const char *name)
     return rc;
 }
 
+/* Recomputes the precompiler tables of a page (same text as tools/script_pre.py dumpall). */
+static void dump_precompile(const BdfPage *pg, FILE *f)
+{
+    PreComponent *pc = calloc(pg->ncomponents + 1, sizeof *pc);
+    const uint8_t **names = NULL;
+    size_t *lens = NULL, total = 0;
+    for (size_t i = 0; i < pg->ncomponents; i++)
+        total += pg->components[i].nevents;
+    names = calloc(total + 1, sizeof *names);
+    lens = calloc(total + 1, sizeof *lens);
+    if (!pc || !names || !lens) {
+        fputs("error: out of memory\n", f);
+        free(pc);
+        free(names);
+        free(lens);
+        return;
+    }
+    size_t k = 0;
+    for (size_t i = 0; i < pg->ncomponents; i++) {
+        const BdfComponent *c = &pg->components[i];
+        pc[i].name = (const uint8_t *)c->name;
+        pc[i].name_len = strlen(c->name);
+        pc[i].events = names + k;
+        pc[i].event_lens = lens + k;
+        pc[i].nevents = c->nevents;
+        for (uint32_t e = 0; e < c->nevents; e++, k++) {
+            names[k] = c->events[e].name;
+            lens[k] = c->events[e].name_len;
+        }
+    }
+    PreResult r;
+    if (precompile(pg->script, pg->script_len, pc, pg->ncomponents, &r) != 0) {
+        fprintf(f, "error: %s\n", r.err);
+    } else {
+        fputs("handlers:", f);
+        for (int e = 0; e < EV_COUNT; e++)
+            fprintf(f, " %s=%u", pre_event_names[e], r.handlers[e]);
+        fputc('\n', f);
+        size_t base = 0;
+        for (size_t i = 0; i < pg->ncomponents; i++) {
+            for (size_t e = 0; e < pc[i].nevents; e++)
+                if (r.event_offsets[base + e])
+                    fprintf(f, "event %zu %zu %u\n", i, e, r.event_offsets[base + e]);
+            base += pc[i].nevents;
+        }
+        for (size_t i = 0; i < r.nswitches; i++) {
+            const PreSwitch *w = &r.switches[i];
+            fprintf(f, "switch %zu %u %u %u\n", i, w->start, w->end, w->deflt);
+            for (size_t c = 0; c < w->ncases; c++)
+                fprintf(f, "  case %u %u\n", w->cases[c].value, w->cases[c].offset);
+        }
+        for (size_t i = 0; i < r.nfuncs; i++)
+            fprintf(f, "function %u %u\n", r.funcs[i].offset, r.funcs[i].type);
+    }
+    precompile_free(&r);
+    free(pc);
+    free(names);
+    free(lens);
+}
+
 static int cmd_dumpall(Vfs *v, const char *outdir)
 {
     int bad = 0;
@@ -225,8 +286,15 @@ static int cmd_dumpall(Vfs *v, const char *outdir)
             if (vf)
                 fclose(vf);
         }
-        if (page && rc == 0)
+        if (page && rc == 0) {
+            snprintf(path, sizeof path, "%s/%s.pre.txt", outdir, name + 5);
+            FILE *pf = fopen(path, "wb");
+            if (pf) {
+                dump_precompile(&pg, pf);
+                fclose(pf);
+            }
             bdf_free(&pg);
+        }
         if (group && rc == 0)
             grp_free(&g);
         free(data);

@@ -107,8 +107,10 @@ static void dump_cstring(Reader *r, Dump *d, const char *key, long idx)
 }
 
 /* Component wrapper: event and method tables [code 0x42b620]. */
-static void read_descriptor(Reader *r, Dump *d, uint8_t clsid_out[16], char *name, size_t namelen)
+static void read_descriptor(Reader *r, Dump *d, uint8_t clsid_out[16], BdfComponent *c)
 {
+    char *name = c->name;
+    size_t namelen = sizeof c->name;
     d_u32(d, "descriptor_version", 0, rd_u32(r));
     uint32_t n_events = rd_u32(r);
     uint32_t len;
@@ -123,16 +125,33 @@ static void read_descriptor(Reader *r, Dump *d, uint8_t clsid_out[16], char *nam
         return;
     memcpy(clsid_out, g, 16);
     d_guid(d, "descriptor_clsid", 0, g);
+    if (n_events > 256) {
+        rd_fail(r, "implausible event count %u", n_events);
+        return;
+    }
+    if (!(c->events = calloc(n_events + 1, sizeof *c->events))) {
+        rd_fail(r, "out of memory");
+        return;
+    }
     d_open(d, "events", 0);
     for (uint32_t i = 0; i < n_events && rd_ok(r); i++) {
         d_open(d, NULL, i);
-        d_u32(d, "e0", 0, rd_u32(r));
+        uint32_t e0 = rd_u32(r);
+        d_u32(d, "e0", 0, e0);
         uint32_t n = rd_u32(r);
         const uint8_t *t = rd_bytes(r, (size_t)n + 1);
         if (t)
             d_bytes(d, "arg_types", 0, t, (size_t)n + 1);
         dump_cstring(r, d, "ret", 0);
-        dump_cstring(r, d, "name", 0);
+        uint32_t nl;
+        const uint8_t *nm = rd_cstring(r, &nl);
+        if (rd_ok(r)) {
+            d_bytes(d, "name", 0, nm, nl);
+            BdfEvent *ev = &c->events[c->nevents++];
+            ev->name = nm;
+            ev->name_len = nl;
+            ev->e0 = e0;
+        }
         dump_cstring(r, d, "signature", 0);
         d_u32(d, "e18", 0, rd_u16(r));
         d_close(d);
@@ -178,7 +197,7 @@ void bdf_read_components(Reader *r, BdfPage *pg, Dump *d)
         d_guid(d, "clsid", 0, g);
         BdfComponent *c = &pg->components[pg->ncomponents++];
         uint8_t dclsid[16];
-        read_descriptor(r, d, dclsid, c->name, sizeof c->name);
+        read_descriptor(r, d, dclsid, c);
         if (!rd_ok(r))
             break;
         if (memcmp(dclsid, g, 16) != 0) {
@@ -293,6 +312,8 @@ int bdf_parse(const uint8_t *data, size_t len, BdfPage *pg, Dump *d, char *err, 
 
 void bdf_free(BdfPage *pg)
 {
+    for (size_t i = 0; pg->components && i < pg->ncomponents; i++)
+        free(pg->components[i].events);
     free(pg->components);
     free(pg->bitmaps);
     free(pg->sprite_images);
