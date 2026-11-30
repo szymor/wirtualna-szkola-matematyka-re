@@ -7,6 +7,7 @@
 #  3. BDF: Python reader consumes every byte of every page
 #  4. BDF: C reader consumes every byte of every page
 #  5. BDF: canonical dumps of all pages, C vs Python, byte-identical
+#  6. Script interpreter: unit tests, and a dry run of every page/component handler on the disc
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 img=${1:-$root/YDP_WS_MAT.iso}
@@ -46,4 +47,11 @@ if diff -rq "$tmp/py" "$tmp/c" > "$tmp/diff"; then
 else
     cat "$tmp/diff"; fail=1
 fi
+echo "6. Script interpreter: unit tests and dry run of all handlers"
+"$root/build/interp_test" | sed 's/^/   /' || fail=1
+# the one expected failure is the data fault in PAGE15E1 (docs/script.md §7)
+"$tool" scriptrun "$img" > "$tmp/run" || true
+grep '^FAIL' "$tmp/run" | grep -v '^FAIL DATA/PAGE15E1.BDF Text_Holder.ClickOnText: Unrecognize command' \
+    > "$tmp/runfail" || true
+if [ -s "$tmp/runfail" ]; then cat "$tmp/runfail"; fail=1; else tail -1 "$tmp/run" | cut -d';' -f1 | sed 's/^/   /'; fi
 [ $fail = 0 ] && echo "ALL OK" || { echo "FAILURES"; exit 1; }

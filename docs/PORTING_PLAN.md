@@ -1,6 +1,6 @@
 # Porting plan: Wirtualna Szkoła – Matematyka (YDP, 1998)
 
-*Status: 2026-11-30, M0 and M1 done, M2 mostly done (Indeo 3 and the VR world format open), M3 part 1 done. Follows [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md) (cited as §n).
+*Status: 2026-11-30, M0 and M1 done, M2 mostly done (Indeo 3 and the VR world format open), M3 done (interpreter dry-runs every handler on the disc). Follows [PORTING_GUIDELINES.md](PORTING_GUIDELINES.md) (cited as §n).
 Every fact about the original carries an evidence label:
 **[data]** = read from the disc bytes, **[code]** = traced in the EXE (with address), **[obs]** = seen in the
 running original, **[guess]** = unconfirmed.*
@@ -157,7 +157,7 @@ pages, groups, the project and every video frame (308 dump files, all identical)
    transparency, cursor row order (M5/M6); Indeo 3 AVI decoding (R2) — needs either a decision on
    libavcodec or an own decoder, and a reference from the real codec (Wine has none).
 
-### M3 — Script language — *part 1 done 2026-11-30*
+### M3 — Script language — *done 2026-11-30*
 Spec: [script.md](script.md). The original interprets the **source text directly** (no bytecode);
 a load-time "precompiler" records offsets. The port follows the same model (decided at M3: a text
 interpreter with the same rules, not a C-precedence AST).
@@ -171,10 +171,16 @@ interpreter with the same rules, not a C-precedence AST).
    quirks (unchecked `)` after `if`, ignored result codes of unbraced `while` bodies).
 5. ✅ Call inventory and static check (`tools/script_inventory.py`): all calls resolve except two
    faults in the original data (PAGE15E1, PAGE5B).
-6. Part 2 (next): declarations, variables and scopes, assignments, operand parser and literals,
+6. ✅ Part 2: declarations, variables and scopes, assignments, operand parser and literals,
    built-ins, user calls, component calls (`IDispatch`), `CString`/`CRect`/`CVarStorage` methods,
-   conversions, runtime error behaviour; then the interpreter itself (C), with a test harness that
-   runs handlers of every page against stub components.
+   conversions, runtime error behaviour traced (script.md §5a–§6).
+7. ✅ C text interpreter `src/script/interp.c` behind a `ScriptHost` interface for the engine; unit
+   tests of the traced quirks (`tests/interp_test.c`, ctest); dry run `wsm-tool scriptrun` over all
+   2 371 handlers of the 250 pages: no crash (clean under ASan/UBSan), one failure — the known data
+   fault in PAGE15E1, which makes the original quit too (script.md §7).
+8. Open (small, script.md §8): `-=` and two helpers, a few built-ins (`Debug`, `LoadGroup` details,
+   `SetDisplayMode`, `PrintBuffer`), event argument passing, `CVarStorage` backend (M5); a Wine
+   oracle comparison of variable values (M5).
 
 ### M4 — Engine MVP: intro → main menu, pixel-identical
 - Engine loop as one non-blocking step (SDL3 main callbacks): page load → `OnOpenPage` → events →
@@ -222,7 +228,7 @@ decision recorded).
 | R7 | Large media (484 MB BDF) | Desktop only (D1): files are read whole into memory on demand, the image is never loaded whole |
 
 ## 6. Immediate next steps
-1. M3 part 2: trace declarations/variables/assignments, operands, calls and methods (script.md §7);
-   write the C text interpreter with a dry-run harness over all page handlers.
+1. M4: engine loop (SDL3 main callbacks) driving the interpreter through `ScriptHost`; first trace
+   the page-event and component-event argument passing (script.md §8), then PAGE1→PAGE3.
 2. libavcodec: vendor a minimal LGPL build (Indeo 3 + AVI demuxer) when the video player is built (M4).
 3. Write `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox); early MinGW cross build.

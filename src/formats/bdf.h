@@ -65,13 +65,24 @@ typedef struct {
     const uint8_t *name; /* event name (not NUL-terminated) */
     uint32_t name_len;
     uint32_t e0; /* handler offset in the script, as stored by the editor's precompiler */
+    const uint8_t *arg_types; /* VARTYPE codes, NUL-terminated */
+    uint32_t nargs;
 } BdfEvent;
+
+typedef struct {
+    const uint8_t *name; /* method name (not NUL-terminated) */
+    uint32_t name_len;
+    const uint8_t *arg_types; /* VARTYPE codes, NUL-terminated */
+    uint32_t nargs;
+} BdfMethod;
 
 typedef struct {
     char name[64];  /* script-visible name, e.g. "Bitmap_Holder" */
     char cls[32];   /* reader class, e.g. "BitmapHolder" */
     BdfEvent *events;
     uint32_t nevents;
+    BdfMethod *methods;
+    uint32_t nmethods;
 } BdfComponent;
 
 typedef struct {

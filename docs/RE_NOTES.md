@@ -129,6 +129,15 @@ the 640×480 top-left of the desktop, no window frame. This matches the `PAGE1` 
 - Traced: token reader 0x417380, comment skip 0x4107e0, table match 0x4101f0, paren skip 0x412bb0,
   precompiler 0x425fd0 (passes 0x4266b0, 0x426150, 0x427130 with 0x426eb0, 0x427a80), expression
   evaluator 0x41b2b0, statement executor 0x417560, `if` 0x4190d0, `while` 0x418b60, `switch` 0x4182d0.
+- Traced in M3 part 2: declarations 0x418070/0x4168d0, variable statements 0x4132a0, assignment
+  0x41a510/0x41d510 and conversion 0x41e8f0, operands 0x41c720, string literals 0x412df0, user calls
+  0x410260 → 0x4161a0/0x4161f0, built-ins 0x411500, component calls 0x419910, variable members
+  0x4137c0 (CString 0x414950, CRect 0x415010, CVarStorage 0x414010), project load 0x427e70,
+  `OnOpenPage` 0x41a550, `OnTimer` 0x410890.
+- Component names in statements are matched exactly (length + `strncmp`, 0x417560 `.` branch), unlike
+  methods and user functions (prefix match). Group components are stored as `Group.<name>` [data].
+- A negative array index is not checked anywhere; the original then uses memory before the element
+  table or the table itself as the object (undefined; the port reports an error).
 - The constructor of the script object calls `srand(time(0))` **[guess: MSVCRT imports at
   0x43d100/0x43d0fc, to be confirmed with the `Random` built-in]**.
 

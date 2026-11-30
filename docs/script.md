@@ -10,11 +10,12 @@ Evidence labels as in [PORTING_PLAN.md](PORTING_PLAN.md); addresses are in `WSMa
 Corpus: 250 page scripts + the project script, 4.8 MB, 210 381 lines (`work/scripts/`, extracted by
 the readers; not committed).
 
-Status (M3, 2026-11-30): lexical rules, precompiler, expression evaluation and control flow are
-traced; the precompiler is reimplemented in Python and C and reproduces the tables stored in all 250
-pages. Not yet traced: declarations and variable scopes, assignments and `++`/`--`, the operand
-parser (literals, variables, arrays, calls), built-ins, methods of `CString`/`CRect`/`CVarStorage`,
-component calls, type conversions, runtime error handling — see the end of this document.
+Status (M3, 2026-11-30): the language is traced (lexing, precompiler, expressions, statements,
+declarations and scopes, assignments, operands, user/built-in/component calls, variable methods,
+conversions, runtime errors). The precompiler is reimplemented in Python and C and reproduces the
+tables stored in all 250 pages; the interpreter is reimplemented in C (`src/script/interp.c`), covered
+by unit tests (`tests/interp_test.c`) and a dry run of every handler on the disc (§7). What is still
+open is listed in §8.
 
 ## 1. Lexical rules **[code 0x417380, 0x4107e0]**
 
@@ -152,6 +153,86 @@ Simple statements must end with `;` ("Syntax error : missing ';'"). Result codes
   result.
 - `break` outside a loop/switch: "Illegal break"; `continue` outside a loop: "Illegal continue".
 
+## 5a. Variables **[code 0x4168d0, 0x418070, 0x4132a0]**
+
+- One stack of variable records (max 1 000, "Too many variables"): name, type code, element count
+  (0 = scalar), value. Numeric types (0–7) keep their value in 4 bytes (a `char`/`BYTE` only in the
+  low byte); `CString`, `CRect` (4 × int: left, top, right, bottom) and `CVarStorage` hold objects.
+- **Declaration** `type name;` or `type name[expr];` (one name per statement; arrays are zeroed /
+  empty, size = the expression's value, must be non-zero). `void` as a statement start is skipped.
+  Globals are the first N records (count at +0x74); a new name is checked **only against the
+  globals**, and with a prefix comparison (`strncmp(global, name, len(name))`): declaring `ab` while a
+  global `abc` exists fails with "Variable name redefinition (global)". Locals are never checked, so
+  a handler may declare the same local twice; lookups go newest first, so the newest one wins.
+- `type name = expr;` is a declaration followed by an assignment statement starting at the `=`
+  (see 5b); 5 000+ declarations on the disc use an initialiser.
+- Lookup everywhere is by exact name, newest record first.
+
+## 5b. Assignment operators **[code 0x41a510 → 0x41d510]**
+
+Operators (table at 0x439670): `*=` 0, `/=` 1, `+=` 2, `-=` 3, `=` 4, `++` 5, `--` 6 (statement
+form only; `x++` / `x--` — there is no prefix form and no use inside expressions).
+
+- The **target is found by scanning backwards** from the operator: skip whitespace, then back to the
+  previous whitespace or `;`. The text found there is read as `name`, `name[index]`, `rect.field` or
+  `rects[index].field` (CRect fields `left top right bottom`). So `a[ i ] = 1` (spaces inside the
+  brackets) does not find its target; the disc never writes it that way **[to check with the corpus]**.
+- The right side is evaluated with the target's type as the context type (so literals are read in the
+  target's type), then combined in the **target's type**: `char`/`BYTE` in 8 bits, integers in 32 bits,
+  `float` in single precision; a float stored into an integer goes through `ftol` (truncation).
+- `++`/`--` add ±1 in the target's type (±1.0 for float).
+- Quirk: `/=` falls through into the `+=` code (`x /= y` computes `x / y + y`); no script uses `/=`.
+- Errors: "Cannot find left argument", "Bad right argument", "Variable conversion error",
+  "Array size access error" (index ≥ size; negative indices are not checked — see §7 for the
+  port).
+
+## 5c. Operands **[code 0x41c720]**
+
+An operand is, in this order:
+1. a **variable** (newest first, exact name): its value with its type; `name[expr]` (the index
+   evaluated with the element type as context; only `index >= size` is checked); `CString`/`CRect`/
+   `CVarStorage` variables go to their member/method handler [0x4137c0] and yield its result;
+2. a **string literal** `"…"` [0x412df0] → a `CString` value;
+3. a **numeric literal**: decimal (`atoi`/`atol`/`atof`), `-` followed by a number, or `0x…` hex —
+   **converted to the context type** (the accumulator's / target's type; 1 = `int` at the start of an
+   expression): `char` keeps the low byte (sign-extended), `BYTE`/`BOOL` `& 0xFF`, `float` via `atof`
+   (the fraction digits after `.` are skipped by hand). So in `c + 300` with `char c`, 300 is read as
+   44. A leading `-` always means a literal: `-a` is `atoi("-a")` = 0, not the negated variable
+   (the disc never writes it; `a -` with a trailing `-` does negate, §4);
+4. otherwise a **built-in call** [0x411500] or **user-function call** [0x410260]; its return value is
+   the operand ("Argument value error" if it returns nothing, "Unknown Argument type" if it is none of
+   these).
+
+## 5d. Functions, handlers and scopes **[code 0x410260, 0x4161a0, 0x4161f0, 0x427e70, 0x41a550, 0x410890]**
+
+- **Project globals** [0x427e70]: when the project is loaded, all variables are freed and the project
+  script (`START.PRJ`) is executed once from its start as a statement block. Everything it declares
+  becomes a global (global count +0x74 = variable count afterwards) and lives for the whole session.
+- **Page open** [0x41a550]: all variables above the globals are freed (the previous page's
+  variables), the page timer is killed, the return value is cleared, the stop flag and the in-switch
+  counter are reset, and the statements of the `OnOpenPage` body (offset from the precompiler) are
+  executed **without a call frame** — variables declared there stay until the next page opens ("global
+  for this page").
+- **Calls** (user functions and all other handlers) [0x4161a0 → 0x4161f0]: if the stop flag is set
+  (e.g. after `LoadPage`), the call does nothing and succeeds. Otherwise each parameter `type name` is
+  declared as a new local and assigned its argument converted to the parameter type (`void` parameters
+  are skipped; the argument count must equal the parameter count — "Function parameters error"); the
+  body runs with the in-switch/in-loop counters cleared; afterwards **every variable created during
+  the call is freed** (scope = call frame, not block). Arguments are evaluated before the call with
+  `int` as the context type, separated by `,`, at most 100.
+- **User-function lookup** [0x410260]: the table is searched in order with
+  `strncmp(called name, function name, length of the called name)` — a **prefix match**: calling `Get`
+  finds a function `GetValue` if it comes first.
+- **Return value**: a `void` function must not return a value and a typed one must; object types must
+  match ("Return argument error").
+- **OnTimer** [0x410890]: runs only if defined, not already running (re-entry guard +0x14e0) and the
+  page is loaded; through the call path above. Other page events: wrappers 0x410930…0x411300;
+  component events: 0x42a850 (to be traced for their arguments).
+- **Runtime errors**: the error text plus " in line:N" (or " in Event or User Function. Line:%d") is
+  shown — in the editor with the script window; **in the player as a message box "Script code error",
+  after which the program posts `WM_CLOSE` and quits**. So a script fault on a path a player reaches
+  ends the game (relevant to `PAGE15E1`, §6).
+
 ## 6. Calls
 
 Built-ins (18, table at 0x43a438; calls on the disc): `SetCursor` 5 007, `Random` 1 452, `LoadPage`
@@ -159,12 +240,80 @@ Built-ins (18, table at 0x43a438; calls on the disc): `SetCursor` 5 007, `Random
 `LoadGroup` 239, `IsProject` 232, `Debug` 17, `ShowBuffer` 8, `CreateDirectSound` 7,
 `ReleaseDirectSound` 3, `Exit` 2, `PrintBuffer` 1, `MessageBox` 0, `SetDisplayMode` 0.
 
+**Built-in behaviour [code 0x411500]** (built-ins are only recognised while a page is loaded,
+doc+0xe0; otherwise the name falls through to user functions). Arguments are expressions with `int`
+context and must be of type `int` unless noted ("Function argument error").
+
+| Built-in | Arguments | Effect |
+|---|---|---|
+| `MessageBox` | `"text"` | stores the text the first time only (doc+0xcc flag); shows nothing here |
+| `Random` | `(a, b)` | `a + r` where `r = rand() % (|b − a| + 1)` (0 if `b == a`), negated if `b < a`; MSVCRT `rand()` |
+| `FadeScreen` | 2 or 3 ints | palette fade (view 0x40eaf0, M4) |
+| `LoadPage` | `"name.bdf"` (CString context) | runs `OnClosePage` first (0x410960; if that fails, stop), stores the next page name (doc+0xc0), sets the stop flag, notifies every page component (vtable +0x40), marks the page change (doc+200) and ends the handler |
+| `Exit` | – | sets the stop flag and posts `WM_CLOSE` |
+| `SetTimer` | ms | page timer (view 0x40eb30) |
+| `SetCursor` | index | cursor (view 0x40eba0) |
+| `CreateDirectSound` / `ReleaseDirectSound` | – | open/close the sound device (0x404fe0 / 0x4050e0) |
+| `EnableScreen` / `DisableScreen` | – | frame flag +0x70 = 1 / 0 |
+| `ShowBuffer` | – | present the frame (0x40e1f0) |
+| `IsProject` | – | returns 1 if a project is loaded, else 0 |
+| `Debug` / `LoadGroup` / `SetDisplayMode` / `PrintBuffer` | | 0x4124d0 / 0x412750 / 0x411ee0 / 0x4121e0 (to trace) |
+| `CloseGroup` | – | doc+0xd0 = 1 (group closed at the end of the handler, to trace) |
+
+**Component calls [code 0x419910]**: `Component.Method(args)` (page component, or `Group.Component`).
+The component name is matched **exactly** (same length, then `strncmp`) [code 0x417560 '.' branch]:
+page components by the token before the `.`; for `Group.` the token is extended to the next `.`, and
+the whole `Group.Name` is compared — group components are stored under that full name in the `.GRP`
+[data]. A name matching no component falls through to variable members and then to the assignment
+table, so an unknown component is "Unrecognize command". The method is looked up in the component's stored method table with `strncmp(method name, token,
+token length)` (prefix match); arguments are evaluated according to the method's argument type codes
+(`VARTYPE`): integer kinds (VT_I2/I4/BOOL/I1/UI1/UI2/UI4/INT/UINT, also 6) with `int` context —
+accepted if the value is `char/int/long/unsigned/UINT/BYTE` (not `float`, not `BOOL`); VT_R4 with
+`float` context and must be `float`; string/pointer kinds (VT_BSTR 8, VT_PTR 0x1a, 0x42–0x5a) with
+`CString` context — a `CString` or a `&variable` reference. The count must match ("Function does not
+take %d parameters"); then `IDispatch::Invoke` with the method's dispatch id. Component calls are
+**statements only** (not operands); methods that answer something write into `&` reference
+arguments (e.g. `GetPosition`, `PointInHotSpot`, `GetText`).
+
+**String literals [code 0x412df0]**: the raw bytes between `"…"` (CP1250), no escape sequences; the
+scan stops at `;` even inside the quotes, so a literal cannot contain `;`.
+
 Variable methods: `CString` — `Format` 1 031, `GetString` 498, `GetLength` 347, `Compare` 97,
 `SetBufferLength` 56, `ReleaseBuffer` 56, `SetString` 33, `Empty` 6, `CompareNoCase` 1; `CRect` —
 `SetRect` 640, `IntersectRect` 16, `PtInRect` 7, fields `left` 3 264, `top` 3 141, `right` 1 710,
 `bottom` 1 237 (`Width`, `Height`, `InflateRect`, `OffsetRect`, `UnionRect` unused); `CVarStorage` —
 `SaveVar` 13, `LoadVar` 8, `OpenSection` 7, `CloseSection` 6, `OpenStorage` 5, `CloseStorage` 5,
 `DeleteSection` 1 (persistent user data).
+
+**Variable methods [code 0x4137c0]**: `var[.method(args)]` or `var[index].method(args)`; without a
+method a `CString`/`CRect` variable yields a copy of its value.
+
+- `CString` [0x414950]: `GetLength()` → int; `Empty()`; `Compare(s)` / `CompareNoCase(s)` → int
+  from `_mbscmp` / `_mbsicmp` (`s` is a string literal or an expression yielding a CString);
+  `Format("fmt", args…)` (up to 100 arguments; floats are passed as doubles, CStrings as their text,
+  everything else as a 32-bit int; the corpus uses only `%d` 1 163, `%s` 266, `%c` 25, `%02d` 3);
+  `SetString("…")`; `GetString()` → copy; `SetBufferLength(n)` (`GetBufferSetLength`) and
+  `ReleaseBuffer()` (`ReleaseBuffer(-1)`), used together to truncate to `n` characters **[the
+  original exposes uninitialised bytes if n > length; the port truncates only]**.
+- `CRect` [0x415010] (Win32 semantics): `Width()`, `Height()`, `PtInRect(x, y)` (left/top
+  inclusive, right/bottom exclusive), `SetRect(l, t, r, b)`, `InflateRect(dx, dy)`,
+  `OffsetRect(dx, dy)`, `IntersectRect(a, b)` / `UnionRect(a, b)` (set this rectangle, return 1/0;
+  an empty intersection becomes 0,0,0,0), fields `left top right bottom` (read here, written by
+  assignment, §5b). Integer arguments must be of type `int` exactly ("Function argument error"
+  otherwise, e.g. for a `char` variable).
+- `CVarStorage` [0x414010] (persistent user data, backend class 0x42bf10…0x42c9f0, file format
+  to trace in M5): `OpenStorage(name)` → 1/0, `CloseStorage()`, `EmptyStorage()`,
+  `OpenSection(name)`, `CloseSection()`, `DeleteSection(name)`, `SaveVar(variable)`,
+  `LoadVar(variable)` (the argument is a variable name, looked up newest first).
+
+**Conversions on `=` [code 0x41e8f0]** (target ← value): `char`/`BYTE` ← low byte (float via `ftol`);
+`int`/`long`/`unsigned`/`UINT` ← `char` sign-extended, `BYTE`/`BOOL` zero-extended, float via `ftol`
+(truncation); `float` ← converted value. **Assigning to a `BOOL` or to an object variable with `=` is a
+"Variable conversion error"** (no script does it).
+
+**Comparisons [code 0x41ecd0…0x420e00]**: computed numerically between the two values; the result is
+1 or 0 **in the left operand's type** (1.0/0.0 for a float). Comparing `CString`s with `==` is
+"Arguments type mismatch" (scripts use `Compare`).
 
 Component methods: 60+ names (e.g. page: `PlayDSound` 1 785, `Stop` 801, `ChangePhase` 503,
 `SetText` 499; groups: `Play` 4 205, `ChangePhase` 2 356, `MoveTo` 2 016) — full list from
@@ -176,16 +325,48 @@ descriptors, except two faults in the original data — `PAGE15E1` calls `Sound.
 but has no component named `Sound` (it has `Sound_Holder`), and `PAGE5B` defines
 `HotSpot_Holder.LeftButtonClickUp`, not an event of that component (so it never runs).
 
-## 7. Not yet traced (M3 part 2)
+## 7. Port: interpreter, deviations and dry run
 
-- Statement handlers 0x418070, 0x4132a0, 0x418770, 0x41a510 (declarations, assignment operators
-  `= += -= *=`, `++`/`--`), variable storage (`this+0x78` stack, count at `+0x1018`), scopes (page
-  globals from `OnOpenPage`, project globals, locals, redeclaration "Variable name redefinition").
-- Operand parser 0x41c720 (numeric and string literals, arrays, calls inside expressions, unary
-  minus), the comparison helpers 0x41ecd0…0x420e00 and conversion rules.
-- Built-ins 0x411500, user calls 0x410260 (argument passing, `&` references, return values),
-  component calls 0x419910 (`IDispatch::Invoke`, argument conversion), variable methods 0x4137c0,
-  CString `Format` (printf subset).
-- Runtime errors: what the player does on "Unrecognize command" etc. (the editor shows the debug
-  window; the player's behaviour decides what happens on `PAGE15E1`).
-- Handler entry/exit: reset of the in-switch/in-loop counters, the stop flag, timers.
+`src/script/interp.c` walks the text with the rules above, one function per original routine
+(addresses in the comments). The engine plugs in through `ScriptHost` (built-ins after argument
+evaluation, component calls with evaluated arguments and writable `&` references, `rand`,
+`CVarStorage`, `OnClosePage` for `LoadPage`).
+
+**Deviations** (all on paths where the original has undefined behaviour or crashes; none is reached by
+the dry run except as noted):
+- integer division by zero: error "Integer division by zero" (the original raises a CPU exception);
+- negative array index: error "Array error (negative index)" in operands, member access and
+  assignment targets (the original reads before the element table, or uses the table itself as the
+  object, and corrupts memory on writes);
+- `SetBufferLength(n)` only truncates (the original exposes uninitialised bytes if `n` > length);
+- only the first error of a handler is kept (nested failures in the original overwrite the message
+  with the same "Script code error" exit anyway); the line number is that of the failing statement;
+- `CompareNoCase` folds ASCII only (`_mbsicmp` under the C locale does the same for CP1250 bytes
+  ≥ 0x80 — to confirm in M5 with the Wine oracle);
+- tools may set a statement budget (`interp_set_step_limit`); the player does not.
+
+**Dry run** (`wsm-tool scriptrun DISC [PAGE]`, stub engine: every component call succeeds, `&`
+answers 0, `IsProject` 1, `LoadGroup` loads the group's components): for each page, globals from
+`START.PRJ`, then `OnOpenPage`, then every other page handler and every bound component event, each
+on a freshly opened page with all arguments 0; a failing handler is retried with arguments 3 and 10,
+then "warm" (after every other handler of the page has run once). Result on the disc:
+
+| | |
+|---|---|
+| pages / handlers run | 250 / 2 371 |
+| pass with arguments 0 on a fresh page | 2 328 |
+| pass only with other arguments or after other events | 11 |
+| need game state the stub cannot produce (negative index, e.g. `dzialania[biezaceDzialanie]` while `biezaceDzialanie` is still −1) | 31 |
+| fail | 1 — `PAGE15E1` `Text_Holder.ClickOnText`: `Sound.PlayDSound(textID)` "Unrecognize command" (the data fault of §6; the original quits there too) |
+
+The run is clean under AddressSanitizer and UndefinedBehaviorSanitizer (no leaks).
+
+## 8. Not yet traced
+
+- `-=` [0x41e480] (assumed symmetric to `+=`), element access helper [0x41e3d0]; whether `<`/`>`
+  compare signed when the right operand is unsigned (the port: unsigned only if the left one is).
+- `Debug` 0x4124d0, `LoadGroup` 0x412750 (group precompile, scripts in groups), `SetDisplayMode`
+  0x411ee0, `PrintBuffer` 0x4121e0, `CloseGroup` timing.
+- Arguments passed by the page-event wrappers (key code, mouse x/y) 0x410930…0x411300 and by
+  component events 0x42a850; the `CVarStorage` backend (M5).
+- Oracle check: run selected handlers in the original under Wine and compare variable values (M5).

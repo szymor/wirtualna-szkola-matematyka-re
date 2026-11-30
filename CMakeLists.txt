@@ -22,6 +22,7 @@ add_library(wsmcore STATIC
     src/formats/grp.c
     src/formats/bvf.c
     src/script/precompile.c
+    src/script/interp.c
 )
 target_include_directories(wsmcore PUBLIC src)
 
@@ -37,3 +38,9 @@ if(WSM_BUILD_PLAYER)
     add_executable(wsm src/player/main.c)
     target_link_libraries(wsm PRIVATE wsmcore SDL3::SDL3)
 endif()
+
+# Unit tests (no disc needed).
+enable_testing()
+add_executable(interp_test tests/interp_test.c)
+target_link_libraries(interp_test PRIVATE wsmcore)
+add_test(NAME interp COMMAND interp_test)

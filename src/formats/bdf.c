@@ -151,12 +151,22 @@ static void read_descriptor(Reader *r, Dump *d, uint8_t clsid_out[16], BdfCompon
             ev->name = nm;
             ev->name_len = nl;
             ev->e0 = e0;
+            ev->arg_types = t;
+            ev->nargs = n;
         }
         dump_cstring(r, d, "signature", 0);
         d_u32(d, "e18", 0, rd_u16(r));
         d_close(d);
     }
     d_close(d);
+    if (n_methods > 256) {
+        rd_fail(r, "implausible method count %u", n_methods);
+        return;
+    }
+    if (!(c->methods = calloc(n_methods + 1, sizeof *c->methods))) {
+        rd_fail(r, "out of memory");
+        return;
+    }
     d_open(d, "methods", 0);
     for (uint32_t i = 0; i < n_methods && rd_ok(r); i++) {
         d_open(d, NULL, i);
@@ -165,7 +175,16 @@ static void read_descriptor(Reader *r, Dump *d, uint8_t clsid_out[16], BdfCompon
         if (t)
             d_bytes(d, "arg_types", 0, t, (size_t)n + 1);
         d_u32(d, "m8", 0, rd_u32(r));
-        dump_cstring(r, d, "name", 0);
+        uint32_t nl;
+        const uint8_t *nm = rd_cstring(r, &nl);
+        if (rd_ok(r)) {
+            d_bytes(d, "name", 0, nm, nl);
+            BdfMethod *m = &c->methods[c->nmethods++];
+            m->name = nm;
+            m->name_len = nl;
+            m->arg_types = t;
+            m->nargs = n;
+        }
         d_u32(d, "m10", 0, rd_u16(r));
         d_close(d);
     }
@@ -312,8 +331,10 @@ int bdf_parse(const uint8_t *data, size_t len, BdfPage *pg, Dump *d, char *err, 
 
 void bdf_free(BdfPage *pg)
 {
-    for (size_t i = 0; pg->components && i < pg->ncomponents; i++)
+    for (size_t i = 0; pg->components && i < pg->ncomponents; i++) {
         free(pg->components[i].events);
+        free(pg->components[i].methods);
+    }
     free(pg->components);
     free(pg->bitmaps);
     free(pg->sprite_images);
