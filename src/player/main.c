@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  *   wsm DISC                     play; DISC = .iso image or extracted disc directory
- *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y]...
+ *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y] [--wav FILE] [--save DIR]...
  *                                run on a virtual clock without window or sound and save the
  *                                screen as DIR/t-XXXs.bmp every S seconds (regression shots)
  *
@@ -122,6 +122,47 @@ static int save_bmp(const uint8_t *rgb, const char *path)
     return ok ? 0 : -1;
 }
 
+/* Headless sound capture (--wav): the mixed output, appended. */
+typedef struct {
+    FILE *f;
+    uint32_t bytes;
+    int rate, channels;
+} WavOut;
+
+static void wav_audio(void *ud, const int16_t *pcm, size_t samples, int rate, int channels)
+{
+    WavOut *w = ud;
+    if (!w->f)
+        return;
+    w->rate = rate;
+    w->channels = channels;
+    fwrite(pcm, 2, samples * (size_t)channels, w->f);
+    w->bytes += (uint32_t)(samples * (size_t)channels * 2);
+}
+
+static void wav_close(WavOut *w)
+{
+    if (!w->f)
+        return;
+    uint8_t h[44];
+    uint32_t rate = (uint32_t)(w->rate ? w->rate : 44100), ch = (uint32_t)(w->channels ? w->channels : 2);
+    uint32_t v[] = {36 + w->bytes, 16, 1 | (ch << 16), rate, rate * ch * 2, (ch * 2) | (16u << 16), w->bytes};
+    memcpy(h, "RIFF", 4);
+    memcpy(h + 4, &v[0], 4);
+    memcpy(h + 8, "WAVEfmt ", 8);
+    memcpy(h + 16, &v[1], 4);
+    memcpy(h + 20, &v[2], 4);
+    memcpy(h + 24, &v[3], 4);
+    memcpy(h + 28, &v[4], 4);
+    memcpy(h + 32, &v[5], 4);
+    memcpy(h + 36, "data", 4);
+    memcpy(h + 40, &v[6], 4);
+    fseek(w->f, 0, SEEK_SET);
+    fwrite(h, 1, 44, w->f);
+    fclose(w->f);
+    w->f = NULL;
+}
+
 /* Virtual clock run: 10 ms steps, optional clicks (down, up 50 ms later). */
 static int headless(int argc, char **argv)
 {
@@ -129,6 +170,8 @@ static int headless(int argc, char **argv)
     double until = 120, every = 2;
     uint32_t seed = 1;
     int mx = -1, my = -1;
+    WavOut wav = {NULL, 0, 0, 0};
+    const char *save = NULL;
     double clicks[32][3];
     int nclicks = 0;
     for (int i = 2; i < argc; i++) {
@@ -138,7 +181,13 @@ static int headless(int argc, char **argv)
             until = atof(argv[++i]);
         else if (strcmp(argv[i], "--every") == 0 && i + 1 < argc)
             every = atof(argv[++i]);
-        else if (strcmp(argv[i], "--mouse") == 0 && i + 2 < argc) {
+        else if (strcmp(argv[i], "--save") == 0 && i + 1 < argc)
+            save = argv[++i];
+        else if (strcmp(argv[i], "--wav") == 0 && i + 1 < argc) {
+            wav.f = fopen(argv[++i], "wb");
+            if (wav.f)
+                fseek(wav.f, 44, SEEK_SET);
+        } else if (strcmp(argv[i], "--mouse") == 0 && i + 2 < argc) {
             mx = atoi(argv[i + 1]);
             my = atoi(argv[i + 2]);
             i += 2;
@@ -158,7 +207,7 @@ static int headless(int argc, char **argv)
         }
     }
     if (!disc || !out) {
-        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y]...\n");
+        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y] [--wav FILE] [--save DIR]...\n");
         return 2;
     }
     char err[256];
@@ -167,7 +216,10 @@ static int headless(int argc, char **argv)
         fprintf(stderr, "wsm: %s\n", err);
         return 1;
     }
-    EngineHost host = {NULL, NULL, NULL, on_log, NULL};
+    char savedir[512] = "";
+    if (save)
+        snprintf(savedir, sizeof savedir, "%s/", save);
+    EngineHost host = {&wav, wav_audio, NULL, on_log, NULL, save ? savedir : NULL};
     Engine *e = engine_new(v, &host, seed, err, sizeof err);
     static uint8_t rgb[ENGINE_W * ENGINE_H * 3];
     int rc = 0;
@@ -215,6 +267,7 @@ static int headless(int argc, char **argv)
                st.handlers, st.ticks, st.unimplemented_calls);
     }
     engine_free(e);
+    wav_close(&wav);
     vfs_close(v);
     return rc;
 }
@@ -257,12 +310,14 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
         SDL_ResumeAudioStreamDevice(a->audio);
     else
         SDL_Log("no sound: %s", SDL_GetError());
-    EngineHost host = {a, on_audio, on_audio_clear, on_log, NULL};
+    char *pref = SDL_GetPrefPath("YDP", "WSMatem"); /* user data (CVarStorage files) */
+    EngineHost host = {a, on_audio, on_audio_clear, on_log, NULL, pref};
     a->eng = engine_new(a->vfs, &host, (uint32_t)SDL_GetTicks() ^ 0x5eed, err, sizeof err);
     if (!a->eng) {
         SDL_Log("%s", err);
         return SDL_APP_FAILURE;
     }
+    SDL_free(pref);
     engine_start(a->eng, SDL_GetTicks());
     a->sys_cursor = 1;
     return SDL_APP_CONTINUE;

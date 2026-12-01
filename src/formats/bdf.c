@@ -340,6 +340,8 @@ void bdf_free(BdfPage *pg)
     free(pg->sprite_images);
     free(pg->tvideos);
     free(pg->movies);
+    free(pg->hotspots);
+    free(pg->sounds);
     free(pg->sprites);
     pg->sprites = NULL;
     pg->nsprites = 0;

@@ -73,6 +73,25 @@ typedef struct {
     uint32_t comp, index; /* component index in the list, movie index within it */
 } BdfMovie;
 
+/* A sound of AudioHolder (RIFF WAVE stream) or Sound (raw samples + WAVEFORMATEX). */
+typedef struct {
+    const uint8_t *rec;     /* AudioHolder 0x5c bytes / Sound 0x6c bytes */
+    const uint8_t *data;    /* sample data */
+    uint32_t data_len;
+    const uint8_t *format;  /* WAVEFORMATEX (format tag, channels, rate, ..., bits, [extra]) */
+    uint32_t format_len;
+    uint32_t comp;
+} BdfSound;
+
+/* HotSpotHolder item: 0x64-byte record (docs/components.md) and its string. */
+typedef struct {
+    const uint8_t *rec;
+    const uint8_t *str;
+    uint32_t str_len;
+    uint32_t comp;    /* component index in the list */
+    uint32_t collide; /* component flag (stored after the items): drawn and hit by sprites */
+} BdfHotspot;
+
 typedef struct {
     const uint8_t *name; /* event name (not NUL-terminated) */
     uint32_t name_len;
@@ -112,6 +131,10 @@ typedef struct {
     size_t ntvideos;
     BdfMovie *movies;
     size_t nmovies;
+    BdfHotspot *hotspots;
+    size_t nhotspots;
+    BdfSound *sounds;
+    size_t nsounds;
     BdfSprite *sprites;
     size_t nsprites;
     const uint8_t *script; /* CP1250 source text */

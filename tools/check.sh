@@ -53,6 +53,7 @@ else
 fi
 echo "6. Script interpreter: unit tests and dry run of all handlers"
 "$root/build/interp_test" | sed 's/^/   /' || fail=1
+"$root/build/storage_test" "$tmp" | sed 's/^/   /' || fail=1
 # the one expected failure is the data fault in PAGE9M1 (docs/script.md §6, §7)
 "$tool" scriptrun "$img" > "$tmp/run" || true
 grep '^FAIL' "$tmp/run" | grep -v '^FAIL DATA/PAGE9M1.BDF Group.Transparent_Video_Holder.MouseClickOnDown: Unrecognize command' \

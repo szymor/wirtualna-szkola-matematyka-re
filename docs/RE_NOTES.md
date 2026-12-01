@@ -161,6 +161,11 @@ the 640×480 top-left of the desktop, no window frame. This matches the `PAGE1` 
   vtable targets in the component DLLs were not functions in Ghidra's analysis — define them by
   hand from the vtables (SpriteHolder host table 0x1000edf8, dual 0x1000eda0; BitmapHolder
   0x10009210, dual 0x100091d8).
+- M5 part 2 (components.md): HotSpotHolder host table 0x100079c8; AudioHolder 0x10007338 (play
+  0x10002790, release/EndPlaySound 0x10002cb0, 100 ms poll 0x10002da0); TransparentVideoHolder
+  0x100100a8; view host callbacks 0x433b98 (+0x0c invalidate, +0x10 hit test 0x40cfb0, +0x38
+  release hover 0x40d3e0); CVarStorage backend 0x42bf90…0x42c9f0 (markers `[SectionOpen]`,
+  `[SectionClose]`).
 - The constructor of the script object calls `srand(time(0))` **[guess: MSVCRT imports at
   0x43d100/0x43d0fc, to be confirmed with the `Random` built-in]**.
 

@@ -29,6 +29,11 @@ add_library(wsmcore STATIC
     src/engine/engine.c
     src/engine/comp_sprite.c
     src/engine/comp_bitmap.c
+    src/engine/comp_hotspot.c
+    src/engine/comp_sound.c
+    src/engine/comp_tvideo.c
+    src/engine/mixer.c
+    src/engine/storage.c
 )
 target_include_directories(wsmcore PUBLIC src)
 if(NOT MSVC)
@@ -72,3 +77,6 @@ enable_testing()
 add_executable(interp_test tests/interp_test.c)
 target_link_libraries(interp_test PRIVATE wsmcore)
 add_test(NAME interp COMMAND interp_test)
+add_executable(storage_test tests/storage_test.c)
+target_link_libraries(storage_test PRIVATE wsmcore)
+add_test(NAME storage COMMAND storage_test ${CMAKE_CURRENT_BINARY_DIR})

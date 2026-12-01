@@ -202,8 +202,12 @@ Spec: [components.md](components.md).
    routing, activation) and SpriteHolder (phases, animation, GotoXY moves, collisions, hover,
    clicks, drag, events) and BitmapHolder (draw, show/hide/move) — PAGE3 identical to Wine
    outside the animated cursor and the caret.
-2. Next: HotSpotHolder, Sound/AudioHolder (DirectSound mixing), TransparentVideoHolder playback,
-   CVarStorage backend (user data), then the remaining classes and a page-by-page oracle pass.
+2. ✅ HotSpotHolder; AudioHolder/Sound on a software mixer (single voice per sound, EndPlaySound
+   on the 100 ms poll); TransparentVideoHolder playback (TheEnd, first/last frame); CVarStorage
+   (the original's file format); nested events keep the interpreter's switch/loop state. PAGE3's
+   help path runs (robot video + speech + EndPlaySound).
+3. Next: EditBox (M6, needed to leave PAGE3 for PAGE4), then the remaining classes and a
+   page-by-page oracle pass.
 - All component classes, groups, sprites with drag/drop and `InPlace`, transparent videos, timers
   (`SetTimer` — reproduce effective Win95 timer granularity, decision recorded), `Random` (MSVCRT `rand()`
   LCG; find seeding in EXE), DirectSound playback/mixing, panoramas, `WYDRUK` (printing → save PNG),
@@ -244,8 +248,7 @@ decision recorded).
 | R7 | Large media (484 MB BDF) | Desktop only (D1): files are read whole into memory on demand, the image is never loaded whole |
 
 ## 6. Immediate next steps
-1. M5 continued: HotSpotHolder, Sound/AudioHolder, TransparentVideoHolder playback, CVarStorage
-   (PAGE3 → PAGE4 needs the user-data store and the laser animation's EndAnimation path).
+1. EditBox (typing a name on PAGE3; `GetText` decides the way to PAGE4), then PAGE4 onwards.
 2. libavcodec: vendor a minimal LGPL build (Indeo 3 decoder only; the AVI reader is our own) at
    packaging (M7); until then the system library is used.
 3. Write `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox); early MinGW cross build.

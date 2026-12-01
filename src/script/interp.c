@@ -308,8 +308,14 @@ static void var_free(Var *v)
 
 static void free_vars_from(Interp *in, size_t from)
 {
-    while (in->nvars > from)
-        var_free(in->vars[--in->nvars]);
+    while (in->nvars > from) {
+        Var *v = in->vars[--in->nvars];
+        if (v->type == T_STORAGE && in->host.storage) { /* the object's destructor */
+            int32_t r;
+            in->host.storage(in->host.ud, -1, v, NULL, NULL, &r);
+        }
+        var_free(v);
+    }
 }
 
 /* Newest-first lookup with an exact length match. */
@@ -2488,7 +2494,8 @@ int interp_call(Interp *in, uint32_t offset, const int32_t *args, int nargs)
     in->err_pos_set = 0;
     in->s = in->page;
     in->end = in->page_len;
-    in->in_switch = in->in_loop = 0;
+    /* call_at saves and clears the switch/loop counters and restores them afterwards: an event
+     * fired from inside a handler (a component method that raises one) must not lose them */
     if (!call_at(in, offset, v, nargs)) {
         add_line(in, offset);
         return 0;

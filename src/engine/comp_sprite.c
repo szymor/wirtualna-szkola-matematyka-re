@@ -56,6 +56,7 @@ typedef struct {
     int pressed;       /* +0x524 */
     int dragged;       /* +0x36c */
     int drag_ox, drag_oy;
+    int querying; /* +0x378: the sprite whose move asks the host */
 } SpriteState;
 
 int32_t ftol32(float f)
@@ -103,7 +104,7 @@ static void sp_activate(Engine *e, Comp *c)
     st->active = 1;
     st->timers_off = 0;
     st->drag_enabled = 1;
-    st->hovered = st->pressed = st->dragged = -1;
+    st->hovered = st->pressed = st->dragged = st->querying = -1;
     for (int i = 0; i < st->n; i++) {
         Sprite *s = &st->sp[i];
         s->depth = s->depth0;
@@ -201,7 +202,17 @@ static int set_pos(Engine *e, Comp *c, int i, float x, float y, int final)
             }
         }
     }
-    /* mode 2 asks the view whether the rectangle hits something [host +0x10]: not traced, no hit */
+    if (i != st->dragged && mode == 2) {
+        st->querying = i;
+        int h = engine_hit_rect(e, nr, s->depth);
+        st->querying = -1;
+        if (h) {
+            s->finished = 1;
+            int32_t args[4] = {i, nr[0], nr[1], s->angle};
+            engine_fire(e, c, "Crash", args, 4);
+            return 0;
+        }
+    }
     sprite_rect(s, s->old);
     s->x = x;
     s->y = y;
@@ -367,6 +378,7 @@ static int sp_mouse_move(Engine *e, Comp *c, int x, int y, int level)
             if (!hit(s, x, y))
                 continue;
             if (i != st->hovered) {
+                engine_release_hover(e); /* the previous item (maybe ours) gets MouseMoveOut */
                 st->hovered = i;
                 fire1(e, c, "MouseMoveIn", i);
             }
@@ -551,8 +563,27 @@ static void sp_free(Comp *c)
     c->st = NULL;
 }
 
+static int sp_hit_rect(Engine *e, Comp *c, const int32_t r[4], int depth);
+
 const CompOps sprite_ops = {sp_activate, sp_depth_range, sp_draw, sp_tick, sp_mouse_move, sp_mouse_leave,
-                            sp_button_down, sp_button_up, sp_call, sp_free};
+                            sp_button_down, sp_button_up, NULL, sp_hit_rect, sp_call, sp_free};
+
+/* +0x6c [code 0x10006610]: visible sprites other than the one being moved. */
+static int sp_hit_rect(Engine *e, Comp *c, const int32_t r[4], int depth)
+{
+    (void)e;
+    SpriteState *st = c->st;
+    for (int i = 0; i < st->n; i++) {
+        const Sprite *s = &st->sp[i];
+        if (!s->visible || i == st->querying || (s->depth != depth && depth >= 0))
+            continue;
+        int32_t sr[4];
+        sprite_rect(s, sr);
+        if (overlap(sr, r))
+            return 1;
+    }
+    return 0;
+}
 
 int sprite_create(Comp *c)
 {
@@ -585,7 +616,7 @@ int sprite_create(Comp *c)
         s->y = (float)s->y0;
         s->visible = (int)s->vis0;
     }
-    st->hovered = st->pressed = st->dragged = -1;
+    st->hovered = st->pressed = st->dragged = st->querying = -1;
     c->st = st;
     c->ops = &sprite_ops;
     return 0;

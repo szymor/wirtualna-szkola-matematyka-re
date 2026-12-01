@@ -58,7 +58,7 @@ typedef struct ScriptHost {
     int (*rand)(void *ud); /* MSVCRT rand(): 0..32767 */
     /* CVarStorage method (index as in the CVarStorage table: OpenStorage 0 … LoadVar 7) on the
      * storage handle of `obj`; `name` for OpenStorage, OpenSection, DeleteSection, `var` for SaveVar/LoadVar.
-     * Returns 1 ok / 0 error; *ret for OpenStorage (1/0). */
+     * Returns 1 ok / 0 error; *ret for OpenStorage (1/0). method -1: the variable is freed. */
     int (*storage)(void *ud, int method, Var *obj, const char *name, Var *var, int32_t *ret);
     /* OnClosePage runner for LoadPage (the engine calls interp_call on the handler); 1 ok. */
     int (*close_page)(void *ud);

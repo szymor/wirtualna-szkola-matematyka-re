@@ -106,7 +106,8 @@ static void bm_free(Comp *c)
     c->st = NULL;
 }
 
-const CompOps bitmap_ops = {bm_activate, bm_depth_range, bm_draw, NULL, NULL, NULL, NULL, NULL, bm_call, bm_free};
+const CompOps bitmap_ops = {bm_activate, bm_depth_range, bm_draw, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+                            bm_call, bm_free};
 
 int bitmap_create(Comp *c)
 {

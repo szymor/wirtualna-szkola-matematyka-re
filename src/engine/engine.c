@@ -4,6 +4,7 @@
 #include "engine/engine.h"
 
 #include "engine/comp.h"
+#include "engine/storage.h"
 
 #include "formats/bdf.h"
 #include "formats/grp.h"
@@ -24,7 +25,7 @@
 #define HOUSEKEEPING_MS 100 /* view timer id 1 [code 0x40c17b] */
 #define MOUSE_STOP_MS 500   /* [code 0x40db50] */
 
-enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO };
+enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO, CL_HOTSPOT, CL_SOUND };
 
 /* VideoHolder movie in its MCI window [VideoHolder.dll 0x10003c70, 0x10003b90]. */
 typedef struct {
@@ -36,7 +37,8 @@ typedef struct {
     IndeoDecoder *dec;
     uint8_t *rgb;      /* current picture, avi.width x avi.height */
     size_t shown;      /* frames decoded */
-    size_t audio_sent; /* audio chunks queued */
+    int16_t *audio;    /* the soundtrack, concatenated */
+    uint32_t audio_voice;
     uint64_t start;
     int ended;
 } Movie;
@@ -100,6 +102,12 @@ struct Engine {
     uint64_t move_deadline;
     int move_stopped;
     Movie mv;
+    Mixer mixer;
+    Store stores[16]; /* CVarStorage objects, by variable */
+    char save_dir[512];
+    int have_save_dir;
+    int dsound;     /* DirectSound open (ReleaseDirectSound closes it) */
+    int16_t audio_buf[2 * 8192];
     int finished;
     char err[320];
     EngineStats st;
@@ -177,14 +185,23 @@ static int cls_of(const BdfComponent *c)
         return CL_BITMAP;
     if (strcmp(c->cls, "TransparentVideoHolder") == 0)
         return CL_TVIDEO;
+    if (strcmp(c->cls, "HotSpotHolder") == 0)
+        return CL_HOTSPOT;
+    if (strcmp(c->cls, "AudioHolder") == 0 || strcmp(c->cls, "Sound") == 0)
+        return CL_SOUND;
     return CL_OTHER;
 }
 
-static void free_comps(Comp *list, size_t *n)
+static void free_comps(Engine *e, Comp *list, size_t *n)
 {
-    for (size_t i = 0; i < *n; i++)
+    for (size_t i = 0; i < *n; i++) {
+        if (list[i].cls == CL_SOUND)
+            sound_stop_voices(e, &list[i]);
+        if (list[i].cls == CL_TVIDEO)
+            tvideo_stop_voices(e, &list[i]);
         if (list[i].ops && list[i].ops->free)
             list[i].ops->free(&list[i]);
+    }
     memset(list, 0, *n * sizeof *list);
     *n = 0;
 }
@@ -192,7 +209,7 @@ static void free_comps(Comp *list, size_t *n)
 /* Builds the runtime components of a page or a group (without activating them). */
 static void build_comps(Engine *e, Comp *list, size_t *n, const BdfPage *src, int group)
 {
-    free_comps(list, n);
+    free_comps(e, list, n);
     for (size_t i = 0; i < src->ncomponents && *n < MAX_COMPS; i++) {
         Comp *c = &list[(*n)++];
         c->bc = &src->components[i];
@@ -205,6 +222,12 @@ static void build_comps(Engine *e, Comp *list, size_t *n, const BdfPage *src, in
             rc = sprite_create(c);
         else if (c->cls == CL_BITMAP)
             rc = bitmap_create(c);
+        else if (c->cls == CL_HOTSPOT)
+            rc = hotspot_create(c);
+        else if (c->cls == CL_SOUND)
+            rc = sound_create(c);
+        else if (c->cls == CL_TVIDEO)
+            rc = tvideo_create(c);
         if (rc != 0)
             elog(e, "%s: cannot create component", c->bc->name);
     }
@@ -275,13 +298,14 @@ static void movie_stop(Engine *e)
     Movie *m = &e->mv;
     if (!m->active)
         return;
+    if (m->audio_voice)
+        mixer_stop(&e->mixer, m->audio_voice);
+    free(m->audio);
     indeo_free(m->dec);
     avi_close(&m->avi);
     free(m->file);
     free(m->rgb);
     memset(m, 0, sizeof *m);
-    if (e->host.audio_clear)
-        e->host.audio_clear(e->host.ud);
 }
 
 static void movie_start(Engine *e, const Comp *c, int32_t index)
@@ -312,6 +336,22 @@ static void movie_start(Engine *e, const Comp *c, int32_t index)
     m->dec = indeo_new(m->avi.width, m->avi.height, err, sizeof err);
     if (!m->dec)
         elog(e, "%s: %s", name, err);
+    if (m->avi.audio_rate && m->avi.audio_bits == 16 && m->avi.naudio) {
+        size_t total = 0;
+        for (size_t i = 0; i < m->avi.naudio; i++)
+            total += m->avi.audio[i].len;
+        m->audio = malloc(total + 2);
+        if (m->audio) {
+            size_t at = 0;
+            for (size_t i = 0; i < m->avi.naudio; i++) {
+                memcpy((uint8_t *)m->audio + at, m->avi.audio[i].data, m->avi.audio[i].len);
+                at += m->avi.audio[i].len;
+            }
+            uint32_t ch = m->avi.audio_channels ? m->avi.audio_channels : 1;
+            m->audio_voice = mixer_play(&e->mixer, m->audio, (uint32_t)(total / (2 * ch)), (int)ch,
+                                        (int)m->avi.audio_rate, 0);
+        }
+    }
     m->active = 1;
     m->comp = (Comp *)c;
     m->index = (uint32_t)index;
@@ -334,18 +374,6 @@ static void movie_update(Engine *e)
         const AviChunk *f = &m->avi.frames[m->shown++];
         if (m->dec && m->rgb)
             indeo_decode(m->dec, f->data, f->len, m->rgb);
-    }
-    /* sound: keep ~0.5 s queued ahead of the picture */
-    if (m->avi.audio_rate && m->avi.audio_bits == 16 && e->host.audio) {
-        uint64_t sent_ms = 0;
-        for (size_t i = 0; i < m->audio_sent; i++)
-            sent_ms += (uint64_t)m->avi.audio[i].len * 1000 / (m->avi.audio_rate * 2 * m->avi.audio_channels);
-        while (m->audio_sent < m->avi.naudio && sent_ms < t + 500) {
-            const AviChunk *a = &m->avi.audio[m->audio_sent++];
-            e->host.audio(e->host.ud, (const int16_t *)a->data, a->len / 2 / m->avi.audio_channels,
-                          (int)m->avi.audio_rate, (int)m->avi.audio_channels);
-            sent_ms += (uint64_t)a->len * 1000 / (m->avi.audio_rate * 2 * m->avi.audio_channels);
-        }
     }
     if (t * 1000 >= (uint64_t)m->avi.nframes * us) {
         /* MCIWNDM_NOTIFYMODE → stopped: the TheEnd event; the window keeps the last picture */
@@ -413,7 +441,7 @@ static void free_group(Engine *e)
         e->hovered = NULL;
     if (e->pressed && e->pressed->group)
         e->pressed = NULL;
-    free_comps(e->gcomps, &e->ngc);
+    free_comps(e, e->gcomps, &e->ngc);
     event_bases(e);
     comptable_free(&e->grp_ct);
     grp_free(&e->grp);
@@ -498,7 +526,7 @@ static void open_page(Engine *e, const char *name)
     e->have_page = 1;
     snprintf(e->page_name, sizeof e->page_name, "%s", name);
     e->hovered = e->pressed = NULL;
-    free_comps(e->pcomps, &e->npc);
+    free_comps(e, e->pcomps, &e->npc);
     build_comps(e, e->pcomps, &e->npc, &e->page, 0);
     if (precompile_all(e) != 0)
         return;
@@ -582,6 +610,12 @@ static int host_builtin(void *ud, int index, Value *args, int nargs, Value *ret,
         e->cursor = a0;
         e->cursor_frame = 0;
         return 1;
+    case 7: /* CreateDirectSound */
+        e->dsound = 1;
+        return 1;
+    case 8: /* ReleaseDirectSound: stops all DirectSound sounds [guess: buffers are lost] */
+        e->dsound = 0;
+        return 1;
     case 9: /* EnableScreen */
         e->screen_enabled = 1;
         return 1;
@@ -642,10 +676,40 @@ static int host_rand(void *ud)
 
 static int host_storage(void *ud, int method, Var *obj, const char *name, Var *var, int32_t *ret)
 {
-    (void)method, (void)obj, (void)name, (void)var;
     Engine *e = ud;
-    note_unimplemented(e, "CVarStorage", "*");
+    Store *s = NULL, *free_slot = NULL;
+    for (size_t i = 0; i < sizeof e->stores / sizeof e->stores[0]; i++) {
+        if (e->stores[i].owner == obj)
+            s = &e->stores[i];
+        else if (!e->stores[i].owner && !free_slot)
+            free_slot = &e->stores[i];
+    }
     *ret = 0;
+    if (method == -1) { /* the variable goes away: its file is written back [guess: the destructor closes] */
+        if (s) {
+            store_close(s);
+            memset(s, 0, sizeof *s);
+        }
+        return 1;
+    }
+    if (!s) {
+        if (!free_slot)
+            return 1;
+        s = free_slot;
+        memset(s, 0, sizeof *s);
+        s->owner = obj;
+    }
+    switch (method) {
+    case 0: *ret = store_open(s, e->have_save_dir ? e->save_dir : NULL, name ? name : ""); break;
+    case 1: store_close(s); break;
+    case 2: store_empty(s); break;
+    case 3: store_section(s, name ? name : ""); break;
+    case 4: store_close_section(s); break;
+    case 5: store_delete_section(s, name ? name : ""); break;
+    case 6: if (var) store_save(s, var); break;
+    case 7: if (var) store_load(s, var); break;
+    default: break;
+    }
     return 1;
 }
 
@@ -703,6 +767,14 @@ void engine_update(Engine *e, uint64_t now)
     if (e->finished)
         return;
     movie_update(e);
+    /* mixed sound up to 60 ms ahead of the clock (the device plays it after its own latency) */
+    for (;;) {
+        size_t n = mixer_render(&e->mixer, now + 60, e->audio_buf, 8192);
+        if (!n)
+            break;
+        if (e->host.audio)
+            e->host.audio(e->host.ud, e->audio_buf, n, MIXER_RATE, 2);
+    }
     if (e->fade_active) {
         if (now - e->fade_start < e->fade_ms)
             return; /* the original is inside its fade loop: no messages */
@@ -780,11 +852,13 @@ static void do_mouse(Engine *e, int kind, int x, int y)
         if (e->loaded && !e->finished)
             e->pressed = route(e, x, y, 1);
         break;
-    case EM_LDBLCLK: /* components only: a down and an up [code 0x40d610] */
+    case EM_LDBLCLK: /* components only: a down and an up, then the double click [code 0x40d610] */
         if (e->loaded) {
             Comp *c = route(e, x, y, 1);
-            if (c && c->ops && c->ops->button_up)
+            if (c && c->ops && c->ops->button_up && !e->finished)
                 c->ops->button_up(e, c, x, y);
+            if (!e->finished)
+                route(e, x, y, 2);
         }
         break;
     case EM_LUP:
@@ -951,6 +1025,7 @@ static void tick_comps(Engine *e)
 
 /* Hover and click routing [code 0x40dd29, 0x40d8b0]: from the highest level down, page
  * components before the group's; the first component that takes the point wins. */
+/* click: 0 hover (+0x54), 1 button down (+0x48), 2 double click (+0x50) */
 static Comp *route(Engine *e, int x, int y, int click)
 {
     int lo, hi;
@@ -964,8 +1039,10 @@ static Comp *route(Engine *e, int x, int y, int click)
                 Comp *c = &lists[g][i];
                 if (!c->ops)
                     continue;
-                if (click ? c->ops->button_down && c->ops->button_down(e, c, x, y, level)
-                          : c->ops->mouse_move && c->ops->mouse_move(e, c, x, y, level))
+                int took = click == 1   ? c->ops->button_down && c->ops->button_down(e, c, x, y, level)
+                           : click == 2 ? c->ops->dblclk && c->ops->dblclk(e, c, x, y, level)
+                                        : c->ops->mouse_move && c->ops->mouse_move(e, c, x, y, level);
+                if (took)
                     return c;
                 if (e->finished)
                     return NULL;
@@ -1051,6 +1128,27 @@ void engine_fire(Engine *e, const Comp *c, const char *event, const int32_t *arg
 }
 
 uint32_t engine_now(const Engine *e) { return (uint32_t)e->now; }
+Mixer *engine_mixer(Engine *e) { return &e->mixer; }
+int engine_dsound(const Engine *e) { return e->dsound; }
+
+void engine_release_hover(Engine *e)
+{
+    Comp *h = e->hovered;
+    e->hovered = NULL;
+    if (h && h->ops && h->ops->mouse_leave)
+        h->ops->mouse_leave(e, h);
+}
+
+int engine_hit_rect(Engine *e, const int32_t r[4], int depth)
+{
+    for (size_t i = 0; i < e->ngc; i++)
+        if (e->gcomps[i].ops && e->gcomps[i].ops->hit_rect && e->gcomps[i].ops->hit_rect(e, &e->gcomps[i], r, depth))
+            return 1;
+    for (size_t i = 0; i < e->npc; i++)
+        if (e->pcomps[i].ops && e->pcomps[i].ops->hit_rect && e->pcomps[i].ops->hit_rect(e, &e->pcomps[i], r, depth))
+            return 1;
+    return 0;
+}
 
 void engine_log(Engine *e, const char *fmt, ...)
 {
@@ -1089,9 +1187,14 @@ Engine *engine_new(Vfs *vfs, const EngineHost *host, uint32_t seed, char *err, s
     e->vfs = vfs;
     if (host)
         e->host = *host;
+    if (host && host->save_dir) {
+        snprintf(e->save_dir, sizeof e->save_dir, "%s", host->save_dir);
+        e->have_save_dir = 1;
+    }
     e->lcg = seed; /* srand(time(0)) in the original [code script object constructor] */
     e->cursor = -1;
     e->screen_enabled = 1;
+    e->dsound = 1;
     ScriptHost sh = {e, host_builtin, host_component, host_rand, host_storage, host_close_page};
     e->in = interp_new(&sh);
     if (!e->in) {
@@ -1108,6 +1211,7 @@ int engine_start(Engine *e, uint64_t now)
     char err[256];
     e->now = now;
     e->hk_next = now + HOUSEKEEPING_MS;
+    e->mixer.cursor = now * MIXER_RATE / 1000;
     if (read_data(e, "START.PRJ", &e->prj_data, &len) != 0) {
         fail(e, "Can't open START.PRJ");
         return -1;
@@ -1131,8 +1235,10 @@ void engine_free(Engine *e)
         return;
     movie_stop(e);
     free_group(e);
-    free_comps(e->pcomps, &e->npc);
-    interp_free(e->in);
+    free_comps(e, e->pcomps, &e->npc);
+    interp_free(e->in); /* frees the variables: storage files are written back */
+    for (size_t i = 0; i < sizeof e->stores / sizeof e->stores[0]; i++)
+        store_close(&e->stores[i]);
     if (e->have_pre)
         precompile_free(&e->pre);
     if (e->have_page) {

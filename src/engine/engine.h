@@ -23,6 +23,8 @@ typedef struct {
     void (*log)(void *ud, const char *msg);
     /* MSVCRT rand(); NULL = the engine's own LCG (seed from engine_new). */
     int (*rand)(void *ud);
+    /* Directory for the user data files (CVarStorage), ending in a separator; NULL = in memory. */
+    const char *save_dir;
 } EngineHost;
 
 enum { EM_MOVE, EM_LDOWN, EM_LUP, EM_LDBLCLK, EM_RDOWN, EM_RUP };

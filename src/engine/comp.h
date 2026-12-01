@@ -28,6 +28,9 @@ typedef struct {
     void (*mouse_leave)(Engine *e, Comp *c);
     int (*button_down)(Engine *e, Comp *c, int x, int y, int level); /* 1 = handled */
     void (*button_up)(Engine *e, Comp *c, int x, int y);
+    int (*dblclk)(Engine *e, Comp *c, int x, int y, int level); /* +0x50; 1 = handled */
+    /* +0x6c: does the rectangle hit one of the items (depth < 0: any depth)? */
+    int (*hit_rect)(Engine *e, Comp *c, const int32_t r[4], int depth);
     /* Script method; returns 0 if the method is not implemented (the engine logs it). */
     int (*call)(Engine *e, Comp *c, const char *method, Value *args, int nargs);
     void (*free)(Comp *c);
@@ -46,7 +49,16 @@ struct Comp {
 /* Callbacks into the engine. */
 void engine_fire(Engine *e, const Comp *c, const char *event, const int32_t *args, int nargs);
 uint32_t engine_now(const Engine *e);
+/* Host callback +0x38: the hovered component leaves its item (MouseMoveOut) [WSMatem 0x40d3e0]. */
+void engine_release_hover(Engine *e);
+/* Host callback +0x10: asks every component, the group's first [WSMatem 0x40cfb0]. */
+int engine_hit_rect(Engine *e, const int32_t r[4], int depth);
 void engine_log(Engine *e, const char *fmt, ...);
+/* The DirectSound stand-in, and whether the sound device is open (CreateDirectSound /
+ * ReleaseDirectSound). */
+#include "engine/mixer.h"
+Mixer *engine_mixer(Engine *e);
+int engine_dsound(const Engine *e);
 
 /* 8-bit blit into the 640x480 frame (top-down), clipped; src rows bottom-up with `stride`
  * bytes; key < 0x100 transparent, otherwise opaque [WSMatem.exe 0x42dc00]. */
@@ -58,8 +70,14 @@ void value_set_ref(Value *v, int32_t x);
 /* MSVC _ftol of a float: truncation toward zero. */
 int32_t ftol32(float f);
 
-extern const CompOps sprite_ops, bitmap_ops;
+extern const CompOps sprite_ops, bitmap_ops, hotspot_ops, sound_ops;
+int sound_create(Comp *c);
+void sound_stop_voices(Engine *e, Comp *c);
+extern const CompOps tvideo_ops;
+int tvideo_create(Comp *c);
+void tvideo_stop_voices(Engine *e, Comp *c);
 int sprite_create(Comp *c);
 int bitmap_create(Comp *c);
+int hotspot_create(Comp *c);
 
 #endif

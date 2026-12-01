@@ -130,11 +130,89 @@ name, +0x40/+0x44 initial position.
 On `PAGE3` the item `maska` (depth 1, transparent colour 180) lies over the portrait sprite
 (depth 0): this is the eye-shaped clipping of the face.
 
-## VideoHolder
+## HotSpotHolder **[HotSpotHolder.dll]**
 
-See [engine.md](engine.md) (MCI window).
+Record (0x64 bytes + a string): +0x00 rectangle (l, t, r, b), +0x14 hover events, **+0x18 id**
+(scripts and events address hotspots by id, not by index), +0x1c depth, +0x20 enabled. After the
+records: the editor's next id and a component flag (+0x1c8) that draws the hotspots as frames
+with their id and string and lets sprites hit them; it is 0 on the whole disc, so hotspots are
+invisible and never hit by sprites.
+- Activate [0x100031d0]: **every hotspot enabled** (scripts disable some in `OnOpenPage`).
+- Hover [0x10003b80]: `PtInRect` (right/bottom edge excluded), hover flag, enabled →
+  **`MouseMoveIn(id)`**; leave [0x10003e30] → **`MouseMoveOut(id)`**.
+- Button down [0x100035c0]: edges included, enabled → **`LeftButtonClickOn(id)`**; button up
+  [0x10003720] → **`LeftButtonClickOnUp(id)`**; double click [0x10003e70] → `DBLClickOn(id)`.
+  `RightButtonClickOn` and `DBLClickOn` are not used by any script.
+- `EnableHotSpot(id)`, `DisableHotSpot(id)`, `MoveTo(id, x, y)` (keeps the size),
+  `PointInHotSpot(id, x, y, &r)` (`PtInRect`; only ever sets r to 1; ignores "enabled").
+
+**Hover between items** [WSMatem host callback +0x38, 0x40d3e0]: a component taking the hover
+first asks the host to release it, which calls the previously hovered component's leave
+(+0x58) — so moving from one item to another, even inside one component, gives Out then In.
+**Hit test** [host +0x10, 0x40cfb0]: asks the group's components, then the page's, through
++0x6c (rectangle, depth; depth < 0 = any): sprites (visible, not the moving one) and hotspots (if
+the flag above is set) — SpriteHolder collision mode 2.
+
+## Sounds: AudioHolder and Sound **[AudioHolder.dll]**
+
+AudioHolder sounds are RIFF WAVE streams (PCM, 22 050 Hz, 16-bit, mono or stereo) with a
+0x5c-byte record (+0x00 **loop**, +0x04/+0x08 offsets of the stream in the file); Sound stores
+raw samples (PCM or MS-ADPCM) with a `WAVEFORMATEX`.
+- One DirectSound buffer per sound: **a sound is a single voice**. `PlayDSound(i)`
+  [0x10002790]: playing → back to the start; a buffer that stopped but has not been released yet
+  → nothing; otherwise a new buffer plays (looping if +0x00). Sounds longer than 6 s are streamed
+  through a half-buffer (transparent to scripts).
+- A 100 ms window timer runs while any sound plays; on each tick a stopped buffer is released
+  [0x10002cb0], which fires **`EndPlaySound(i)`** (events are enabled by Activate). Looping sounds
+  never end by themselves. `Stop(i)` is the same release (so it fires `EndPlaySound` too);
+  `StopAll` releases all.
+- `PlayDSoundEx(i, volume, pan, freq)` [0x10003190]: play, then `SetFrequency`, `SetPan`,
+  `SetVolume`; `SetPlayDSoundParameters` [0x10003240] the same on a playing sound only. Values out
+  of range (volume −10000…0 hundredths of dB, pan −10000…10000, frequency 100…100000 Hz) become 0.
+- `ReleaseDirectSound()` / `CreateDirectSound()` close and reopen the device (PAGE1 releases it
+  for the movie); sounds do not play while it is closed **[guess for what happens to playing
+  buffers]**.
+- The **Sound** class has the same methods plus `PlayExtern`/`PlayExternEx` and a
+  `StartPlaySound` event, none of which any script uses; the port gives it AudioHolder's rules
+  **[guess: Sound.dll not traced; loop flag assumed at record +0x00]**.
+
+Port: a software mixer on the engine clock (DirectSound volume/pan/frequency), rendered 60 ms
+ahead and handed to the front end; the movie soundtrack is a voice too.
+
+## TransparentVideoHolder **[TransparentVideoHolder.dll]**
+
+Per video (record +0x4e8…+0x564 at run time): depth +0x554 (initially +0x510), position
++0x54c/+0x550 (initially +0x508/+0x50c), "show last frame" +0x4e8 and "show first frame"
++0x4ec (initially +0x500/+0x504), finished +0x4f0.
+- Draw [0x100067a0]: the playing video's picture; otherwise, if not finished and "show first",
+  the stored first frame; if finished and "show last", the last picture. Transparent colour
+  +0x74 only if +0x70.
+- `Play(i, mode)` [0x10007490]: stops the current video (no event), resets the two "show"
+  flags from their initial values and plays (frames every rec+0x7c ms, the soundtrack through
+  DirectSound). The end of the video fires **`TheEnd(i)`**.
+- `Stop()` [0x10007600]: stops and fires **`TheEnd(i)`**. `ResetVideo(i)`: Stop, then first frame
+  shown, not finished. `ShowFirsLastVideoFrame(i)` / `HideFirsLastVideoFrame(i)` set / clear both
+  flags. `MoveTo`, `SetDeep`, `GetPosition`, `GetDeep`.
+- Open: the player object's exact timing (audio-driven or timer-driven, 0x10008cd0/0x10009730),
+  the meaning of Play's second argument, mouse events.
+
+## CVarStorage **[WSMatem.exe 0x42bf90…0x42c9f0]**
+
+The user data file (`storage.OpenStorage("xxx.xxx")` on PAGE3), read whole into memory and
+written back whole by `CloseStorage` (and, in the port, when the variable is freed **[guess: the
+destructor closes]**). Sections are `[SectionOpen]<name>` … records … `[SectionClose]`; a record
+is `u32` name length, name, `u32` size of the rest, `u32` type (script type number), `u32` count
+(0 = scalar), data (4 bytes per number, `u32` length + bytes per string, 4 × `u32` per rectangle).
+- `OpenSection(name)` compares only `strlen(name)` bytes after the marker (a **prefix match**:
+  "Al" finds "Ala", leaving the cursor inside the name); a missing section is appended empty.
+- `SaveVar(v)` replaces the record with the same name, type and count from the cursor up to the
+  next marker, or inserts a new one at the cursor; `LoadVar(v)` reads it, or **clears the
+  variable** if there is none. `CloseSection` puts the cursor at the start of the file;
+  `DeleteSection(name)` removes a section; `EmptyStorage` empties the file.
+- Port: files in the user's data directory (`SDL_GetPrefPath`), in memory for headless runs
+  unless `--save DIR`; same format as the original's.
 
 ## Not yet done
 
-HotSpotHolder, Sound / AudioHolder (DirectSound), TransparentVideoHolder playback, EditBox and
-TextHolder (M6), RegionHolder, Panorama, MultiBmp, VirtualRealityHolder, SynchroText.
+EditBox and TextHolder (M6), RegionHolder, Panorama, MultiBmp, VirtualRealityHolder,
+SynchroText; TransparentVideoHolder mouse events; Sound.dll details.

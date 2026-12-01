@@ -250,7 +250,7 @@ static void bitmap_holder(Reader *r, BdfPage *pg, Dump *d)
 }
 
 /* HotSpotHolder.dll [code 0x100033fa-0x10003590]. */
-static void hotspot_holder(Reader *r, Dump *d)
+static void hotspot_holder(Reader *r, BdfPage *pg, Dump *d)
 {
     version(r, d);
     uint8_t c0 = rd_u8(r), c1 = rd_u8(r), c2 = rd_u8(r);
@@ -258,32 +258,62 @@ static void hotspot_holder(Reader *r, Dump *d)
     snprintf(buf, sizeof buf, "%u %u %u", c0, c1, c2);
     d_text(d, "colour", 0, buf);
     uint32_t n = count(r, rd_u32(r), 0x65);
+    size_t first = pg->nhotspots;
     d_open(d, "hotspots", 0);
     for (uint32_t i = 0; i < n && rd_ok(r); i++) {
         d_open(d, NULL, i);
-        blob(r, d, "rec", 0, 0x64);
-        cstr(r, d, "str", 0);
+        const uint8_t *rec = blob(r, d, "rec", 0, 0x64);
+        uint32_t slen;
+        const uint8_t *str = rd_cstring(r, &slen);
+        if (str)
+            d_bytes(d, "str", 0, str, slen);
+        if (rec && str) {
+            BdfHotspot *h = grow((void **)&pg->hotspots, &pg->nhotspots, sizeof *h);
+            if (!h) {
+                rd_fail(r, "out of memory");
+            } else {
+                h->rec = rec;
+                h->str = str;
+                h->str_len = slen;
+                h->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
+            }
+        }
         d_close(d);
     }
     d_close(d);
     d_u32(d, "h1f0", 0, rd_u32(r));
-    d_u32(d, "h1c8", 0, rd_u32(r));
+    uint32_t collide = rd_u32(r);
+    d_u32(d, "h1c8", 0, collide);
+    for (size_t i = first; i < pg->nhotspots; i++)
+        pg->hotspots[i].collide = collide;
 }
 
 /* Sound.dll [code 0x10002590]: samples, 0x6c record, WAVEFORMATEX (cbSize + 18 bytes). */
-static void sound(Reader *r, Dump *d)
+static void sound(Reader *r, BdfPage *pg, Dump *d)
 {
     version(r, d);
     uint32_t n = count(r, rd_u32(r), 8 + 0x6c);
     d_open(d, "sounds", 0);
     for (uint32_t i = 0; i < n && rd_ok(r); i++) {
         d_open(d, NULL, i);
-        lblob(r, d, "samples", 0, NULL);
-        blob(r, d, "rec", 0, 0x6c);
+        uint32_t sl;
+        const uint8_t *samples = lblob(r, d, "samples", 0, &sl);
+        const uint8_t *rec = blob(r, d, "rec", 0, 0x6c);
         uint32_t fl;
         const uint8_t *f = lblob(r, d, "wave_format", 0, &fl);
         if (f && (fl < 18 || le16(f + 16) + 18u != fl))
             rd_fail(r, "WAVEFORMATEX length mismatch");
+        if (samples && rec && f && rd_ok(r)) {
+            BdfSound *o = grow((void **)&pg->sounds, &pg->nsounds, sizeof *o);
+            if (o) {
+                o->rec = rec;
+                o->data = samples;
+                o->data_len = sl;
+                o->format = f;
+                o->format_len = fl;
+                o->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
+            }
+        }
         d_close(d);
     }
     d_close(d);
@@ -406,6 +436,8 @@ static void transparent_video_holder(Reader *r, BdfPage *pg, Dump *d)
                 t->stream_len = slen;
                 t->rec = rec;
                 t->bitmap = bm;
+                t->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
+                t->index = i;
             }
         }
         d_close(d);
@@ -538,15 +570,49 @@ static void synchro_text(Reader *r, Dump *d)
 }
 
 /* AudioHolder.dll ("Sound_Holder") [code 0x100021a0]. */
-static void audio_holder(Reader *r, Dump *d)
+/* Finds the "fmt " and "data" chunks of a RIFF WAVE stream. */
+static int wave_chunks(const uint8_t *s, uint32_t n, const uint8_t **fmt, uint32_t *fl, const uint8_t **data,
+                       uint32_t *dl)
+{
+    *fmt = *data = NULL;
+    if (n < 12 || memcmp(s, "RIFF", 4) != 0 || memcmp(s + 8, "WAVE", 4) != 0)
+        return -1;
+    for (uint32_t p = 12; p + 8 <= n;) {
+        uint32_t len = at32(s, p + 4);
+        if (len > n - p - 8)
+            len = n - p - 8;
+        if (memcmp(s + p, "fmt ", 4) == 0)
+            *fmt = s + p + 8, *fl = len;
+        else if (memcmp(s + p, "data", 4) == 0)
+            *data = s + p + 8, *dl = len;
+        p += 8 + len + (len & 1);
+    }
+    return *fmt && *data && *fl >= 16 ? 0 : -1;
+}
+
+static void audio_holder(Reader *r, BdfPage *pg, Dump *d)
 {
     version(r, d);
     uint32_t n = count(r, rd_u32(r), 4 + 0x5c);
     d_open(d, "sounds", 0);
     for (uint32_t i = 0; i < n && rd_ok(r); i++) {
         d_open(d, NULL, i);
-        lblob(r, d, "stream", 0, NULL);
-        blob(r, d, "rec", 0, 0x5c);
+        uint32_t sl;
+        const uint8_t *stream = lblob(r, d, "stream", 0, &sl);
+        const uint8_t *rec = blob(r, d, "rec", 0, 0x5c);
+        const uint8_t *fmt, *data;
+        uint32_t fl = 0, dl = 0;
+        if (stream && rec && wave_chunks(stream, sl, &fmt, &fl, &data, &dl) == 0) {
+            BdfSound *o = grow((void **)&pg->sounds, &pg->nsounds, sizeof *o);
+            if (o) {
+                o->rec = rec;
+                o->data = data;
+                o->data_len = dl;
+                o->format = fmt;
+                o->format_len = fl;
+                o->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
+            }
+        }
         d_close(d);
     }
     d_close(d);
@@ -598,8 +664,8 @@ int bdf_read_component(Reader *r, const uint8_t clsid[16], BdfPage *pg, Dump *d,
         case C_VIDEO: video_holder(r, pg, d); break;
         case C_SPRITE: sprite_holder(r, pg, d); break;
         case C_BITMAP: bitmap_holder(r, pg, d); break;
-        case C_HOTSPOT: hotspot_holder(r, d); break;
-        case C_SOUND: sound(r, d); break;
+        case C_HOTSPOT: hotspot_holder(r, pg, d); break;
+        case C_SOUND: sound(r, pg, d); break;
         case C_TEXT: text_holder(r, d); break;
         case C_EDIT: edit_box(r, d); break;
         case C_TVIDEO: transparent_video_holder(r, pg, d); break;
@@ -608,7 +674,7 @@ int bdf_read_component(Reader *r, const uint8_t clsid[16], BdfPage *pg, Dump *d,
         case C_MULTIBMP: multi_bmp(r, d); break;
         case C_VR: virtual_reality_holder(r, d); break;
         case C_SYNCHRO: synchro_text(r, d); break;
-        case C_AUDIO: audio_holder(r, d); break;
+        case C_AUDIO: audio_holder(r, pg, d); break;
         }
         d_close(d);
         return rd_ok(r) ? 0 : -1;
