@@ -3,10 +3,11 @@
  *
  *   wsm [--fonts DIR] DISC       play; DISC = .iso image or extracted disc directory
  *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y]
- *       [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR]...
+ *       [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR] [--goto PAGE]...
  *                                run on a virtual clock without window or sound and save the
  *                                screen as DIR/t-XXXs.bmp every S seconds (regression shots);
- *                                --type presses keys for TEXT from S on ("\n" Enter, "\b" Backspace)
+ *                                --type presses keys for TEXT from S on ("\n" Enter, "\b" Backspace);
+ *                                --goto PAGE starts there (after START.PRJ) instead of the first page
  *
  * Fonts for glyphs the pages lack (typed text): DIR from --fonts, the "fonts" folder in the
  * user data directory, then the system's font folders; the Windows fonts are preferred over
@@ -239,7 +240,7 @@ static int headless(int argc, char **argv)
     /* scheduled keys: time (ms), down/up/char, value */
     struct { uint64_t t; int kind; uint32_t v; } keys[512];
     int nkeys = 0;
-    const char *fonts = NULL;
+    const char *fonts = NULL, *start = NULL;
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--out") == 0 && i + 1 < argc)
             out = argv[++i];
@@ -295,6 +296,8 @@ static int headless(int argc, char **argv)
             i += 2;
         } else if (strcmp(argv[i], "--fonts") == 0 && i + 1 < argc) {
             fonts = argv[++i];
+        } else if (strcmp(argv[i], "--goto") == 0 && i + 1 < argc) {
+            start = argv[++i];
         } else if (!disc)
             disc = argv[i];
         else {
@@ -303,7 +306,7 @@ static int headless(int argc, char **argv)
         }
     }
     if (!disc || !out) {
-        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y] [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR]...\n");
+        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y] [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR] [--goto PAGE]...\n");
         return 2;
     }
     char err[256];
@@ -321,7 +324,7 @@ static int headless(int argc, char **argv)
     Engine *e = engine_new(v, &host, seed, err, sizeof err);
     static uint8_t rgb[ENGINE_W * ENGINE_H * 3];
     int rc = 0;
-    if (!e || engine_start(e, 0) != 0) {
+    if (!e || engine_start_at(e, 0, start) != 0) {
         fprintf(stderr, "wsm: %s\n", e ? engine_error(e) : err);
         rc = 1;
     }

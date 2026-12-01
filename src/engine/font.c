@@ -44,6 +44,7 @@ void fontctl_init(FontCtl *f, BdfFont *const fonts[BDF_FONT_SLOTS], Raster *rast
         s->owidth = r32(rec + 0xc18);
         s->spacing = r32(rec + 0xc1c);
         s->full = r32(rec + 0xc20);
+        s->c24 = r32(rec + 0xc24);
         raster_font_from_logfont(&s->lf, rec + 0xc48);
         f->slot[i] = s;
     }
@@ -204,9 +205,10 @@ int fontctl_select(FontCtl *f, int slot, uint8_t *bits, int mode, uint8_t ca, ui
 }
 
 /* Glyph blit [0x10008600]: the clipped glyph rectangle into the frame, by mode. Mode 4 leaves
- * frame pixels already in the ink colour alone, except in the last (width & 3) pixels of each
- * row, which its loop copies unconditionally. */
-static void blit(FontCtl *f, const int32_t r[4], const uint8_t *glyph, const int32_t in[4], uint8_t key)
+ * frame pixels already in colour a alone, except in the last (width & 3) pixels of each row,
+ * which its loop copies unconditionally. */
+static void blit_glyph(const FontCtl *f, uint8_t *bits, const int32_t r[4], const uint8_t *glyph,
+                       const int32_t in[4], uint8_t key, int mode, uint8_t ca, uint8_t cb)
 {
     int32_t l[4];
     if (!intersect(l, in, f->surf))
@@ -216,23 +218,28 @@ static void blit(FontCtl *f, const int32_t r[4], const uint8_t *glyph, const int
     for (int y = 0; y < h; y++) {
         int gy = l[1] - r[1] + y;
         const uint8_t *src = glyph + (size_t)(gh - 1 - gy) * (size_t)gw + (size_t)(l[0] - r[0]);
-        uint8_t *dst = f->bits + (size_t)(l[1] + y) * FRAME_W + (size_t)l[0];
+        uint8_t *dst = bits + (size_t)(l[1] + y) * FRAME_W + (size_t)l[0];
         int groups = w & ~3;
         for (int x = 0; x < w; x++) {
             uint8_t s = src[x];
-            switch (f->mode) {
-            case 0: dst[x] = s == key ? f->cb : f->ca; break;
-            case 1: if (s != key) dst[x] = f->ca; break;
-            case 2: if (s == key) dst[x] = f->cb; break;
+            switch (mode) {
+            case 0: dst[x] = s == key ? cb : ca; break;
+            case 1: if (s != key) dst[x] = ca; break;
+            case 2: if (s == key) dst[x] = cb; break;
             case 3: if (s != key) dst[x] = s; break;
             case 4:
-                if (s != key && (x >= groups || dst[x] != f->ca))
+                if (s != key && (x >= groups || dst[x] != ca))
                     dst[x] = s;
                 break;
             default: break;
             }
         }
     }
+}
+
+static void blit(FontCtl *f, const int32_t r[4], const uint8_t *glyph, const int32_t in[4], uint8_t key)
+{
+    blit_glyph(f, f->bits, r, glyph, in, key, f->mode, f->ca, f->cb);
 }
 
 int fontctl_char(FontCtl *f, uint32_t ch, int32_t x, int32_t y, int32_t *w)
@@ -255,5 +262,197 @@ int fontctl_char(FontCtl *f, uint32_t ch, int32_t x, int32_t y, int32_t *w)
     r[3] = r[1] + s->height;
     if (intersect(in, r, f->clip))
         blit(f, r, s->glyph[ch], in, (uint8_t)s->bg);
+    return 0;
+}
+
+int fontctl_measure(FontCtl *f, const char *text, int slot, int32_t *w, int32_t *h) /* [0x10002c10] */
+{
+    *w = *h = 0;
+    FontSlot *s = fontctl_get(f, slot);
+    if (!s)
+        return 1;
+    int32_t line = 0, lh = s->height;
+    *h = lh;
+    for (const uint8_t *p = (const uint8_t *)text; *p; p++) {
+        if (*p == '\n') {
+            *h += line == 0 && s->c24 ? s->c24 : lh;
+            if (line > *w)
+                *w = line;
+            line = 0;
+        } else if (*p != '\r') {
+            if (s->glyph[*p] || render(f, s, *p))
+                line += s->adv[*p] + s->spacing;
+        }
+    }
+    if (line > *w)
+        *w = line;
+    return 0;
+}
+
+static void fill_rect(const FontCtl *f, uint8_t *bits, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t c)
+{
+    int32_t a[4] = {x0, y0, x1, y1}, r[4];
+    if (!intersect(r, a, f->surf))
+        return;
+    for (int32_t y = r[1]; y < r[3]; y++)
+        memset(bits + (size_t)y * FRAME_W + (size_t)r[0], c, (size_t)(r[2] - r[0]));
+}
+
+typedef struct {
+    FontCtl *f;
+    const FontText *t;
+    FontSlot *main, *second;
+    FontSlot *cur;
+    int on, count; /* second font in use, '/' segments passed */
+} Marks;
+
+/* Markup at *pp [0x10002e5f]: returns 1 if the character is markup (consumed), 0 if it is to be
+ * drawn (a doubled character is moved over to its second copy). */
+static int markup(Marks *m, const uint8_t **pp)
+{
+    const uint8_t *p = *pp;
+    switch (*p) {
+    case ']':
+        if (p[1] == ']')
+            break;
+        if (m->on)
+            m->cur = m->main, m->on = 0;
+        return 1;
+    case '[':
+        if (p[1] == '[')
+            break;
+        m->cur = m->second, m->on = 1;
+        return 1;
+    case '/':
+        if (p[1] == '/')
+            break;
+        if (m->t->sel == m->count)
+            m->cur = m->second, m->on = 1;
+        else
+            m->cur = m->main, m->on = 0;
+        m->count++;
+        return 1;
+    default:
+        return 0;
+    }
+    ++*pp;
+    return 0;
+}
+
+/* Text drawing [0x10002d00]. */
+int fontctl_text(FontCtl *f, const char *text, const FontText *t)
+{
+    FontSlot *main = fontctl_get(f, t->slot);
+    if (!main || !t->bits || !text)
+        return 1;
+    FontSlot *second = fontctl_get(f, t->slot2);
+    if (t->sel >= 0 && !second)
+        return 1;
+    int32_t C[4];
+    if (!intersect(C, t->rect, t->clip))
+        return 0;
+    int mode = t->mode, mode2 = t->mode2;
+    uint8_t ca = t->ca, ca2 = t->ca2;
+    if (main->outline)
+        mode = 4, ca = (uint8_t)main->ink;
+    if (t->sel >= 0 && second->outline)
+        mode2 = 4, ca2 = (uint8_t)second->ink;
+    Marks m = {f, t, main, second, main, 0, 0};
+    int32_t x0 = t->rect[0] + t->xoff, x = x0, y = t->rect[1] + t->yoff, lb = 0;
+    int fill = t->fill && mode != 1;
+    const uint8_t *p = (const uint8_t *)text;
+#define GLYPH_OK(s, c) ((s)->glyph[c] || render(f, (s), (c)))
+#define DRAW(s, c)                                                                                         \
+    do {                                                                                                     \
+        int32_t r_[4] = {x, y, x + (s)->width[c], lb}, i_[4];                                              \
+        if (intersect(i_, r_, C) && (s)->glyph[c])                                                         \
+            blit_glyph(f, t->bits, r_, (s)->glyph[c], i_, (uint8_t)(s)->bg, m.on ? mode2 : mode,          \
+                       m.on ? ca2 : ca, m.on ? t->cb2 : t->cb);                                            \
+        x += (s)->adv[c] + (s)->spacing;                                                                     \
+    } while (0)
+#define NEWLINE(s)                                                                                           \
+    do {                                                                                                     \
+        y = x == x0 && (s)->c24 ? y + (s)->c24 : lb;                                                         \
+        x = x0;                                                                                              \
+        lb = y + (s)->height;                                                                                \
+    } while (0)
+    if (t->centre) {
+        while (*p && y < C[3]) {
+            if (markup(&m, &p)) {
+                p++;
+                continue;
+            }
+            FontSlot *s = m.cur;
+            if (!GLYPH_OK(s, *p))
+                break;
+            lb = y + s->height;
+            if (lb <= C[1]) { /* line above the clip: only line breaks count */
+                if (*p == '\n')
+                    NEWLINE(s);
+                p++;
+                continue;
+            }
+            /* the line's width (the original keeps the markup state of the line's end) */
+            const uint8_t *q = p;
+            int32_t w = 0;
+            while (*q && *q != '\n' && *q != '\r') {
+                if (markup(&m, &q)) {
+                    q++;
+                    continue;
+                }
+                if (!GLYPH_OK(m.cur, *q))
+                    break;
+                w += m.cur->adv[*q] + main->spacing;
+                q++;
+            }
+            int32_t d = t->rect[2] - w - t->rect[0];
+            x = t->rect[0] + d / 2 + t->xoff;
+            if (fill && x > C[0])
+                fill_rect(f, t->bits, C[0], y > C[1] ? y : C[1], x < C[2] ? x : C[2], lb < C[3] ? lb : C[3], t->cb);
+            for (; p < q; p++) {
+                if (markup(&m, &p))
+                    continue;
+                DRAW(m.cur, *p);
+            }
+            if (!*p)
+                break;
+            for (; *p == '\n' || *p == '\r'; p++)
+                if (*p == '\n') {
+                    if (fill)
+                        fill_rect(f, t->bits, x > C[0] ? x : C[0], y > C[1] ? y : C[1], C[2], lb < C[3] ? lb : C[3], t->cb);
+                    NEWLINE(m.cur);
+                }
+        }
+    } else {
+        while (*p && y < C[3]) {
+            if (markup(&m, &p)) {
+                p++;
+                continue;
+            }
+            FontSlot *s = m.cur;
+            uint8_t c = *p;
+            if (c != '\n' && c != '\r' && !GLYPH_OK(s, c))
+                break;
+            lb = y + s->height;
+            if (c == '\n') {
+                if (fill)
+                    fill_rect(f, t->bits, x > C[0] ? x : C[0], y > C[1] ? y : C[1], C[2], lb < C[3] ? lb : C[3], t->cb);
+                NEWLINE(s);
+            } else if (c != '\r') {
+                DRAW(s, c);
+            }
+            p++;
+        }
+    }
+    if (fill && y < C[3]) {
+        if (!*p) {
+            fill_rect(f, t->bits, x > C[0] ? x : C[0], y > C[1] ? y : C[1], C[2], lb < C[3] ? lb : C[3], t->cb);
+            y = lb;
+        }
+        fill_rect(f, t->bits, C[0], y > C[1] ? y : C[1], C[2], C[3], t->cb);
+    }
+#undef GLYPH_OK
+#undef DRAW
+#undef NEWLINE
     return 0;
 }

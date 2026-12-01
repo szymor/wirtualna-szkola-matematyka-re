@@ -95,7 +95,7 @@ PY
 else
     echo "   skipped (no build/wsm or no Wine screenshot)"
 fi
-echo "9. Glyph renderer against the glyphs the pages store (metrics of the free fallback fonts)"
+echo "9. Glyph renderer against the glyphs the pages store (Arial and Times New Roman widths must agree)"
 if [ -x "$root/build/wsm-tool" ]; then
     "$root/build/wsm-tool" fontcheck "$img" > "$tmp/fc.out" 2>&1 || true
     tot=$(tail -1 "$tmp/fc.out")
@@ -129,5 +129,36 @@ if [ -x "$root/build/wsm" ]; then
     fi
 else
     echo "   skipped (no build/wsm)"
+fi
+echo "11. Engine: every page opened and run for 15 s (page survey)"
+if [ -x "$root/build/wsm-tool" ]; then
+    "$root/build/wsm-tool" survey "$img" 15 > "$tmp/survey.out" 2>&1 && rc=0 || rc=$?
+    sum=$(grep 'pages surveyed' "$tmp/survey.out")
+    if [ $rc = 0 ] && [ -n "$sum" ]; then
+        echo "   ok ($sum)"
+    else
+        echo "   DIFFERENT: $sum"; grep ERROR "$tmp/survey.out" | head -20; fail=1
+    fi
+else
+    echo "   skipped (no build/wsm-tool)"
+fi
+echo "12. Engine: PAGE14 (TextHolder text) against the Wine screenshot (both started at the page)"
+if [ -x "$root/build/wsm" ] && [ -f "$root/shots/page14-008s.png" ]; then
+    mkdir -p "$tmp/p14"
+    "$root/build/wsm" --headless "$img" --out "$tmp/p14" --goto PAGE14.bdf --until 8 --every 8 --mouse 400 300 > /dev/null 2>&1 || true
+    if python3 -I - "$tmp/p14/t-008s.bmp" "$root/shots/page14-008s.png" > "$tmp/p14.out" <<'PY'
+import sys
+from PIL import Image, ImageChops
+a = Image.open(sys.argv[1]).convert('RGB')
+b = Image.open(sys.argv[2]).convert('RGB').crop((0, 0, 640, 480))
+d = ImageChops.difference(a, b).convert('L')
+d.paste(0, (385, 285, 420, 320))  # the pointer
+n = sum(1 for v in d.get_flattened_data() if v)
+print(n)
+sys.exit(1 if n else 0)
+PY
+    then echo "   ok (identical outside the pointer)"; else echo "   DIFFERENT: $(cat "$tmp/p14.out") pixels"; fail=1; fi
+else
+    echo "   skipped (no build/wsm or no Wine screenshot: WSM_FIRST_PAGE=PAGE14.bdf tools/wine/run.sh 8)"
 fi
 [ $fail = 0 ] && echo "ALL OK" || { echo "FAILURES"; exit 1; }

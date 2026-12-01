@@ -26,7 +26,7 @@
 #define HOUSEKEEPING_MS 100 /* view timer id 1 [code 0x40c17b] */
 #define MOUSE_STOP_MS 500   /* [code 0x40db50] */
 
-enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO, CL_HOTSPOT, CL_SOUND, CL_EDIT };
+enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO, CL_HOTSPOT, CL_SOUND, CL_EDIT, CL_TEXT };
 
 /* VideoHolder movie in its MCI window [VideoHolder.dll 0x10003c70, 0x10003b90]. */
 typedef struct {
@@ -194,6 +194,8 @@ static int cls_of(const BdfComponent *c)
         return CL_SOUND;
     if (strcmp(c->cls, "EditBox") == 0)
         return CL_EDIT;
+    if (strcmp(c->cls, "TextHolder") == 0)
+        return CL_TEXT;
     return CL_OTHER;
 }
 
@@ -235,6 +237,10 @@ static void build_comps(Engine *e, Comp *list, size_t *n, const BdfPage *src, in
             rc = tvideo_create(c);
         else if (c->cls == CL_EDIT)
             rc = edit_create(e, c);
+        else if (c->cls == CL_TEXT)
+            rc = text_create(e, c);
+        else if (c->cls == CL_OTHER)
+            elog(e, "no runtime yet for class %s (%s)", c->bc->cls, c->bc->name);
         if (rc != 0)
             elog(e, "%s: cannot create component", c->bc->name);
     }
@@ -1291,7 +1297,9 @@ Engine *engine_new(Vfs *vfs, const EngineHost *host, uint32_t seed, char *err, s
     return e;
 }
 
-int engine_start(Engine *e, uint64_t now)
+int engine_start(Engine *e, uint64_t now) { return engine_start_at(e, now, NULL); }
+
+int engine_start_at(Engine *e, uint64_t now, const char *page)
 {
     size_t len;
     char err[256];
@@ -1311,7 +1319,7 @@ int engine_start(Engine *e, uint64_t now)
         fail(e, "START.PRJ: %s", interp_error(e->in));
         return -1;
     }
-    open_page(e, e->prj.first_page);
+    open_page(e, page ? page : e->prj.first_page);
     return e->finished && e->err[0] ? -1 : 0;
 }
 

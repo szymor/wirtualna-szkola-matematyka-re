@@ -1229,5 +1229,18 @@ int edit_create(Engine *e, Comp *c)
         st->box[st->nbox++] = b;
     }
     st->nstored = st->nbox;
+    /* features the data asks for that are not ported yet (the page survey lists them) */
+    int mov = 0, drag = 0;
+    for (int i = 0; i < st->nbox; i++)
+        for (int s = 0; s < 10; s++) {
+            mov |= stype(st->box[i], s) == 1;
+            drag |= sty(st->box[i], s, 0x14) != 0;
+        }
+    if (st->kbd_on)
+        engine_log(e, "EditBox: on-screen keyboard not ported");
+    if (mov)
+        engine_log(e, "EditBox: movable segments not ported");
+    if (drag)
+        engine_log(e, "EditBox: letter dragging not ported");
     return 0;
 }

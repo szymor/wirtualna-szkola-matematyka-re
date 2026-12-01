@@ -128,9 +128,18 @@ typedef struct {
     BdfFont *fonts[BDF_FONT_SLOTS]; /* NULL = empty slot */
 } BdfEdit;
 
-/* TextHolder data [code TextHolder 0x100075a0]: so far only its fonts. */
+/* TextHolder item [code TextHolder 0x10007180]: 0xc4-byte record and its text (CP1250). */
+typedef struct {
+    const uint8_t *rec;
+    const uint8_t *text;
+    uint32_t text_len;
+} BdfTextItem;
+
+/* TextHolder data [code TextHolder 0x100075a0]: items and fonts. */
 typedef struct {
     uint32_t comp;
+    BdfTextItem *items;
+    uint32_t nitems;
     BdfFont *fonts[BDF_FONT_SLOTS];
 } BdfText;
 

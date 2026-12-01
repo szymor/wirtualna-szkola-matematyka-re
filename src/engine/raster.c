@@ -4,7 +4,8 @@
  * fonts first and metric-compatible free fonts after them; glyphs are hinted and monochrome
  * like Windows 95 GDI text (TrueType interpreter v35, device advances from hdmx, ascent and
  * descent from VDMX when the font has one, as Wine does). Bold that the file does not have is
- * simulated by drawing the glyph twice, one pixel apart, with a one pixel wider advance. */
+ * simulated by drawing the glyph twice, one pixel apart; the text extent grows by 2 pixels (the
+ * widths of all simulated-bold Arial Black glyphs the pages store, sizes 24-48). */
 #include "engine/raster.h"
 
 #include "util/cp1250.h"
@@ -91,6 +92,10 @@ static int nocase_eq(const char *a, const char *b)
 #include FT_TRUETYPE_TABLES_H
 #include FT_TRUETYPE_TAGS_H
 
+#ifndef _WIN32
+#include <dirent.h>
+#endif
+
 #define MAX_DIRS 12
 #define MAX_FACES 24
 
@@ -158,18 +163,42 @@ void raster_free(Raster *r)
     free(r);
 }
 
+/* The file's name in dir as it is spelt there (font packages use Arial.TTF, ARIAL.TTF, arial.ttf);
+ * Windows file names are case-insensitive anyway. */
+static int find_file(const char *dir, const char *file, char *path, size_t n)
+{
+#ifdef _WIN32
+    snprintf(path, n, "%s/%s", dir, file);
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+        return 0;
+    fclose(fp);
+    return 1;
+#else
+    DIR *d = opendir(dir);
+    if (!d)
+        return 0;
+    struct dirent *de;
+    int found = 0;
+    while (!found && (de = readdir(d)) != NULL)
+        if (nocase_eq(de->d_name, file)) {
+            snprintf(path, n, "%s/%s", dir, de->d_name);
+            found = 1;
+        }
+    closedir(d);
+    return found;
+#endif
+}
+
 static int open_face(Raster *r, const char *file)
 {
     for (int d = 0; d < r->ndirs; d++) {
         char path[600];
-        snprintf(path, sizeof path, "%s/%s", r->dirs[d], file);
+        if (!find_file(r->dirs[d], file, path, sizeof path))
+            continue;
         for (int i = 0; i < r->nfaces; i++)
             if (strcmp(r->faces[i].path, path) == 0)
                 return i;
-        FILE *fp = fopen(path, "rb");
-        if (!fp)
-            continue;
-        fclose(fp);
         if (r->nfaces >= MAX_FACES)
             return -1;
         FT_Face face;
@@ -185,26 +214,7 @@ static int open_face(Raster *r, const char *file)
     return -1;
 }
 
-/* Upper/lower spellings tried for a file name (Windows CDs use upper case). */
-static int open_any(Raster *r, const char *file)
-{
-    if (!file)
-        return -1;
-    char v[2][64];
-    size_t n = strlen(file);
-    if (n >= sizeof v[0])
-        return -1;
-    for (size_t i = 0; i <= n; i++) {
-        v[0][i] = (char)tolower((unsigned char)file[i]);
-        v[1][i] = (char)toupper((unsigned char)file[i]);
-    }
-    int k = open_face(r, file);
-    if (k < 0)
-        k = open_face(r, v[0]);
-    if (k < 0)
-        k = open_face(r, v[1]);
-    return k;
-}
+static int open_any(Raster *r, const char *file) { return file ? open_face(r, file) : -1; }
 
 static Pick *pick(Raster *r, const RasterFont *f)
 {
@@ -360,7 +370,7 @@ int raster_extent(Raster *r, const RasterFont *f, uint8_t ch, int32_t *cx, int32
     FT_GlyphSlot g = load(r, f, ch, &p, &asc, &desc);
     if (!g)
         return -1;
-    *cx = (int32_t)((g->advance.x + 32) >> 6) + (p->fake_bold ? 1 : 0);
+    *cx = (int32_t)((g->advance.x + 32) >> 6) + (p->fake_bold ? 2 : 0);
     *cy = asc + desc;
     return 0;
 }

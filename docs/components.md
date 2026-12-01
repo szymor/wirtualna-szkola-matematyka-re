@@ -242,10 +242,15 @@ select 0x10003a00, +0x50 draw character 0x10003af0.
   player's own Windows fonts (times/arial/ariblk/arialn…) wherever found, then Liberation
   Serif/Sans/Sans Narrow; Arial Black has no free equivalent (Liberation Sans Bold stands in).
   `wsm-tool fontcheck` re-renders the 2 217 glyphs the pages store (GDI output of the real fonts)
-  and compares: with Liberation every Arial and Times New Roman **width** agrees (806 of 806); the
-  bitmaps differ (other outlines/hinting) and match only with the real fonts. A runtime glyph whose
-  cell height differs from the slot's is cut/padded to it (the original would read stored glyphs
-  with the new height).
+  and compares (only the pixels inside the glyph width: the stored rows' padding holds leftovers).
+  With Liberation every Arial and Times New Roman width agrees (806 of 806), bitmaps do not. With
+  the real Windows fonts (core-fonts package): **2 171 widths agree (97.9 %; the rest are Arial
+  Narrow, not in that package) and 1 059 bitmaps are identical (47.8 %)**; the other bitmaps differ
+  by single pixels (FreeType's monochrome rasteriser is not Microsoft's; the v35 and v40
+  interpreters give the same result). Simulated bold (Arial Black at weight 700): drawn twice one
+  pixel apart, text extent + 2 (all stored widths agree). A runtime glyph whose cell height differs
+  from the slot's is cut/padded to it (the original would read stored glyphs with the new height).
+  Font file names are matched case-insensitively (`Arial.TTF`, `ARIAL.TTF`, `arial.ttf`).
 
 ## EditBox **[EditBox.dll]**
 
@@ -293,16 +298,49 @@ under the point [0x10004b80]; on a segment: `ClickOnText(id, segment count)`, th
 to the field's start, or under the pointer when the same field is clicked again; elsewhere in the
 box: `ClickOnText` and `SetFocus(id, 0)` unless the box already has the focus.
 
-**Not ported yet**: movable segments (type 1: drag between boxes, draw 0x10002830), dragging
-single letters (style +0x14), the on-screen keyboard (data +0x158/+0x168: keys as glyphs at
+**Not ported yet** (logged when the data asks for them): movable segments (type 1: drag between
+boxes, draw 0x10002830), dragging single letters (style +0x14; 5 pages), the on-screen keyboard (data +0x158/+0x168: keys as glyphs at
 positions, drawn by the box draw), stored boxes' Serialize details, the editor mode.
 
 PAGE3 (player name): seven boxes `Create(190, 216 + 36 i, 185, 34, 3, &id, 1, 20)`, Times New
 Roman −19 outline font. Typing, Enter → PAGE4 → PAGE5 runs as in the original (the user data
 file is byte-identical to Wine's; `check.sh` step 10).
 
+## TextHolder **[TextHolder.dll]**
+
+Host table 0x10011eb8 (+0x20 depth range 0x10006660, +0x24 draw 0x10006720, +0x3c activate
+0x10006ef0, +0x44 Serialize 0x100075a0, +0x48 button down 0x10007c90, +0x4c button up 0x100086c0,
++0x54 mouse move 0x100086d0, +0x58 leave 0x10008a90, +0x6c hit rectangle 0x10006580); methods
+0x10011e64 (21: ShowText 0x10008ca0, HideText 0x10008cf0, SetText 0x10008d40, SetTextColor
+0x10008e40, StartScroll … DisableMouse). Events: `ClickOnText`, `EndOfSynchroText`, `PlayMark`,
+`ScrollTextUp/Down`, `EndScrollText`, `MouseMoveIn`, `MouseMoveOut`. Scripts use only `SetText`
+(39 pages), `SetTextColor`, `ShowText`, `HideText` and the click/hover events.
+
+**Item** (0xc4 bytes, 192 on the disc): +0x00 x, y, w, h, +0x10 depth, +0x14 font slot, +0x18
+selected `/` segment, +0x1c second font slot, +0x20 its blit mode, +0x24/+0x25 its colours, +0x28
+rectangle, +0x38/+0x39 colours a/b, +0x48 initially visible, +0x4c visible, +0x50 lines centred,
++0x54 background filled, +0x58 blit mode (1 on the whole disc: ink in colour a), +0x60/+0x64 text
+offsets y/x, +0x68 text height less one line, +0x6c text width, +0x70 sound of a synchronised
+reading, +0x74 scroll zones, +0x8c takes the mouse. Texts on the disc are plain (labels, digits).
+
+- **Activate**: visibility from +0x48, mouse on. `SetText` stores the text and measures it
+  (FontControl +0x3c: advance + spacing per character, lines by `\n`, an empty line +0xc24 high);
+  `SetTextColor(id, c)` sets colour a; `ShowText`/`HideText` the visibility.
+- **Draw** = FontControl's text drawing +0x40 [0x10002d00] in the item's rectangle (∩ clip):
+  pen at rectangle + offsets; glyphs at their cell width and height, advance + spacing (outline
+  fonts overlap by twice the outline; blit mode 4 keeps the neighbours' ink); centred mode measures
+  each line first (x = left + (width − line) / 2, truncated); a line break moves down by the cell
+  height (an empty line by +0xc24); markup `[`…`]` (second font), `/` (segments, the selected one in
+  the second font), doubled characters escape; with +0x54 the rest of the rectangle is filled with
+  colour b. An unrenderable glyph ends the text.
+- **Mouse**: a press on a visible item (from the last) fires `ClickOnText(i)`; the hover visits
+  every item under the pointer and fires `MouseMoveIn(i)` on a change; the leave call fires
+  `MouseMoveOut`.
+- Checked against Wine started at the page (`WSM_FIRST_PAGE`): PAGE14 identical, 14_6_1_1's
+  texts identical (`check.sh` step 12).
+- **Not ported** (logged): synchronised reading (sound marks), scrolling (2 pages), the editor.
+
 ## Not yet done
 
-TextHolder drawing (its fonts are read), RegionHolder, Panorama, MultiBmp, VirtualRealityHolder,
-SynchroText; TransparentVideoHolder mouse events; Sound.dll details; EditBox's movable segments,
-letter dragging and on-screen keyboard.
+RegionHolder, Panorama, MultiBmp, VirtualRealityHolder, SynchroText; TransparentVideoHolder mouse
+events; Sound.dll details; EditBox letter dragging; TextHolder scrolling.

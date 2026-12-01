@@ -15,7 +15,7 @@ These decide large parts of the plan (§"Decisions that belong to the project ow
 | D2 | Fidelity bar | **Pixel-identical** 640×480 output and exact behaviour (decided 2026-11-30); any later enhancement only as a switchable layer |
 | D3 | Language / libraries / build | **C17 + SDL3 + CMake** (decided 2026-11-30), vendored deps. Indeo 3 decoding: **a ready-made decoder, minimal LGPL libavcodec** (decided 2026-11-30); no own decoder. Until packaging, the build links the system's libavcodec/libavutil (optional, `WSM_WITH_AVCODEC`); the minimal vendored build comes with M7 (needs downloading FFmpeg sources) |
 | D4 | Licence of new code | **GPL-3.0-or-later** (decided 2026-11-30). Packaging/release process follows at M7; game data is never packaged |
-| D6 | Glyphs the pages lack (typed text) | The original renders them with GDI from Arial, Arial Black, Arial Narrow, Times New Roman. **FreeType renders them from the player's own Windows fonts when found, else from bundled metric-compatible free fonts** (Liberation; Arial Black has no free equivalent) (decided 2026-12-01). Optional dependency `WSM_WITH_FREETYPE`; the fallback fonts are taken from the system until packaging (M7) |
+| D6 | Glyphs the pages lack (typed text) | The original renders them with GDI from Arial, Arial Black, Arial Narrow, Times New Roman. **FreeType renders them from the player's own Windows fonts when found, else from bundled metric-compatible free fonts** (Liberation; Arial Black has no free equivalent) (decided 2026-12-01). Optional dependency `WSM_WITH_FREETYPE`; the fallback fonts are taken from the system until packaging (M7). The owner allowed downloading the FFmpeg (Indeo decoder) and Liberation sources for M7 (2026-12-01) |
 | D5 | Is the image a faithful copy of a pressed disc? | **No physical disc available** (2026-11-30): the ISO (remastered by "ISO Commander 2004") is the only source. It has one data track; missing CD audio tracks cannot be ruled out, but no file or script references any (M2 cross-check) |
 
 ## 1. What is on the disc (inventory, first pass)
@@ -209,7 +209,9 @@ Spec: [components.md](components.md).
    help path runs (robot video + speech + EndPlaySound).
 3. ✅ EditBox (from M6) with FontControl and the glyph renderer (D6): PAGE3 → PAGE4 → PAGE5 as in
    the original (`check.sh` steps 9–10).
-4. Next: the remaining classes (TextHolder drawing, RegionHolder, …) and a page-by-page oracle pass.
+4. ✅ TextHolder (FontControl text drawing): identical to Wine on PAGE14 and 14_6_1_1.
+5. Next: RegionHolder, Panorama, MultiBmp, VirtualRealityHolder, SynchroText; a page-by-page
+   oracle pass (the oracle can start at any page: `WSM_FIRST_PAGE`).
 - All component classes, groups, sprites with drag/drop and `InPlace`, transparent videos, timers
   (`SetTimer` — reproduce effective Win95 timer granularity, decision recorded), `Random` (MSVCRT `rand()`
   LCG; find seeding in EXE), DirectSound playback/mixing, panoramas, `WYDRUK` (printing → save PNG),
@@ -219,7 +221,7 @@ Spec: [components.md](components.md).
 ### M6 — Text, input widgets, cursors
 - ✅ `EditBox` (typing, focus, caret, mask, clicks, hover; movable segments, letter dragging and the
   on-screen keyboard still open), FontControl, runtime glyphs (D6), `WM_CHAR`.
-- `Text_Holder` drawing (fonts already read).
+- ✅ `Text_Holder` (scrolling and synchronised reading still open).
 - Cursors: from GRP bitmaps (`Kursor…`) selected by `SetCursor(n)` — drawn into the frame (§6 cursors).
 
 ### M7 — Polish and packaging
@@ -228,8 +230,11 @@ Spec: [components.md](components.md).
   licences of every bundled/linked component, and a notice that the content belongs to its owners.
 
 ### M8 — Regression harness
-- Named screens list, driver script (`--goto <page>`, click/wait-for-screen/shot), deterministic mode
-  (virtual clock, fixed seed), client-area comparison against Wine with masks, `tools/check`.
+- ✅ Page survey: `wsm-tool survey` opens all 250 pages in the engine (each in its own process) and
+  runs them on the virtual clock: errors, crashes, classes and methods not ported (`check.sh`
+  step 11); `wsm --headless --goto PAGE`.
+- Named screens list, driver script (click/wait-for-screen/shot), client-area comparison against
+  Wine with masks.
 
 ## 4. Dropped on purpose
 `START.EXE` launcher and INI lookup, InstallShield setup/uninstall, DirectX installer, the `DirS.exe`
@@ -246,13 +251,15 @@ decision recorded).
 | R2 | Indeo 3 (`V1–V9.AVI`): ffmpeg's decoder may not be bit-exact vs Intel's codec | Decided: link minimal LGPL libavcodec (D3). No Intel-codec reference available under Wine, so video areas are masked in regression; revisit only if a Windows VM with the original codec becomes available |
 | R3 | Transparent videos (4 206 script uses) | Format solved (M2, own RLE "Board Video File", two decoders agree). Remaining: playback timing and audio sync, to be checked against Wine recordings (M4/M5) |
 | R4 | Wine oracle gaps: no Indeo 3 codec (worked around with oracle-only re-encoded AVIs), videos invisible, stalls on 8-bit screens | Videos are masked in comparisons anyway; investigate W2 when the port's Video_Holder is built (M4); second oracle: Windows 95/98 in QEMU or 86Box with Intel's codec (needs a Windows image the owner provides) |
-| R5 | Runtime text/edit boxes need font metrics matching GDI | TextHolder text is fully covered by the stored glyphs. EditBox input needs glyphs rendered at run time (D6): with Liberation, widths match GDI's for Arial/Times (all 806 stored glyphs), bitmaps only with the real fonts; Arial Black/Narrow differ. SynchroText uses a `LOGFONTA` too |
+| R5 | Runtime text/edit boxes need font metrics matching GDI | TextHolder text is fully covered by the stored glyphs. EditBox input needs glyphs rendered at run time (D6): with the real fonts 97.9 % of the stored glyphs' widths and 47.8 % of their bitmaps match (the rest differ by single pixels: FreeType is not Microsoft's rasteriser); with Liberation, Arial/Times widths match. SynchroText uses a `LOGFONTA` too |
 | R6 | The ISO may be a remaster missing tracks or files | No physical disc (D5). Every reference resolves (M2); no CD-audio use found in the code or scripts so far — re-check when the engine (MCI calls) is traced |
 | R7 | Large media (484 MB BDF) | Desktop only (D1): files are read whole into memory on demand, the image is never loaded whole |
 
 ## 6. Immediate next steps
-1. PAGE4 onwards: TextHolder drawing, the remaining classes, EditBox's movable segments and
-   on-screen keyboard where pages use them.
+1. By the page survey (2026-12-01; 250 pages, no errors or crashes when opened), TextHolder done:
+   RegionHolder (24 pages), Panorama (16), MultiBmp (12), VirtualRealityHolder (10), SynchroText
+   (9), EditBox letter dragging (5), TextHolder scrolling (2). The survey sees what pages do when opened and in
+   15 s of timers; methods called only from event handlers show up as those classes are ported.
 2. libavcodec: vendor a minimal LGPL build (Indeo 3 decoder only; the AVI reader is our own) at
    packaging (M7); until then the system library is used.
 3. Write `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox); early MinGW cross build.

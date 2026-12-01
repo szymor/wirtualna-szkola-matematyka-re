@@ -37,6 +37,7 @@ add_library(wsmcore STATIC
     src/engine/font.c
     src/engine/raster.c
     src/engine/comp_edit.c
+    src/engine/comp_text.c
     src/util/cp1250.c
 )
 target_include_directories(wsmcore PUBLIC src)

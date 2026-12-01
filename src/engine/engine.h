@@ -40,6 +40,9 @@ void engine_free(Engine *e);
 
 /* Loads START.PRJ, runs it, opens the first page. 0 on success. */
 int engine_start(Engine *e, uint64_t now_ms);
+/* The same, opening `page` (a DATA file name, e.g. "PAGE5.BDF") instead of the project's first
+ * page (port addition for tests and the page survey; NULL = the first page). */
+int engine_start_at(Engine *e, uint64_t now_ms, const char *page);
 /* Advances timers (100 ms housekeeping, script timer), fades, the movie, mouse-stop timeout. */
 void engine_update(Engine *e, uint64_t now_ms);
 /* Mouse in page coordinates (EM_*); keys as Windows virtual-key codes. */

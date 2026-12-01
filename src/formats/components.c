@@ -370,6 +370,12 @@ static void text_holder(Reader *r, BdfPage *pg, Dump *d)
     version(r, d);
     uint32_t n = count(r, rd_u32(r), 0xc4);
     blob(r, d, "b148", 0, 4);
+    BdfText *t = grow((void **)&pg->texts, &pg->ntexts, sizeof *t);
+    if (!t) {
+        rd_fail(r, "out of memory");
+        return;
+    }
+    t->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
     d_open(d, "items", 0);
     for (uint32_t i = 0; i < n && rd_ok(r); i++) {
         d_open(d, NULL, i);
@@ -384,16 +390,25 @@ static void text_holder(Reader *r, BdfPage *pg, Dump *d)
             if (!inline_snd)
                 cstr(r, d, "sub_name", 0);
         }
-        cstr(r, d, "text", 0);
+        uint32_t tl;
+        const uint8_t *txt = rd_cstring(r, &tl);
+        if (rd_ok(r))
+            d_bytes(d, "text", 0, txt, tl);
+        if (rec && rd_ok(r)) {
+            size_t nb = t->nitems;
+            BdfTextItem *it = grow((void **)&t->items, &nb, sizeof *it);
+            if (!it) {
+                rd_fail(r, "out of memory");
+            } else {
+                it->rec = rec;
+                it->text = txt;
+                it->text_len = tl;
+                t->nitems = (uint32_t)nb;
+            }
+        }
         d_close(d);
     }
     d_close(d);
-    BdfText *t = grow((void **)&pg->texts, &pg->ntexts, sizeof *t);
-    if (!t) {
-        rd_fail(r, "out of memory");
-        return;
-    }
-    t->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
     font_control(r, d, t->fonts);
 }
 

@@ -86,7 +86,7 @@ from the highest depth down, page components first; the taker gets the key up +0
 [0x40eec0] (`engine_char`) runs `OnKeyDown(char)` and the same component pass, then forgets the
 remembered key, so a typed letter's release fires no second `OnKeyDown`. The front end sends SDL
 text input as CP1250 characters and adds the characters Windows makes for Backspace, Tab, Enter and
-Esc. Headless: `--type S TEXT` (key down, character, key up per letter, 150 ms apart; `\n` Enter,
+Esc. Headless: `--goto PAGE` starts at a page after `START.PRJ` (port addition), `--type S TEXT` (key down, character, key up per letter, 150 ms apart; `\n` Enter,
 `\b` Backspace) and `--key S VK`.
 
 ## Status (M4, 2026-11-30)

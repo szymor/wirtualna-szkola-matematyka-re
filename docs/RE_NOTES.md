@@ -173,6 +173,9 @@ the 640×480 top-left of the desktop, no window frame. This matches the `PAGE1` 
   (0x10001c00); blits 0x10008600. `WM_CHAR` handler of the view 0x40eec0 (component pass +0x64).
   Many vtable targets were not functions in Ghidra; objdump -d -M intel of the DLL reads them
   linearly (jump tables after functions need the byte table decoded by hand).
+- TextHolder (components.md): host table 0x10011eb8, methods 0x10011e64; drawing is FontControl's
+  +0x40 0x10002d00 (measure +0x3c 0x10002c10). The oracle can start at any page:
+  `WSM_FIRST_PAGE=NAME tools/wine/run.sh` swaps in a START.PRJ copy with another first page.
 - The constructor of the script object calls `srand(time(0))` **[guess: MSVCRT imports at
   0x43d100/0x43d0fc, to be confirmed with the `Random` built-in]**.
 

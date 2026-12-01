@@ -10,7 +10,12 @@
  *   wsm-tool scriptrun DISC [PAGE]       dry run of the scripts with a stub engine: START.PRJ, then per
  *                                        page OnOpenPage and every other page/component handler
  *   wsm-tool fontcheck DISC [FONTDIR]    renders the glyphs the pages store (GDI output of the real
- *                                        fonts) with the port's glyph renderer and compares them */
+ *                                        fonts) with the port's glyph renderer and compares them
+ *   wsm-tool survey DISC [SECONDS [PAGE]] opens every page in the engine (after START.PRJ) and runs
+ *                                        it for SECONDS (default 15) on a virtual clock: script
+ *                                        errors, crashes, component classes and methods the port
+ *                                        lacks, pages it moves on to by itself */
+#include "engine/engine.h"
 #include "engine/font.h"
 #include "formats/bdf.h"
 #include "formats/bvf.h"
@@ -24,6 +29,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifndef _WIN32
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 static Vfs *open_disc(const char *path)
 {
@@ -374,9 +384,11 @@ static void check_slot(const BdfFont *src, Raster *ra, FontStat *fs)
         if (!s->owned[g] || (uint32_t)s->width[g] != w0)
             continue;
         fs->widths++;
-        size_t n = ((w0 + 3) & ~3u) * (size_t)s->height;
-        if (memcmp(s->glyph[g], src->glyph[g], n) == 0)
-            fs->bitmaps++;
+        size_t stride = (w0 + 3) & ~3u; /* the row padding holds leftovers in the stored glyphs */
+        int same = 1;
+        for (int y = 0; same && y < s->height; y++)
+            same = memcmp(s->glyph[g] + (size_t)y * stride, src->glyph[g] + (size_t)y * stride, w0) == 0;
+        fs->bitmaps += (unsigned long)same;
     }
     fontctl_free(&fc);
 }
@@ -444,6 +456,167 @@ static int cmd_fontcheck(Vfs *v, const char *fontdir)
            g ? 100.0 * b / g : 0);
     raster_free(ra);
     return 0;
+}
+
+/* ------------------------------------------------------------------ survey ------------------ */
+
+typedef struct {
+    char line[48][100];
+    int n;
+    char pages[200];
+} SurveyLog;
+
+static void survey_log(void *ud, const char *msg)
+{
+    SurveyLog *l = ud;
+    if (strncmp(msg, "page ", 5) == 0) {
+        size_t k = strlen(l->pages);
+        snprintf(l->pages + k, sizeof l->pages - k, "%s%s", k ? " " : "", msg + 5);
+        return;
+    }
+    if (strncmp(msg, "font:", 5) == 0)
+        return;
+    for (int i = 0; i < l->n; i++)
+        if (strncmp(l->line[i], msg, sizeof l->line[0] - 1) == 0)
+            return;
+    if (l->n < 48)
+        snprintf(l->line[l->n++], sizeof l->line[0], "%s", msg);
+}
+
+/* One page: the report lines ("E text" error, "M text" message, "P pages") into out. */
+static void survey_page(Vfs *v, const char *page, unsigned secs, char *out, size_t outlen)
+{
+    SurveyLog lg;
+    memset(&lg, 0, sizeof lg);
+    const char *dirs[] = {"/usr/share/fonts/TTF", "/usr/share/fonts/liberation"};
+    EngineHost host = {&lg, NULL, NULL, survey_log, NULL, NULL, dirs, 2};
+    char err[256];
+    Engine *e = engine_new(v, &host, 1, err, sizeof err);
+    size_t k = 0;
+    if (!e) {
+        snprintf(out, outlen, "E %s\n", err);
+        return;
+    }
+    static uint8_t rgb[ENGINE_W * ENGINE_H * 3];
+    if (engine_start_at(e, 0, page) == 0) {
+        engine_mouse(e, EM_MOVE, 320, 240, 0);
+        for (uint64_t t = 0; t <= (uint64_t)secs * 1000 && !engine_finished(e); t += 10) {
+            engine_update(e, t);
+            if (t % 5000 == 0)
+                engine_render(e, rgb, ENGINE_W * 3);
+        }
+        engine_render(e, rgb, ENGINE_W * 3);
+    }
+    if (engine_error(e)[0])
+        k += (size_t)snprintf(out + k, outlen - k, "E %s\n", engine_error(e));
+    for (int i = 0; i < lg.n && k < outlen; i++)
+        k += (size_t)snprintf(out + k, outlen - k, "M %s\n", lg.line[i]);
+    if (k < outlen)
+        snprintf(out + k, outlen - k, "P %s\n", lg.pages);
+    engine_free(e);
+}
+
+typedef struct {
+    char text[100];
+    int pages;
+    char first[24];
+} Tally;
+
+static void tally(Tally *t, int *n, int max, const char *text, const char *page)
+{
+    for (int i = 0; i < *n; i++)
+        if (strcmp(t[i].text, text) == 0) {
+            t[i].pages++;
+            return;
+        }
+    if (*n < max) {
+        snprintf(t[*n].text, sizeof t[0].text, "%s", text);
+        snprintf(t[*n].first, sizeof t[0].first, "%s", page);
+        t[(*n)++].pages = 1;
+    }
+}
+
+static int tally_cmp(const void *a, const void *b)
+{
+    const Tally *x = a, *y = b;
+    return y->pages != x->pages ? y->pages - x->pages : strcmp(x->text, y->text);
+}
+
+static int cmd_survey(Vfs *v, unsigned secs, const char *only)
+{
+    static Tally t[512];
+    int nt = 0, pages = 0, bad = 0, crashes = 0;
+    for (size_t i = 0; i < vfs_count(v); i++) {
+        const char *name = vfs_name(v, i);
+        if (!is_page(name) || (only && strcmp(name + 5, only) != 0 && strcmp(name, only) != 0))
+            continue;
+        const char *page = name + 5; /* without DATA/ */
+        char out[8192] = "";
+        {
+            uint8_t *d;
+            size_t n;
+            char err[256];
+            int exe = 0;
+            if (vfs_read(v, name, &d, &n, err, sizeof err) == 0) {
+                exe = n >= 2 && d[0] == 'M' && d[1] == 'Z';
+                free(d);
+            }
+            if (exe)
+                continue; /* the CD check's executable under a page name (PAGE7A.BDF) */
+        }
+#ifndef _WIN32
+        int fd[2];
+        if (pipe(fd) != 0)
+            return 1;
+        fflush(stdout);
+        pid_t pid = fork();
+        if (pid == 0) {
+            close(fd[0]);
+            alarm(secs + 120);
+            survey_page(v, page, secs, out, sizeof out);
+            ssize_t w = write(fd[1], out, strlen(out));
+            (void)w;
+            _exit(0);
+        }
+        close(fd[1]);
+        size_t got = 0;
+        ssize_t r;
+        while (got + 1 < sizeof out && (r = read(fd[0], out + got, sizeof out - 1 - got)) > 0)
+            got += (size_t)r;
+        out[got] = 0;
+        close(fd[0]);
+        int status = 0;
+        waitpid(pid, &status, 0);
+        if (WIFSIGNALED(status)) {
+            size_t k = strlen(out);
+            snprintf(out + k, sizeof out - k, "E crashed (signal %d)\n", WTERMSIG(status));
+            crashes++;
+        }
+#else
+        survey_page(v, page, secs, out, sizeof out);
+#endif
+        pages++;
+        int has_err = strstr(out, "E ") == out || strstr(out, "\nE ") != NULL;
+        bad += has_err;
+        char shown[512] = "";
+        for (char *line = strtok(out, "\n"); line; line = strtok(NULL, "\n")) {
+            if (line[0] == 'P') {
+                snprintf(shown, sizeof shown, "%s", line + 2);
+                continue;
+            }
+            tally(t, &nt, 512, line, page);
+            if (line[0] == 'E')
+                printf("%-14s ERROR %s\n", page, line + 2);
+        }
+        if (only)
+            printf("%-14s pages: %s\n", page, shown);
+    }
+    qsort(t, (size_t)nt, sizeof t[0], tally_cmp);
+    printf("\n%d pages surveyed for %u s each: %d with errors (%d crashes)\n", pages, secs, bad, crashes);
+    printf("pages  first page      finding\n");
+    for (int i = 0; i < nt; i++)
+        printf("%5d  %-14s  %s %s\n", t[i].pages, t[i].first, t[i].text[0] == 'E' ? "ERROR" : "-", t[i].text + 2);
+    return bad ? 1 : 0;
 }
 
 /* ------------------------------------------------------------------ scriptrun --------------- */
@@ -871,7 +1044,8 @@ int main(int argc, char **argv)
 {
     if (argc < 3) {
         fprintf(stderr, "usage: wsm-tool ls|check DISC | dump DISC NAME | dumpall DISC OUTDIR | "
-                        "vfscmp IMAGE DIR | scriptrun DISC [PAGE] | fontcheck DISC [FONTDIR]\n");
+                        "vfscmp IMAGE DIR | scriptrun DISC [PAGE] | fontcheck DISC [FONTDIR] | "
+                        "survey DISC [SECONDS [PAGE]]\n");
         return 2;
     }
     Vfs *v = open_disc(argv[2]);
@@ -886,6 +1060,8 @@ int main(int argc, char **argv)
         rc = cmd_dump(v, argv[3]);
     else if (strcmp(argv[1], "dumpall") == 0 && argc == 4)
         rc = cmd_dumpall(v, argv[3]);
+    else if (strcmp(argv[1], "survey") == 0 && argc >= 3 && argc <= 5)
+        rc = cmd_survey(v, argc >= 4 ? (unsigned)atoi(argv[3]) : 15, argc == 5 ? argv[4] : NULL);
     else if (strcmp(argv[1], "fontcheck") == 0 && (argc == 3 || argc == 4))
         rc = cmd_fontcheck(v, argc == 4 ? argv[3] : NULL);
     else if (strcmp(argv[1], "scriptrun") == 0 && (argc == 3 || argc == 4))

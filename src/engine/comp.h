@@ -89,7 +89,8 @@ void tvideo_stop_voices(Engine *e, Comp *c);
 int sprite_create(Comp *c);
 int bitmap_create(Comp *c);
 int hotspot_create(Comp *c);
-extern const CompOps edit_ops;
+extern const CompOps edit_ops, text_ops;
 int edit_create(Engine *e, Comp *c);
+int text_create(Engine *e, Comp *c);
 
 #endif
