@@ -8,7 +8,10 @@
  *                                        START.PRJ, OUTDIR/<NAME>.bvf.txt with video frame/audio CRCs
  *   wsm-tool vfscmp IMAGE DIR            ISO back end vs directory back end: names, sizes, bytes
  *   wsm-tool scriptrun DISC [PAGE]       dry run of the scripts with a stub engine: START.PRJ, then per
- *                                        page OnOpenPage and every other page/component handler */
+ *                                        page OnOpenPage and every other page/component handler
+ *   wsm-tool fontcheck DISC [FONTDIR]    renders the glyphs the pages store (GDI output of the real
+ *                                        fonts) with the port's glyph renderer and compares them */
+#include "engine/font.h"
 #include "formats/bdf.h"
 #include "formats/bvf.h"
 #include "formats/grp.h"
@@ -338,6 +341,109 @@ static int cmd_vfscmp(Vfs *a, Vfs *b)
     }
     printf(diff ? "DIFFERENT\n" : "identical: %zu files\n", vfs_count(a));
     return diff;
+}
+
+/* ------------------------------------------------------------------ fontcheck --------------- */
+
+typedef struct {
+    char key[96];
+    unsigned long glyphs, widths, bitmaps, fonts;
+} FontStat;
+
+/* One font slot: its stored glyphs re-rendered from the LOGFONT (the space stays: it gives the
+ * background index), widths and pixels compared. */
+static void check_slot(const BdfFont *src, Raster *ra, FontStat *fs)
+{
+    BdfFont copy = *src;
+    for (int g = 0; g < 256; g++)
+        if (g != 0x20)
+            copy.glyph[g] = NULL;
+    BdfFont *fonts[BDF_FONT_SLOTS] = {&copy};
+    FontCtl fc;
+    fontctl_init(&fc, fonts, ra);
+    int32_t h, r[4] = {0, 0, 640, 480};
+    fontctl_select(&fc, 0, NULL, 0, 0, 0, r, &h);
+    FontSlot *s = fontctl_get(&fc, 0);
+    for (int g = 0; g < 256 && s; g++) {
+        if (g == 0x20 || !src->glyph[g])
+            continue;
+        uint32_t w0 = le16(src->rec + 0x800 + 4 * (size_t)g);
+        int32_t w;
+        fontctl_char(&fc, (uint32_t)g, 0, 0, &w);
+        fs->glyphs++;
+        if (!s->owned[g] || (uint32_t)s->width[g] != w0)
+            continue;
+        fs->widths++;
+        size_t n = ((w0 + 3) & ~3u) * (size_t)s->height;
+        if (memcmp(s->glyph[g], src->glyph[g], n) == 0)
+            fs->bitmaps++;
+    }
+    fontctl_free(&fc);
+}
+
+static int cmd_fontcheck(Vfs *v, const char *fontdir)
+{
+    const char *dirs[] = {fontdir, "/usr/share/fonts/TTF", "/usr/share/fonts/truetype/msttcorefonts",
+                          "/usr/share/fonts/liberation", "/usr/share/fonts/truetype/liberation",
+                          "/usr/share/fonts/truetype/liberation2"};
+    int first = fontdir ? 0 : 1;
+    Raster *ra = raster_new(dirs + first, (int)(sizeof dirs / sizeof dirs[0]) - first, NULL, NULL);
+    if (!ra) {
+        fprintf(stderr, "wsm-tool: no glyph renderer (built without FreeType?)\n");
+        return 1;
+    }
+    FontStat st[96];
+    size_t nst = 0;
+    for (size_t i = 0; i < vfs_count(v); i++) {
+        const char *name = vfs_name(v, i);
+        if (!is_page(name))
+            continue;
+        uint8_t *data;
+        size_t len;
+        char err[256];
+        BdfPage pg;
+        if (vfs_read(v, name, &data, &len, err, sizeof err) != 0)
+            continue;
+        if (bdf_parse(data, len, &pg, NULL, err, sizeof err) != 0) {
+            free(data);
+            continue;
+        }
+        for (size_t k = 0; k < pg.nedits + pg.ntexts; k++) {
+            BdfFont *const *fonts = k < pg.nedits ? pg.edits[k].fonts : pg.texts[k - pg.nedits].fonts;
+            for (int j = 0; j < BDF_FONT_SLOTS; j++) {
+                if (!fonts[j])
+                    continue;
+                RasterFont lf;
+                raster_font_from_logfont(&lf, fonts[j]->rec + 0xc48);
+                char key[96];
+                snprintf(key, sizeof key, "%s %d w%d%s%s", lf.face, (int)lf.height, (int)lf.weight,
+                         le32(fonts[j]->rec + 0xc0c) ? " outline" : "", lf.italic ? " italic" : "");
+                size_t f = 0;
+                while (f < nst && strcmp(st[f].key, key) != 0)
+                    f++;
+                if (f == nst) {
+                    if (nst == sizeof st / sizeof st[0])
+                        continue;
+                    memset(&st[nst], 0, sizeof st[0]);
+                    snprintf(st[nst++].key, sizeof st[0].key, "%s", key);
+                }
+                st[f].fonts++;
+                check_slot(fonts[j], ra, &st[f]);
+            }
+        }
+        bdf_free(&pg);
+        free(data);
+    }
+    unsigned long g = 0, w = 0, b = 0;
+    for (size_t f = 0; f < nst; f++) {
+        printf("%-40s %4lu slots %6lu glyphs %6lu widths %6lu bitmaps   file %s\n", st[f].key, st[f].fonts,
+               st[f].glyphs, st[f].widths, st[f].bitmaps, "");
+        g += st[f].glyphs, w += st[f].widths, b += st[f].bitmaps;
+    }
+    printf("total: %lu glyphs, %lu same width (%.1f%%), %lu same bitmap (%.1f%%)\n", g, w, g ? 100.0 * w / g : 0, b,
+           g ? 100.0 * b / g : 0);
+    raster_free(ra);
+    return 0;
 }
 
 /* ------------------------------------------------------------------ scriptrun --------------- */
@@ -765,7 +871,7 @@ int main(int argc, char **argv)
 {
     if (argc < 3) {
         fprintf(stderr, "usage: wsm-tool ls|check DISC | dump DISC NAME | dumpall DISC OUTDIR | "
-                        "vfscmp IMAGE DIR | scriptrun DISC [PAGE]\n");
+                        "vfscmp IMAGE DIR | scriptrun DISC [PAGE] | fontcheck DISC [FONTDIR]\n");
         return 2;
     }
     Vfs *v = open_disc(argv[2]);
@@ -780,6 +886,8 @@ int main(int argc, char **argv)
         rc = cmd_dump(v, argv[3]);
     else if (strcmp(argv[1], "dumpall") == 0 && argc == 4)
         rc = cmd_dumpall(v, argv[3]);
+    else if (strcmp(argv[1], "fontcheck") == 0 && (argc == 3 || argc == 4))
+        rc = cmd_fontcheck(v, argc == 4 ? argv[3] : NULL);
     else if (strcmp(argv[1], "scriptrun") == 0 && (argc == 3 || argc == 4))
         rc = cmd_scriptrun(v, argc == 4 ? argv[3] : NULL);
     else if (strcmp(argv[1], "vfscmp") == 0 && argc == 4) {

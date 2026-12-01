@@ -2,13 +2,15 @@
 # Run the original headless under Xvfb and take screenshots.
 #   tools/wine/run.sh [seconds=20] [WINEDEBUG channels, e.g. +file,+process]
 # Writes shots/run-<n>s.png every 2 s and traces/run.log (git-ignored). Needs tools/wine/setup.sh first.
+# WSM_XDO="T:xdotool args;T:..." runs xdotool at T seconds (even T), e.g. "100:type Ala;106:key Return".
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 secs=${1:-20}
 export WINEPREFIX="$root/wineprefix"
 export WINEDEBUG=${2:--all}
 export WINEDLLOVERRIDES="mscoree,mshtml="
-mkdir -p "$root/shots" "$root/traces"
+shots=${WSM_SHOTS:-$root/shots}
+mkdir -p "$shots" "$root/traces"
 disp=:${WSM_DISPLAY:-77}
 Xvfb "$disp" -screen 0 ${WSM_SCREEN:-800x600x24} -nolisten tcp >/dev/null 2>&1 &
 xpid=$!
@@ -20,6 +22,11 @@ timeout $((secs + 10)) wine explorer /desktop=wsm,${WSM_DESKTOP:-640x480} "C:\\W
 t=0
 while [ $t -lt "$secs" ]; do
     sleep 2; t=$((t + 2))
-    import -window root "$root/shots/run-$(printf %03d $t)s.png" 2>/dev/null || true
+    if [ -n "${WSM_XDO:-}" ]; then
+        echo "$WSM_XDO" | tr ';' '\n' | while IFS=: read -r at cmd; do
+            [ "$at" = "$t" ] && xdotool $cmd || true
+        done
+    fi
+    import -window root "$shots/run-$(printf %03d $t)s.png" 2>/dev/null || true
 done
 xwininfo -root -tree 2>/dev/null | grep -E '"[^"]+"' | head -20 || true

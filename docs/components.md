@@ -212,7 +212,97 @@ is `u32` name length, name, `u32` size of the rest, `u32` type (script type numb
 - Port: files in the user's data directory (`SDL_GetPrefPath`), in memory for headless runs
   unless `--save DIR`; same format as the original's.
 
+## FontControl **[FontControl.dll]**
+
+TextHolder and EditBox each own one (serialised after their data, [formats/bdf.md](formats/bdf.md)).
+Interface as EditBox calls it: +0x24 get slot 0x100027b0, +0x38 set surface 0x10002bc0, +0x4c
+select 0x10003a00, +0x50 draw character 0x10003af0.
+
+- **Slots**: 50; record +0x000 glyph pointers, +0x400 advance, +0x800 cell width, +0xc00 cell
+  height, +0xc04 background (transparent) index, +0xc08 blank glyphs, +0xc0c outline, +0xc10
+  outline colour, +0xc14 ink colour, +0xc18 outline width, +0xc1c extra spacing, +0xc20 outline at
+  every offset, +0xc28 glyphs follow, **+0xc48 `LOGFONTA`**.
+- **Select**(slot, bits, mode, colour a, colour b, rectangle, &height): glyph positions are relative
+  to the rectangle's top left and clipped to it (∩ surface); bits NULL = measure only. An outline
+  font forces mode 4 with colour a = its ink colour.
+- **Draw character**(c, x, y, &w): w = cell width + spacing. A glyph the page does not store is
+  **rendered on demand** [0x10001c00]: `CreateFontIndirectA` of the slot's LOGFONT, cell =
+  `GetTextExtentPoint32A` (+ 2 × outline width), `DrawTextA(DT_SINGLELINE)` white on black (outline
+  fonts: at the 4 or 8 offsets around the centre, or at every offset), `GetDIBits` to 8 bits; the
+  space's corner pixel is the background index, other pixels become the ink colour, or for outline
+  fonts the ring the outline colour and the centred copy the ink colour; the cell width and height
+  are updated. So typed text depends on GDI — see raster below.
+- **Blit modes** [0x10008600], source pixel s, key = background index: 0 opaque (s = key → colour b,
+  else colour a), 1 ink only (colour a), 2 background only (colour b), 3 transparent copy, 4
+  transparent copy that leaves pixels already in colour a alone — **except the last (width & 3)
+  pixels of each row**, which the loop copies unconditionally.
+- Port (`engine/font.c`, `engine/raster.c`, decision D6): FreeType draws the missing glyphs —
+  monochrome, hinted with the v35 TrueType interpreter (device advances from `hdmx`), ascent and
+  descent from `VDMX` when present, simulated bold drawn twice one pixel apart. Font files: the
+  player's own Windows fonts (times/arial/ariblk/arialn…) wherever found, then Liberation
+  Serif/Sans/Sans Narrow; Arial Black has no free equivalent (Liberation Sans Bold stands in).
+  `wsm-tool fontcheck` re-renders the 2 217 glyphs the pages store (GDI output of the real fonts)
+  and compares: with Liberation every Arial and Times New Roman **width** agrees (806 of 806); the
+  bitmaps differ (other outlines/hinting) and match only with the real fonts. A runtime glyph whose
+  cell height differs from the slot's is cut/padded to it (the original would read stored glyphs
+  with the new height).
+
+## EditBox **[EditBox.dll]**
+
+Host table 0x1000f778 (+0x20 depth range 0x10002750, +0x24 draw 0x10002c00, +0x3c activate
+0x10003d70, +0x44 Serialize 0x10003ee0, +0x48 button down 0x10005250, +0x4c button up 0x100058b0,
++0x54 mouse move 0x10006dd0, +0x58 leave 0x100071f0, +0x64 key down 0x100062a0); methods
+0x1000f740: `Create` 0x10007470, `SetText` 0x10007740, `SetMask` 0x10007860, `GetText` 0x10007940,
+`MoveTo` 0x10007a90, `Destroy` 0x10007b40, `SetFocus` 0x10007c50 (core 0x10004580). Events:
+`TextEqalMask(id)`, `ClickOnText(id, segment)`, `Enter(id)`, `MouseMoveIn(id)`, `MouseMoveOut(id)`.
+
+**Boxes** (0x288 bytes, up to 50): +0x00 field length of a script box, +0x08 rectangle, +0x18
+depth, +0x1c font slot, +0x20 ten **styles** of 0x34 bytes (+0x00 blit mode, +0x04/+0x05 colours,
++0x0c type: 0 static, 1 movable, 2 editable, +0x10 case: 1 lower, 2 upper, +0x14 letters can be
+dragged, +0x18 fixed cells, +0x1c frame colour, +0x20 cell width), +0x22c shown, +0x230 initial
+text, +0x234 text, +0x238 mask, +0x23c/+0x240 scroll, +0x244 mask compare ignores case.
+
+**Text markup**: `[d` starts a segment in style d, `]` returns to style 0, `[[`/`]]` are the
+brackets (the escape also swallows the next character). After an editable style's digit,
+`/l<n>` (field length, the field then occupies n cells: n spaces are drawn under it and the pen
+continues after them) and `/o` (overwrite), then a space. `Create(x, y, w, h, depth, &id,
+editable, maxlen)` makes `[0/l<maxlen> ]` with style 0 = the component's default style (data block
++0x114), type 2 if editable; ids are consecutive from the number of boxes. `SetText(id, s)` stores
+`[0/l<maxlen> s]` (or s), `GetText(id, buffer, n)` strips `[0/l<maxlen> ` and the last character
+for script boxes and writes **into the script's CString buffer** (the interpreter passes a CString
+variable given to a pointer parameter by reference). `SetText`/`SetMask` and inserting or deleting
+compare text and mask (`strcmp`, `_stricmp`) → `TextEqalMask`.
+
+**Focus** (`SetFocus(id, field)`, Tab, clicks): the box's markup is walked with the font metrics;
+the requested editable field [0x10004430] becomes the edit buffer (+0x1f4, its place +0x200/+0x204,
+the rest +0x220), the **caret goes to the field's start**, 2 pixels wide, one pixel shorter than
+the line at both ends, scrolled into view (right edge − 10). `SetFocus(-1)` ends editing. The caret
+blinks every **200 ms** (window "EBTimer Wnd", `SetTimer(200)`) and is drawn after the boxes on
+every level's pass in the caret colour (data byte +0x3c).
+
+**Keys** [0x100062a0], only for the focused box's depth level: Backspace, Delete, Left, Right,
+Home, End, Tab (next editable field), Enter (`Enter(id)` — not marked handled), printable
+characters by MSVCRT `isprint` in the "C" locale, i.e. **0x20–0x7e only** (Polish letters cannot be
+typed). The handler gets both virtual-key codes (key repeat/release pass) and WM_CHAR characters,
+so `#$%&'(.` arrive as End, Home, Left, Up, Right, Down, Delete. Case conversion by style +0x10.
+Insert mode; at the field length (`/l`) a character overwrites the one under the caret.
+
+**Mouse**: hover fires `MouseMoveIn` on entering a box (after releasing the previous hover) and
+`MouseMoveOut` from the leave call. A press [0x10005250] (boxes from the last) finds the segment
+under the point [0x10004b80]; on a segment: `ClickOnText(id, segment count)`, then the caret goes
+to the field's start, or under the pointer when the same field is clicked again; elsewhere in the
+box: `ClickOnText` and `SetFocus(id, 0)` unless the box already has the focus.
+
+**Not ported yet**: movable segments (type 1: drag between boxes, draw 0x10002830), dragging
+single letters (style +0x14), the on-screen keyboard (data +0x158/+0x168: keys as glyphs at
+positions, drawn by the box draw), stored boxes' Serialize details, the editor mode.
+
+PAGE3 (player name): seven boxes `Create(190, 216 + 36 i, 185, 34, 3, &id, 1, 20)`, Times New
+Roman −19 outline font. Typing, Enter → PAGE4 → PAGE5 runs as in the original (the user data
+file is byte-identical to Wine's; `check.sh` step 10).
+
 ## Not yet done
 
-EditBox and TextHolder (M6), RegionHolder, Panorama, MultiBmp, VirtualRealityHolder,
-SynchroText; TransparentVideoHolder mouse events; Sound.dll details.
+TextHolder drawing (its fonts are read), RegionHolder, Panorama, MultiBmp, VirtualRealityHolder,
+SynchroText; TransparentVideoHolder mouse events; Sound.dll details; EditBox's movable segments,
+letter dragging and on-screen keyboard.

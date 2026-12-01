@@ -566,7 +566,7 @@ static void sp_free(Comp *c)
 static int sp_hit_rect(Engine *e, Comp *c, const int32_t r[4], int depth);
 
 const CompOps sprite_ops = {sp_activate, sp_depth_range, sp_draw, sp_tick, sp_mouse_move, sp_mouse_leave,
-                            sp_button_down, sp_button_up, NULL, sp_hit_rect, sp_call, sp_free};
+                            sp_button_down, sp_button_up, NULL, sp_hit_rect, sp_call, sp_free, NULL, NULL};
 
 /* +0x6c [code 0x10006610]: visible sprites other than the one being moved. */
 static int sp_hit_rect(Engine *e, Comp *c, const int32_t r[4], int depth)

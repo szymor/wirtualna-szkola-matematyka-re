@@ -34,6 +34,10 @@ add_library(wsmcore STATIC
     src/engine/comp_tvideo.c
     src/engine/mixer.c
     src/engine/storage.c
+    src/engine/font.c
+    src/engine/raster.c
+    src/engine/comp_edit.c
+    src/util/cp1250.c
 )
 target_include_directories(wsmcore PUBLIC src)
 if(NOT MSVC)
@@ -54,6 +58,22 @@ if(WSM_WITH_AVCODEC)
         target_link_libraries(wsmcore PRIVATE PkgConfig::AVCODEC)
     else()
         message(WARNING "libavcodec not found: movies will play without picture")
+    endif()
+endif()
+
+# Glyphs the pages lack (typed text in edit boxes) through FreeType (FTL / GPLv2), decision D6.
+# Without it those glyphs are not drawn.
+option(WSM_WITH_FREETYPE "Render missing glyphs with FreeType" ON)
+if(WSM_WITH_FREETYPE)
+    find_package(PkgConfig)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(FREETYPE IMPORTED_TARGET freetype2)
+    endif()
+    if(FREETYPE_FOUND)
+        target_compile_definitions(wsmcore PRIVATE WSM_HAVE_FREETYPE)
+        target_link_libraries(wsmcore PRIVATE PkgConfig::FREETYPE)
+    else()
+        message(WARNING "FreeType not found: typed text will not be drawn")
     endif()
 endif()
 

@@ -4,6 +4,7 @@
 #include "engine/engine.h"
 
 #include "engine/comp.h"
+#include "engine/raster.h"
 #include "engine/storage.h"
 
 #include "formats/bdf.h"
@@ -25,7 +26,7 @@
 #define HOUSEKEEPING_MS 100 /* view timer id 1 [code 0x40c17b] */
 #define MOUSE_STOP_MS 500   /* [code 0x40db50] */
 
-enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO, CL_HOTSPOT, CL_SOUND };
+enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO, CL_HOTSPOT, CL_SOUND, CL_EDIT };
 
 /* VideoHolder movie in its MCI window [VideoHolder.dll 0x10003c70, 0x10003b90]. */
 typedef struct {
@@ -45,7 +46,7 @@ typedef struct {
 
 typedef struct {
     int kind, x, y;
-    int key, down;
+    int key, down; /* key: 1 key, 2 character (WM_CHAR) */
     uint32_t vk;
 } Input;
 
@@ -99,6 +100,7 @@ struct Engine {
     int mx, my;
     /* input state [code 0x40ed60, 0x40f000, 0x40db40] */
     uint32_t held_key;
+    Comp *key_taker; /* view +0xa8 */
     uint64_t move_deadline;
     int move_stopped;
     Movie mv;
@@ -107,6 +109,7 @@ struct Engine {
     char save_dir[512];
     int have_save_dir;
     int dsound;     /* DirectSound open (ReleaseDirectSound closes it) */
+    Raster *raster;
     int16_t audio_buf[2 * 8192];
     int finished;
     char err[320];
@@ -189,6 +192,8 @@ static int cls_of(const BdfComponent *c)
         return CL_HOTSPOT;
     if (strcmp(c->cls, "AudioHolder") == 0 || strcmp(c->cls, "Sound") == 0)
         return CL_SOUND;
+    if (strcmp(c->cls, "EditBox") == 0)
+        return CL_EDIT;
     return CL_OTHER;
 }
 
@@ -228,6 +233,8 @@ static void build_comps(Engine *e, Comp *list, size_t *n, const BdfPage *src, in
             rc = sound_create(c);
         else if (c->cls == CL_TVIDEO)
             rc = tvideo_create(c);
+        else if (c->cls == CL_EDIT)
+            rc = edit_create(e, c);
         if (rc != 0)
             elog(e, "%s: cannot create component", c->bc->name);
     }
@@ -877,21 +884,67 @@ static void do_mouse(Engine *e, int kind, int x, int y)
     }
 }
 
-/* Keys [code 0x40ed60 / 0x40f000]: OnKeyDown fires on auto-repeat and at release. */
+static int level_range(Engine *e, int *lo, int *hi);
+
+/* The component key pass [code 0x40ed60]: from the highest depth level down, page components
+ * before the group's; the first that takes the key is remembered for the key up. */
+static void comp_keys(Engine *e, uint32_t key)
+{
+    int lo, hi;
+    if (!e->loaded || !level_range(e, &lo, &hi))
+        return;
+    for (int level = hi; level >= lo; level--) {
+        Comp *lists[2] = {e->pcomps, e->gcomps};
+        size_t ns[2] = {e->npc, e->ngc};
+        for (int g = 0; g < 2; g++)
+            for (size_t i = 0; i < ns[g]; i++) {
+                Comp *c = &lists[g][i];
+                if (c->ops && c->ops->key_down && c->ops->key_down(e, c, key, level)) {
+                    e->key_taker = c;
+                    return;
+                }
+                if (e->finished)
+                    return;
+            }
+    }
+}
+
+/* Keys [code 0x40ed60 / 0x40f000]: OnKeyDown and the component pass on auto-repeat and at
+ * release; the component that took the key gets the key up. */
 static void do_key(Engine *e, int down, uint32_t vk)
 {
     int32_t arg = (int32_t)vk;
     if (down) {
-        if (e->held_key == vk)
+        e->key_taker = NULL;
+        if (e->held_key == vk) {
             page_event(e, EV_ONKEYDOWN, &arg, 1);
+            if (!e->finished)
+                comp_keys(e, vk);
+        }
         e->held_key = vk;
     } else {
         if (e->held_key) {
             page_event(e, EV_ONKEYDOWN, &arg, 1);
+            if (!e->finished)
+                comp_keys(e, vk);
             e->held_key = 0;
         }
         page_event(e, EV_ONKEYUP, &arg, 1);
+        Comp *t = e->key_taker;
+        if (t && !e->finished && t->ops && t->ops->key_up)
+            t->ops->key_up(e, t, vk);
     }
+}
+
+/* WM_CHAR [code 0x40eec0]: OnKeyDown with the character, the component pass, and the remembered
+ * key is forgotten (so a typed letter's key release fires no second OnKeyDown). */
+static void do_char(Engine *e, uint8_t ch)
+{
+    int32_t arg = ch;
+    page_event(e, EV_ONKEYDOWN, &arg, 1);
+    if (!e->finished)
+        comp_keys(e, ch);
+    e->held_key = 0;
 }
 
 static void replay_input(Engine *e)
@@ -901,7 +954,9 @@ static void replay_input(Engine *e)
     memcpy(q, e->queue, n * sizeof q[0]);
     e->nqueue = 0;
     for (size_t i = 0; i < n && !e->fade_active && !e->finished; i++) {
-        if (q[i].key)
+        if (q[i].key == 2)
+            do_char(e, (uint8_t)q[i].vk);
+        else if (q[i].key)
             do_key(e, q[i].down, q[i].vk);
         else
             do_mouse(e, q[i].kind, q[i].x, q[i].y);
@@ -937,6 +992,18 @@ void engine_key(Engine *e, int down, uint32_t vk, uint64_t now)
         return;
     }
     do_key(e, down, vk);
+}
+
+void engine_char(Engine *e, uint8_t ch, uint64_t now)
+{
+    engine_update(e, now);
+    if (e->finished)
+        return;
+    if (e->fade_active) {
+        enqueue(e, (Input){0, 0, 0, 2, 1, ch});
+        return;
+    }
+    do_char(e, ch);
 }
 
 /* ------------------------------------------------------------------ rendering ---------------- */
@@ -1160,6 +1227,23 @@ void engine_log(Engine *e, const char *fmt, ...)
     elog(e, "%s", buf);
 }
 
+void value_set_str(Value *v, const char *str)
+{
+    Var *r = v->ref;
+    if (!r || r->type != T_CSTRING || !r->strs)
+        return;
+    int32_t i = r->count && v->ref_index >= 0 && v->ref_index < r->count ? v->ref_index : 0;
+    size_t n = strlen(str);
+    char *p = malloc(n + 1);
+    if (!p)
+        return;
+    memcpy(p, str, n + 1);
+    free(r->strs[i]);
+    r->strs[i] = p;
+}
+
+Raster *engine_raster(Engine *e) { return e->raster; }
+
 void value_set_ref(Value *v, int32_t x)
 {
     Var *r = v->ref;
@@ -1195,6 +1279,8 @@ Engine *engine_new(Vfs *vfs, const EngineHost *host, uint32_t seed, char *err, s
     e->cursor = -1;
     e->screen_enabled = 1;
     e->dsound = 1;
+    if (host && host->nfont_dirs)
+        e->raster = raster_new(host->font_dirs, host->nfont_dirs, host->log, host->ud);
     ScriptHost sh = {e, host_builtin, host_component, host_rand, host_storage, host_close_page};
     e->in = interp_new(&sh);
     if (!e->in) {
@@ -1249,6 +1335,7 @@ void engine_free(Engine *e)
     if (e->have_prj)
         prj_free(&e->prj);
     free(e->prj_data);
+    raster_free(e->raster);
     free(e);
 }
 

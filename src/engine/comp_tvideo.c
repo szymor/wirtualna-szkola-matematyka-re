@@ -303,7 +303,7 @@ void tvideo_stop_voices(Engine *e, Comp *c)
 }
 
 const CompOps tvideo_ops = {tv_activate, tv_depth_range, tv_draw, tv_tick, NULL, NULL, NULL, NULL, NULL, NULL,
-                            tv_call, tv_free};
+                            tv_call, tv_free, NULL, NULL};
 
 int tvideo_create(Comp *c)
 {

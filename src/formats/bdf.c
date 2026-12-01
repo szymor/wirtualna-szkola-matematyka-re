@@ -343,6 +343,20 @@ void bdf_free(BdfPage *pg)
     free(pg->hotspots);
     free(pg->sounds);
     free(pg->sprites);
+    for (size_t i = 0; pg->edits && i < pg->nedits; i++) {
+        free(pg->edits[i].boxes);
+        for (int j = 0; j < BDF_FONT_SLOTS; j++)
+            free(pg->edits[i].fonts[j]);
+    }
+    free(pg->edits);
+    pg->edits = NULL;
+    pg->nedits = 0;
+    for (size_t i = 0; pg->texts && i < pg->ntexts; i++)
+        for (int j = 0; j < BDF_FONT_SLOTS; j++)
+            free(pg->texts[i].fonts[j]);
+    free(pg->texts);
+    pg->texts = NULL;
+    pg->ntexts = 0;
     pg->sprites = NULL;
     pg->nsprites = 0;
     pg->components = NULL;

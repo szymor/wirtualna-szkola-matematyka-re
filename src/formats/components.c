@@ -319,11 +319,12 @@ static void sound(Reader *r, BdfPage *pg, Dump *d)
     d_close(d);
 }
 
-/* FontControl.dll [code 0x10002930 save, 0x100029d1 load]: 50 slots of pre-rendered fonts. */
-static void font_control(Reader *r, Dump *d)
+/* FontControl.dll [code 0x10002930 save, 0x100029d1 load]: 50 font slots; stored glyphs are
+ * 8-bit bitmaps, the others are rendered on demand at run time. `out` may be NULL. */
+static void font_control(Reader *r, Dump *d, BdfFont **out)
 {
     d_open(d, "fonts", 0);
-    for (int i = 0; i < 50 && rd_ok(r); i++) {
+    for (int i = 0; i < BDF_FONT_SLOTS && rd_ok(r); i++) {
         if (!rd_u32(r)) {
             if (rd_ok(r))
                 d_none(d, NULL, i);
@@ -332,6 +333,15 @@ static void font_control(Reader *r, Dump *d)
         const uint8_t *rec = rd_bytes(r, 0xc84);
         if (!rec)
             break;
+        BdfFont *f = out ? calloc(1, sizeof *f) : NULL;
+        if (out && !f) {
+            rd_fail(r, "out of memory");
+            break;
+        }
+        if (f) {
+            f->rec = rec;
+            out[i] = f;
+        }
         d_open(d, NULL, i);
         d_bytes(d, "rec", 0, rec, 0xc84);
         d_open(d, "glyphs", 0);
@@ -343,7 +353,9 @@ static void font_control(Reader *r, Dump *d)
                 uint32_t w = le16(rec + 0x800 + 4 * (size_t)g);
                 char key[8];
                 snprintf(key, sizeof key, "%d", g);
-                blob(r, d, key, 0, (size_t)((w + 3) & ~3u) * height);
+                const uint8_t *px = blob(r, d, key, 0, (size_t)((w + 3) & ~3u) * height);
+                if (f)
+                    f->glyph[g] = px;
             }
         }
         d_close(d);
@@ -353,7 +365,7 @@ static void font_control(Reader *r, Dump *d)
 }
 
 /* TextHolder.dll [code 0x100075a0], item [code 0x10007180]. */
-static void text_holder(Reader *r, Dump *d)
+static void text_holder(Reader *r, BdfPage *pg, Dump *d)
 {
     version(r, d);
     uint32_t n = count(r, rd_u32(r), 0xc4);
@@ -376,35 +388,71 @@ static void text_holder(Reader *r, Dump *d)
         d_close(d);
     }
     d_close(d);
-    font_control(r, d);
+    BdfText *t = grow((void **)&pg->texts, &pg->ntexts, sizeof *t);
+    if (!t) {
+        rd_fail(r, "out of memory");
+        return;
+    }
+    t->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
+    font_control(r, d, t->fonts);
 }
 
 /* EditBox.dll [code 0x1000415a-0x10004408]. */
-static void edit_box(Reader *r, Dump *d)
+static void edit_box(Reader *r, BdfPage *pg, Dump *d)
 {
     version(r, d);
-    d_u32(d, "b3c", 0, rd_u8(r));
+    BdfEdit *e = grow((void **)&pg->edits, &pg->nedits, sizeof *e);
+    if (!e) {
+        rd_fail(r, "out of memory");
+        return;
+    }
+    e->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
+    e->caret_colour = rd_u8(r);
+    d_u32(d, "b3c", 0, e->caret_colour);
     uint32_t n = count(r, rd_u32(r), 0x28a);
     d_open(d, "boxes", 0);
     for (uint32_t i = 0; i < n && rd_ok(r); i++) {
         d_open(d, NULL, i);
-        blob(r, d, "rec", 0, 0x288);
-        cstr(r, d, "s230", 0);
-        cstr(r, d, "s238", 0);
+        BdfEditBoxRec b;
+        memset(&b, 0, sizeof b);
+        b.rec = blob(r, d, "rec", 0, 0x288);
+        b.s230 = rd_cstring(r, &b.s230_len);
+        if (rd_ok(r))
+            d_bytes(d, "s230", 0, b.s230, b.s230_len);
+        b.s238 = rd_cstring(r, &b.s238_len);
+        if (rd_ok(r))
+            d_bytes(d, "s238", 0, b.s238, b.s238_len);
+        if (rd_ok(r)) {
+            size_t nb = e->nboxes;
+            BdfEditBoxRec *o = grow((void **)&e->boxes, &nb, sizeof *o);
+            if (o) {
+                *o = b;
+                e->nboxes = (uint32_t)nb;
+            } else {
+                rd_fail(r, "out of memory");
+            }
+        }
         d_close(d);
     }
     d_close(d);
     const uint8_t *blk = blob(r, d, "blk158", 0, 0x74);
-    cstr(r, d, "s164", 0);
+    e->kbd = blk;
+    e->kbd_str = rd_cstring(r, &e->kbd_str_len);
+    if (rd_ok(r))
+        d_bytes(d, "s164", 0, e->kbd_str, e->kbd_str_len);
     uint32_t k = blk ? count(r, at32(blk, 0x14), 12) : 0;
+    e->keys = r->data + r->pos;
+    e->nkeys = k;
     d_open(d, "table168", 0);
     for (uint32_t i = 0; i < k && rd_ok(r); i++)
         blob(r, d, NULL, i, 12);
     d_close(d);
-    blob(r, d, "blk114", 0, 0x34);
-    d_u32(d, "u148", 0, rd_u32(r));
-    d_u32(d, "u14c", 0, rd_u32(r));
-    font_control(r, d);
+    e->style = blob(r, d, "blk114", 0, 0x34);
+    e->u148 = rd_u32(r);
+    d_u32(d, "u148", 0, e->u148);
+    e->u14c = rd_u32(r);
+    d_u32(d, "u14c", 0, e->u14c);
+    font_control(r, d, e->fonts);
 }
 
 /* TransparentVideoHolder.dll [code 0x10006e60]. */
@@ -666,8 +714,8 @@ int bdf_read_component(Reader *r, const uint8_t clsid[16], BdfPage *pg, Dump *d,
         case C_BITMAP: bitmap_holder(r, pg, d); break;
         case C_HOTSPOT: hotspot_holder(r, pg, d); break;
         case C_SOUND: sound(r, pg, d); break;
-        case C_TEXT: text_holder(r, d); break;
-        case C_EDIT: edit_box(r, d); break;
+        case C_TEXT: text_holder(r, pg, d); break;
+        case C_EDIT: edit_box(r, pg, d); break;
         case C_TVIDEO: transparent_video_holder(r, pg, d); break;
         case C_REGION: region_holder(r, d); break;
         case C_PANORAMA: panorama(r, d); break;

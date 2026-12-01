@@ -25,6 +25,10 @@ typedef struct {
     int (*rand)(void *ud);
     /* Directory for the user data files (CVarStorage), ending in a separator; NULL = in memory. */
     const char *save_dir;
+    /* Font directories searched for glyphs the pages lack (the player's own Windows fonts
+     * first, free fallbacks after; decision D6). */
+    const char *const *font_dirs;
+    int nfont_dirs;
 } EngineHost;
 
 enum { EM_MOVE, EM_LDOWN, EM_LUP, EM_LDBLCLK, EM_RDOWN, EM_RUP };
@@ -41,6 +45,9 @@ void engine_update(Engine *e, uint64_t now_ms);
 /* Mouse in page coordinates (EM_*); keys as Windows virtual-key codes. */
 void engine_mouse(Engine *e, int kind, int x, int y, uint64_t now_ms);
 void engine_key(Engine *e, int down, uint32_t vk, uint64_t now_ms);
+/* WM_CHAR: a CP1250 character (also 8 Backspace, 9 Tab, 13 Enter, 27 Esc), sent after the key
+ * down that produced it. */
+void engine_char(Engine *e, uint8_t ch, uint64_t now_ms);
 
 /* Renders the current screen as RGB24 (ENGINE_W x ENGINE_H, `pitch` bytes per row). */
 void engine_render(Engine *e, uint8_t *rgb, int pitch);

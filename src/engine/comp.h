@@ -34,6 +34,10 @@ typedef struct {
     /* Script method; returns 0 if the method is not implemented (the engine logs it). */
     int (*call)(Engine *e, Comp *c, const char *method, Value *args, int nargs);
     void (*free)(Comp *c);
+    /* +0x64 key down (a virtual-key code, or a character from WM_CHAR) at a depth level;
+     * 1 = handled. +0x68 key up, to the component that handled the key down. */
+    int (*key_down)(Engine *e, Comp *c, uint32_t key, int level);
+    void (*key_up)(Engine *e, Comp *c, uint32_t key);
 } CompOps;
 
 struct Comp {
@@ -66,6 +70,12 @@ void blit8(uint8_t *dst, int dx, int dy, const uint8_t *src, int sx, int w, int 
 
 /* Writes an int through a `&variable` argument (component methods that answer). */
 void value_set_ref(Value *v, int32_t x);
+/* Writes a string into a CString variable given as an argument (its buffer, in the original). */
+void value_set_str(Value *v, const char *s);
+
+/* The glyph renderer FontControl uses for glyphs the pages lack (raster.h); may be NULL. */
+typedef struct Raster Raster;
+Raster *engine_raster(Engine *e);
 
 /* MSVC _ftol of a float: truncation toward zero. */
 int32_t ftol32(float f);
@@ -79,5 +89,7 @@ void tvideo_stop_voices(Engine *e, Comp *c);
 int sprite_create(Comp *c);
 int bitmap_create(Comp *c);
 int hotspot_create(Comp *c);
+extern const CompOps edit_ops;
+int edit_create(Engine *e, Comp *c);
 
 #endif

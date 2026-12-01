@@ -166,6 +166,13 @@ the 640×480 top-left of the desktop, no window frame. This matches the `PAGE1` 
   0x100100a8; view host callbacks 0x433b98 (+0x0c invalidate, +0x10 hit test 0x40cfb0, +0x38
   release hover 0x40d3e0); CVarStorage backend 0x42bf90…0x42c9f0 (markers `[SectionOpen]`,
   `[SectionClose]`).
+- EditBox / FontControl (components.md): EditBox host table 0x1000f778, methods 0x1000f740; markup
+  walkers 0x10004580 (SetFocus), 0x10004b80 (hit test), 0x10002c00 (draw), segment take-over
+  0x10004430, keys 0x100062a0, caret timer window 0x10008ec0 → 0x10006260 (SetTimer 200 at
+  0x10002432). FontControl draw character 0x10003af0 renders missing glyphs with GDI
+  (0x10001c00); blits 0x10008600. `WM_CHAR` handler of the view 0x40eec0 (component pass +0x64).
+  Many vtable targets were not functions in Ghidra; objdump -d -M intel of the DLL reads them
+  linearly (jump tables after functions need the byte table decoded by hand).
 - The constructor of the script object calls `srand(time(0))` **[guess: MSVCRT imports at
   0x43d100/0x43d0fc, to be confirmed with the `Random` built-in]**.
 

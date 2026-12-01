@@ -1,10 +1,16 @@
 /* wsm: the player (engine front end).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- *   wsm DISC                     play; DISC = .iso image or extracted disc directory
- *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y] [--wav FILE] [--save DIR]...
+ *   wsm [--fonts DIR] DISC       play; DISC = .iso image or extracted disc directory
+ *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y]
+ *       [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR]...
  *                                run on a virtual clock without window or sound and save the
- *                                screen as DIR/t-XXXs.bmp every S seconds (regression shots)
+ *                                screen as DIR/t-XXXs.bmp every S seconds (regression shots);
+ *                                --type presses keys for TEXT from S on ("\n" Enter, "\b" Backspace)
+ *
+ * Fonts for glyphs the pages lack (typed text): DIR from --fonts, the "fonts" folder in the
+ * user data directory, then the system's font folders; the Windows fonts are preferred over
+ * the free metric-compatible ones wherever they are found (decision D6).
  *
  * The engine (src/engine) runs the original's document/view logic; this file only maps SDL to it:
  * the clock, mouse in page coordinates, keys as Windows virtual-key codes, movie sound, the frame.
@@ -14,6 +20,7 @@
 #include <SDL3/SDL_main.h>
 
 #include "engine/engine.h"
+#include "util/cp1250.h"
 #include "vfs/vfs.h"
 
 #include <stdio.h>
@@ -112,6 +119,61 @@ static uint32_t vk_of(SDL_Keycode k)
     }
 }
 
+/* Font directories: the given one, the user data folder's "fonts", the system's. */
+typedef struct {
+    char buf[16][512];
+    const char *ptr[16];
+    int n;
+} FontDirs;
+
+static void add_dir(FontDirs *d, const char *a, const char *b)
+{
+    if (!a || !a[0] || d->n >= 16)
+        return;
+    snprintf(d->buf[d->n], sizeof d->buf[0], "%s%s", a, b ? b : "");
+    d->ptr[d->n] = d->buf[d->n];
+    d->n++;
+}
+
+static void font_dirs(FontDirs *d, const char *user, const char *pref)
+{
+    d->n = 0;
+    add_dir(d, user, NULL);
+    add_dir(d, pref, "fonts");
+#ifdef _WIN32
+    add_dir(d, getenv("WINDIR"), "\\Fonts");
+#else
+    const char *home = getenv("HOME");
+    add_dir(d, home, "/.local/share/fonts");
+    add_dir(d, home, "/.fonts");
+    static const char *sys[] = {"/usr/share/fonts/TTF", "/usr/share/fonts/truetype/msttcorefonts",
+                                "/usr/share/fonts/msttcore", "/usr/share/fonts/liberation",
+                                "/usr/share/fonts/truetype/liberation", "/usr/share/fonts/liberation-fonts",
+                                "/usr/share/fonts/truetype/liberation2", "/usr/local/share/fonts"};
+    for (size_t i = 0; i < sizeof sys / sizeof sys[0]; i++)
+        add_dir(d, sys[i], NULL);
+#endif
+}
+
+/* UTF-8 text from SDL to WM_CHAR bytes (CP1250; characters it lacks are dropped). */
+static void send_text(Engine *e, const char *t, uint64_t now)
+{
+    const unsigned char *p = (const unsigned char *)t;
+    while (*p) {
+        uint32_t c = *p++;
+        int more = c >= 0xf0 ? 3 : c >= 0xe0 ? 2 : c >= 0xc0 ? 1 : 0;
+        c &= more == 3 ? 0x07 : more == 2 ? 0x0f : more == 1 ? 0x1f : 0x7f;
+        for (; more && (*p & 0xc0) == 0x80; more--)
+            c = c << 6 | (*p++ & 0x3f);
+        int b = ucs_to_cp1250(c);
+        if (b >= 0x20)
+            engine_char(e, (uint8_t)b, now);
+    }
+}
+
+/* Keys whose WM_CHAR SDL does not report as text: Backspace, Tab, Enter, Esc. */
+static int control_char(uint32_t vk) { return vk == 0x08 || vk == 0x09 || vk == 0x0d || vk == 0x1b ? (int)vk : 0; }
+
 static int save_bmp(const uint8_t *rgb, const char *path)
 {
     SDL_Surface *s = SDL_CreateSurfaceFrom(ENGINE_W, ENGINE_H, SDL_PIXELFORMAT_RGB24, (void *)rgb, ENGINE_W * 3);
@@ -174,6 +236,10 @@ static int headless(int argc, char **argv)
     const char *save = NULL;
     double clicks[32][3];
     int nclicks = 0;
+    /* scheduled keys: time (ms), down/up/char, value */
+    struct { uint64_t t; int kind; uint32_t v; } keys[512];
+    int nkeys = 0;
+    const char *fonts = NULL;
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--out") == 0 && i + 1 < argc)
             out = argv[++i];
@@ -199,6 +265,36 @@ static int headless(int argc, char **argv)
             clicks[nclicks][2] = atof(argv[i + 3]);
             nclicks++;
             i += 3;
+        } else if (strcmp(argv[i], "--type") == 0 && i + 2 < argc) {
+            uint64_t t = (uint64_t)(atof(argv[i + 1]) * 1000);
+            const char *txt = argv[i + 2];
+            i += 2;
+            for (const char *q = txt; *q && nkeys + 3 <= 512; q++, t += 150) {
+                uint32_t ch = (unsigned char)*q, vk = 0;
+                if (ch == '\\' && (q[1] == 'n' || q[1] == 'b')) {
+                    ch = q[1] == 'n' ? 13 : 8;
+                    q++;
+                }
+                if (ch >= 'a' && ch <= 'z')
+                    vk = ch - 'a' + 'A';
+                else if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == ' ' || ch == 13 || ch == 8)
+                    vk = ch;
+                if (vk) {
+                    keys[nkeys].t = t, keys[nkeys].kind = 1, keys[nkeys++].v = vk;
+                }
+                keys[nkeys].t = t, keys[nkeys].kind = 2, keys[nkeys++].v = ch;
+                if (vk) {
+                    keys[nkeys].t = t + 50, keys[nkeys].kind = 0, keys[nkeys++].v = vk;
+                }
+            }
+        } else if (strcmp(argv[i], "--key") == 0 && i + 2 < argc && nkeys + 2 <= 512) {
+            uint64_t t = (uint64_t)(atof(argv[i + 1]) * 1000);
+            uint32_t vk = (uint32_t)strtoul(argv[i + 2], NULL, 0);
+            keys[nkeys].t = t, keys[nkeys].kind = 1, keys[nkeys++].v = vk;
+            keys[nkeys].t = t + 50, keys[nkeys].kind = 0, keys[nkeys++].v = vk;
+            i += 2;
+        } else if (strcmp(argv[i], "--fonts") == 0 && i + 1 < argc) {
+            fonts = argv[++i];
         } else if (!disc)
             disc = argv[i];
         else {
@@ -207,7 +303,7 @@ static int headless(int argc, char **argv)
         }
     }
     if (!disc || !out) {
-        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y] [--wav FILE] [--save DIR]...\n");
+        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y] [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR]...\n");
         return 2;
     }
     char err[256];
@@ -219,7 +315,9 @@ static int headless(int argc, char **argv)
     char savedir[512] = "";
     if (save)
         snprintf(savedir, sizeof savedir, "%s/", save);
-    EngineHost host = {&wav, wav_audio, NULL, on_log, NULL, save ? savedir : NULL};
+    FontDirs fd;
+    font_dirs(&fd, fonts, NULL);
+    EngineHost host = {&wav, wav_audio, NULL, on_log, NULL, save ? savedir : NULL, fd.ptr, fd.n};
     Engine *e = engine_new(v, &host, seed, err, sizeof err);
     static uint8_t rgb[ENGINE_W * ENGINE_H * 3];
     int rc = 0;
@@ -241,6 +339,13 @@ static int headless(int argc, char **argv)
                 engine_mouse(e, EM_LUP, x, y, t);
             }
         }
+        for (int k = 0; k < nkeys; k++)
+            if (keys[k].t == t) {
+                if (keys[k].kind == 2)
+                    engine_char(e, (uint8_t)keys[k].v, t);
+                else
+                    engine_key(e, keys[k].kind, keys[k].v, t);
+            }
         engine_update(e, t);
         if (t >= next_shot) {
             char path[512];
@@ -278,8 +383,17 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
         int rc = headless(argc, argv);
         return rc == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
     }
-    if (argc != 2) {
-        SDL_Log("usage: wsm DISC | wsm --headless DISC --out DIR [--until S] [--every S] [--click S X Y]...");
+    const char *disc = NULL, *fonts = NULL;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--fonts") == 0 && i + 1 < argc)
+            fonts = argv[++i];
+        else if (!disc)
+            disc = argv[i];
+        else
+            disc = NULL, i = argc;
+    }
+    if (!disc) {
+        SDL_Log("usage: wsm [--fonts DIR] DISC | wsm --headless DISC --out DIR [--until S] [--every S] [--click S X Y]...");
         return SDL_APP_FAILURE;
     }
     App *a = SDL_calloc(1, sizeof *a);
@@ -291,7 +405,7 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
         return SDL_APP_FAILURE;
     }
     char err[256];
-    a->vfs = vfs_open(argv[1], err, sizeof err);
+    a->vfs = vfs_open(disc, err, sizeof err);
     if (!a->vfs) {
         SDL_Log("%s", err);
         return SDL_APP_FAILURE;
@@ -311,13 +425,16 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
     else
         SDL_Log("no sound: %s", SDL_GetError());
     char *pref = SDL_GetPrefPath("YDP", "WSMatem"); /* user data (CVarStorage files) */
-    EngineHost host = {a, on_audio, on_audio_clear, on_log, NULL, pref};
+    FontDirs fd;
+    font_dirs(&fd, fonts, pref);
+    EngineHost host = {a, on_audio, on_audio_clear, on_log, NULL, pref, fd.ptr, fd.n};
     a->eng = engine_new(a->vfs, &host, (uint32_t)SDL_GetTicks() ^ 0x5eed, err, sizeof err);
     if (!a->eng) {
         SDL_Log("%s", err);
         return SDL_APP_FAILURE;
     }
     SDL_free(pref);
+    SDL_StartTextInput(a->win); /* WM_CHAR for the edit boxes */
     engine_start(a->eng, SDL_GetTicks());
     a->sys_cursor = 1;
     return SDL_APP_CONTINUE;
@@ -361,8 +478,13 @@ SDL_AppResult SDL_AppEvent(void *state, SDL_Event *ev)
         uint32_t vk = vk_of(ev->key.key);
         if (vk)
             engine_key(a->eng, ev->type == SDL_EVENT_KEY_DOWN, vk, now);
+        if (ev->type == SDL_EVENT_KEY_DOWN && control_char(vk))
+            engine_char(a->eng, (uint8_t)control_char(vk), now);
         break;
     }
+    case SDL_EVENT_TEXT_INPUT:
+        send_text(a->eng, ev->text.text, now);
+        break;
     default:
         break;
     }

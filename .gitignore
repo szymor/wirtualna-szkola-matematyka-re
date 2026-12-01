@@ -19,3 +19,4 @@ wineprefix/
 # Python
 __pycache__/
 build/
+build-*/

@@ -92,6 +92,48 @@ typedef struct {
     uint32_t collide; /* component flag (stored after the items): drawn and hit by sprites */
 } BdfHotspot;
 
+/* One FontControl font slot [code FontControl 0x100029d1]: the 0xc84-byte record (+0x000 glyph
+ * pointers, +0x400 advance, +0x800 cell width, +0xc00 cell height, +0xc04 background index,
+ * +0xc08 blank flag, +0xc0c outline, +0xc10 outline colour, +0xc14 ink colour, +0xc18 outline
+ * width, +0xc1c extra spacing, +0xc20 full outline, +0xc28 glyphs follow, +0xc48 LOGFONTA) and the
+ * stored glyphs (8-bit, bottom-up, rows of (width + 3) & ~3 bytes; NULL = rendered on demand). */
+typedef struct {
+    const uint8_t *rec;
+    const uint8_t *glyph[256];
+} BdfFont;
+
+#define BDF_FONT_SLOTS 50
+
+/* EditBox data [code EditBox 0x1000415a]: caret colour, stored boxes (0x288-byte records with
+ * two strings), the on-screen keyboard block (+0x158, 0x74 bytes), its string and key table
+ * (12-byte entries), the default style block (+0x114, 0x34 bytes), two words, and the fonts. */
+typedef struct {
+    const uint8_t *rec;
+    const uint8_t *s230, *s238;
+    uint32_t s230_len, s238_len;
+} BdfEditBoxRec;
+
+typedef struct {
+    uint32_t comp;
+    uint8_t caret_colour; /* +0x3c */
+    BdfEditBoxRec *boxes;
+    uint32_t nboxes;
+    const uint8_t *kbd;   /* +0x158 */
+    const uint8_t *kbd_str;
+    uint32_t kbd_str_len;
+    const uint8_t *keys;  /* +0x168 table, kbd+0x14 entries */
+    uint32_t nkeys;
+    const uint8_t *style; /* +0x114 */
+    uint32_t u148, u14c;
+    BdfFont *fonts[BDF_FONT_SLOTS]; /* NULL = empty slot */
+} BdfEdit;
+
+/* TextHolder data [code TextHolder 0x100075a0]: so far only its fonts. */
+typedef struct {
+    uint32_t comp;
+    BdfFont *fonts[BDF_FONT_SLOTS];
+} BdfText;
+
 typedef struct {
     const uint8_t *name; /* event name (not NUL-terminated) */
     uint32_t name_len;
@@ -137,6 +179,10 @@ typedef struct {
     size_t nsounds;
     BdfSprite *sprites;
     size_t nsprites;
+    BdfEdit *edits;
+    size_t nedits;
+    BdfText *texts;
+    size_t ntexts;
     const uint8_t *script; /* CP1250 source text */
     uint32_t script_len;
 } BdfPage;

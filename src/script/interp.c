@@ -1535,9 +1535,25 @@ static int comp_call(Interp *in, size_t *p, int group, int ci)
         while (nargs < 100) {
             uint8_t vt = types[nargs < (int)want ? nargs : (int)want - 1];
             int ctx = vt == 4 ? T_FLOAT : is_str_vt(vt) ? T_CSTRING : T_INT;
+            /* a CString variable given to a pointer parameter: the component gets its buffer and
+             * may write into it (EditBox.GetText) */
+            Var *strvar = NULL;
+            if (ctx == T_CSTRING) {
+                size_t q = *p, tl;
+                peek(in, &q, &tl);
+                Var *v = tl ? find_var(in, q, tl) : NULL;
+                size_t r = q + tl, n2;
+                if (v && v->type == T_CSTRING && !v->count && peek(in, &r, &n2) >= 0 && r < in->end &&
+                    (in->s[r] == ',' || in->s[r] == ')'))
+                    strvar = v;
+            }
             if (!eval(in, p, ctx, &args[nargs])) {
                 ok = 0;
                 break;
+            }
+            if (strvar && args[nargs].type == T_CSTRING) {
+                args[nargs].ref = strvar;
+                args[nargs].ref_index = -1;
             }
             int t = args[nargs].type;
             nargs++;

@@ -81,7 +81,13 @@ palette on an 8-bit screen, R2): movie areas are masked in comparisons.
 ## Input
 
 Mouse and keys as in script.md §5e. The front end maps SDL keys to Windows virtual-key codes and
-SDL's double clicks to `WM_LBUTTONDBLCLK`.
+SDL's double clicks to `WM_LBUTTONDBLCLK`. Keys reach components after the script (vtable +0x64,
+from the highest depth down, page components first; the taker gets the key up +0x68). `WM_CHAR`
+[0x40eec0] (`engine_char`) runs `OnKeyDown(char)` and the same component pass, then forgets the
+remembered key, so a typed letter's release fires no second `OnKeyDown`. The front end sends SDL
+text input as CP1250 characters and adds the characters Windows makes for Backspace, Tab, Enter and
+Esc. Headless: `--type S TEXT` (key down, character, key up per letter, 150 ms apart; `\n` Enter,
+`\b` Backspace) and `--key S VK`.
 
 ## Status (M4, 2026-11-30)
 

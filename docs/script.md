@@ -270,8 +270,9 @@ and goes through the call path of §5d (so it does nothing while the stop flag i
   doc+0x104 down to doc+0x100, page components before group components); the one that takes it
   gets the key-up (vtable +0x68). Values are virtual-key codes (`WM_KEYDOWN` wParam): letters are
   upper case, so scripts' `case 'q'`-style labels (113, 119, 101 …) actually match F2, F8, numpad 5
-  … — the port must pass VK codes to keep that behaviour. `WM_CHAR` (0x40eec0) feeds edit boxes
-  (M6).
+  … — the port must pass VK codes to keep that behaviour. `WM_CHAR` (0x40eec0) also runs `OnKeyDown`, with the
+  character code, then the component pass (edit boxes) and forgets the remembered key; so typing
+  `&` or `(` on PAGE3 reaches its `case 38`/`case 40` (Up/Down) branches, as in the original.
 - **Mouse buttons**: x/y are client coordinates minus the page origin (view+0xac/+0xb0). The script
   handler fires only if the point is inside the rectangle doc+0x108 (`PtInRect` **[guess: the page
   rectangle; to confirm in M4]**); then the components get the event by depth (vtable +0x48 for
@@ -364,7 +365,9 @@ accepted if the value is `char/int/long/unsigned/UINT/BYTE` (not `float`, not `B
 `CString` context — a `CString` or a `&variable` reference. The count must match ("Function does not
 take %d parameters"); then `IDispatch::Invoke` with the method's dispatch id. Component calls are
 **statements only** (not operands); methods that answer something write into `&` reference
-arguments (e.g. `GetPosition`, `PointInHotSpot`, `GetText`).
+arguments (e.g. `GetPosition`, `PointInHotSpot`), or into the buffer of a `CString` variable given
+to a pointer parameter (`EditBox.GetText(id, str, 100)` after `str.SetBufferLength(100)`; the port
+passes a plain scalar `CString` variable by reference for that).
 
 **String literals [code 0x412df0]**: the raw bytes between `"…"` (CP1250), no escape sequences; the
 scan stops at `;` even inside the quotes, so a literal cannot contain `;`.

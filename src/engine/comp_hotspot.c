@@ -197,7 +197,7 @@ static void hs_free(Comp *c)
 }
 
 const CompOps hotspot_ops = {hs_activate, hs_depth_range, NULL,         NULL,       hs_mouse_move, hs_mouse_leave,
-                             hs_button_down, hs_button_up, hs_dblclk, hs_hit_rect, hs_call,       hs_free};
+                             hs_button_down, hs_button_up, hs_dblclk, hs_hit_rect, hs_call,       hs_free, NULL, NULL};
 
 int hotspot_create(Comp *c)
 {

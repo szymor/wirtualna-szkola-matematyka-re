@@ -95,4 +95,39 @@ PY
 else
     echo "   skipped (no build/wsm or no Wine screenshot)"
 fi
+echo "9. Glyph renderer against the glyphs the pages store (metrics of the free fallback fonts)"
+if [ -x "$root/build/wsm-tool" ]; then
+    "$root/build/wsm-tool" fontcheck "$img" > "$tmp/fc.out" 2>&1 || true
+    tot=$(tail -1 "$tmp/fc.out")
+    # Liberation Sans/Serif are metric-compatible with Arial/Times New Roman: every width must agree
+    bad=$(awk '($1=="Arial" && $2 ~ /^-/) || ($1=="Times") {
+               for (i = 1; i <= NF; i++) { if ($i=="glyphs") g=$(i-1); if ($i=="widths") w=$(i-1) }
+               if (g != w) print }' "$tmp/fc.out")
+    if grep -q '^total' "$tmp/fc.out" && [ -z "$bad" ]; then
+        echo "   ok ($tot)"
+    elif grep -q 'no glyph renderer' "$tmp/fc.out"; then
+        echo "   skipped (built without FreeType)"
+    else
+        echo "   DIFFERENT widths:"; echo "$bad"; fail=1
+    fi
+else
+    echo "   skipped (no build/wsm-tool)"
+fi
+echo "10. Engine: a name typed on PAGE3, Enter → PAGE4 → PAGE5, user data file"
+if [ -x "$root/build/wsm" ]; then
+    mkdir -p "$tmp/ed" "$tmp/edsave"
+    "$root/build/wsm" --headless "$img" --out "$tmp/ed" --until 116 --every 2 --mouse 400 300 --save "$tmp/edsave" \
+        --type 100 'Ala' --type 102 '\n' > "$tmp/ed.log" 2>&1 || true
+    got=$(awk '$1=="102.00s"||$1=="104.00s"||$1=="116.00s" {printf "%s %s ", $1, $2}' "$tmp/ed.log")
+    want="102.00s Page3.bdf 104.00s Page4.bdf 116.00s Page5.bdf "
+    same=1
+    if [ -f "$root/shots/edit-save.xxx" ]; then cmp -s "$tmp/edsave/xxx.xxx" "$root/shots/edit-save.xxx" || same=0; fi
+    if [ "$got" = "$want" ] && [ $same = 1 ] && grep -q Ala "$tmp/edsave/xxx.xxx"; then
+        echo "   ok (PAGE4 at 104 s, PAGE5 at 116 s; user data file as the original writes it)"
+    else
+        echo "   DIFFERENT: $got / save file same as Wine: $same"; fail=1
+    fi
+else
+    echo "   skipped (no build/wsm)"
+fi
 [ $fail = 0 ] && echo "ALL OK" || { echo "FAILURES"; exit 1; }

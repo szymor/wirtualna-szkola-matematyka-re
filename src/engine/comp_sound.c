@@ -221,7 +221,7 @@ void sound_stop_voices(Engine *e, Comp *c)
     st->timer_next = 0;
 }
 
-const CompOps sound_ops = {so_activate, NULL, NULL, so_tick, NULL, NULL, NULL, NULL, NULL, NULL, so_call, so_free};
+const CompOps sound_ops = {so_activate, NULL, NULL, so_tick, NULL, NULL, NULL, NULL, NULL, NULL, so_call, so_free, NULL, NULL};
 
 int sound_create(Comp *c)
 {
