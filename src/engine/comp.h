@@ -92,5 +92,8 @@ int hotspot_create(Comp *c);
 extern const CompOps edit_ops, text_ops;
 int edit_create(Engine *e, Comp *c);
 int text_create(Engine *e, Comp *c);
+extern const CompOps multi_ops, region_ops;
+int multi_create(Comp *c);
+int region_create(Comp *c);
 
 #endif

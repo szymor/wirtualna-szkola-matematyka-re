@@ -130,9 +130,9 @@ if [ -x "$root/build/wsm" ]; then
 else
     echo "   skipped (no build/wsm)"
 fi
-echo "11. Engine: every page opened and run for 15 s (page survey)"
+echo "11. Engine: every page opened and run for 40 s (page survey)"
 if [ -x "$root/build/wsm-tool" ]; then
-    "$root/build/wsm-tool" survey "$img" 15 > "$tmp/survey.out" 2>&1 && rc=0 || rc=$?
+    "$root/build/wsm-tool" survey "$img" 40 > "$tmp/survey.out" 2>&1 && rc=0 || rc=$?
     sum=$(grep 'pages surveyed' "$tmp/survey.out")
     if [ $rc = 0 ] && [ -n "$sum" ]; then
         echo "   ok ($sum)"

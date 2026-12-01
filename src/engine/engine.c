@@ -26,7 +26,7 @@
 #define HOUSEKEEPING_MS 100 /* view timer id 1 [code 0x40c17b] */
 #define MOUSE_STOP_MS 500   /* [code 0x40db50] */
 
-enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO, CL_HOTSPOT, CL_SOUND, CL_EDIT, CL_TEXT };
+enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO, CL_HOTSPOT, CL_SOUND, CL_EDIT, CL_TEXT, CL_MULTI, CL_REGION };
 
 /* VideoHolder movie in its MCI window [VideoHolder.dll 0x10003c70, 0x10003b90]. */
 typedef struct {
@@ -110,6 +110,7 @@ struct Engine {
     int have_save_dir;
     int dsound;     /* DirectSound open (ReleaseDirectSound closes it) */
     Raster *raster;
+    int trace;
     int16_t audio_buf[2 * 8192];
     int finished;
     char err[320];
@@ -196,6 +197,10 @@ static int cls_of(const BdfComponent *c)
         return CL_EDIT;
     if (strcmp(c->cls, "TextHolder") == 0)
         return CL_TEXT;
+    if (strcmp(c->cls, "MultiBmp") == 0)
+        return CL_MULTI;
+    if (strcmp(c->cls, "RegionHolder") == 0)
+        return CL_REGION;
     return CL_OTHER;
 }
 
@@ -239,6 +244,10 @@ static void build_comps(Engine *e, Comp *list, size_t *n, const BdfPage *src, in
             rc = edit_create(e, c);
         else if (c->cls == CL_TEXT)
             rc = text_create(e, c);
+        else if (c->cls == CL_MULTI)
+            rc = multi_create(c);
+        else if (c->cls == CL_REGION)
+            rc = region_create(c);
         else if (c->cls == CL_OTHER)
             elog(e, "no runtime yet for class %s (%s)", c->bc->cls, c->bc->name);
         if (rc != 0)
@@ -1197,6 +1206,13 @@ void engine_render(Engine *e, uint8_t *rgb, int pitch)
 
 void engine_fire(Engine *e, const Comp *c, const char *event, const int32_t *args, int nargs)
 {
+    if (e->trace) { /* WSM_TRACE_EVENTS: component events with the clock (debugging aid) */
+        char buf[160];
+        int k = snprintf(buf, sizeof buf, "%7.2fs %s.%s(", (double)e->now / 1000, c->bc->name, event);
+        for (int i = 0; i < nargs && k > 0 && (size_t)k < sizeof buf; i++)
+            k += snprintf(buf + k, sizeof buf - (size_t)k, "%s%d", i ? "," : "", (int)args[i]);
+        elog(e, "%s)", buf);
+    }
     fire_event(e, c, event, args, nargs);
 }
 
@@ -1285,6 +1301,7 @@ Engine *engine_new(Vfs *vfs, const EngineHost *host, uint32_t seed, char *err, s
     e->cursor = -1;
     e->screen_enabled = 1;
     e->dsound = 1;
+    e->trace = getenv("WSM_TRACE_EVENTS") != NULL;
     if (host && host->nfont_dirs)
         e->raster = raster_new(host->font_dirs, host->nfont_dirs, host->log, host->ud);
     ScriptHost sh = {e, host_builtin, host_component, host_rand, host_storage, host_close_page};

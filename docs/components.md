@@ -173,8 +173,11 @@ raw samples (PCM or MS-ADPCM) with a `WAVEFORMATEX`.
   for the movie); sounds do not play while it is closed **[guess for what happens to playing
   buffers]**.
 - The **Sound** class has the same methods plus `PlayExtern`/`PlayExternEx` and a
-  `StartPlaySound` event, none of which any script uses; the port gives it AudioHolder's rules
-  **[guess: Sound.dll not traced; loop flag assumed at record +0x00]**.
+  `StartPlaySound` event, none of which any script uses; the port gives it AudioHolder's rules.
+  Its **loop flag is record +0x04** [Sound.dll 0x10002ec0: `IDirectSoundBuffer::Play` with
+  `DSBPLAY_LOOPING` if +0x04; 0 on 1 137 sounds, 1 on 201]; its +0x00 is a stale pointer, non-zero
+  on all 1 338 — until 2026-12-01 the port read it as the flag, so every Sound.dll sound looped and
+  no `EndPlaySound` came (pages waiting for a speech, e.g. 14_1_1_4, never started).
 
 Port: a software mixer on the engine clock (DirectSound volume/pan/frequency), rendered 60 ms
 ahead and handed to the front end; the movie soundtrack is a voice too.
@@ -340,7 +343,60 @@ reading, +0x74 scroll zones, +0x8c takes the mouse. Texts on the disc are plain 
   texts identical (`check.sh` step 12).
 - **Not ported** (logged): synchronised reading (sound marks), scrolling (2 pages), the editor.
 
+## MultiBmp ("MultiBitmap") **[MultiBmp.dll]**
+
+Host table 0x10007910 (+0x20 depth range 0x10002e62, +0x24 draw 0x10002ee5, +0x3c activate
+0x100030ca, +0x48 button down 0x10003649, +0x4c up 0x10003735, +0x54 move 0x10003763, +0x58 leave
+0x100038d1, +0x6c hit 0x10002dfb); methods `ShowBitmap(id, x, y, depth)` 0x100038fa,
+`HideBitmap(id)` 0x10003a0d, `MoveTo(id, x, y, depth)` 0x10003a77. Events `MouseMoveIn(id)`,
+`MouseMoveOut(id)`, `MouseClickOnDown(id, left, top, depth)`, `MouseClickOnUp(id)`.
+
+- Item record (0xc0): +0x00 transparent, +0x04 transparent colour, +0x08 rectangle, +0x18 depth,
+  +0x1c takes clicks, +0x20 hover events, +0x24 pixel-exact hits, +0x28 name, +0x34 offset of the
+  picture in the page file (read when shown), +0x3c the picture while shown. Pictures are 8-bit,
+  bottom-up, rows of ((u16 right − left) + 3) & ~3 bytes; blitted like BitmapHolder's (key 1000 =
+  opaque when not transparent).
+- Activate hides every picture. `ShowBitmap` loads, places and sets the depth only if the picture
+  is hidden (a shown picture stays put); `MoveTo` acts on shown pictures only.
+- Clicks/hover from the last item: shown, at the depth, inside, taking clicks (hover also needs
+  +0x20); a pixel-exact transparent item ignores its transparent pixels.
+- Checked against Wine started at 14_5_1_2: the full-screen picture identical.
+
+## RegionHolder **[RegionHolder.dll]**
+
+Host table 0x10009540 (+0x20 depth range 0x10002290, +0x24 draw 0x10002350, +0x3c activate
+0x10002620, +0x48 button down 0x10002be0, +0x4c up 0x10002dc0, +0x50 double click (editor)
+0x10003760, +0x54 move 0x10002ea0, +0x58 leave 0x10003730); methods 0x1000951c:
+`EnableCreateRegions(depth, …, colour)` 0x10003950 (the 2nd–4th arguments are ignored),
+`DisableCreateRegions` 0x100039c0, `PointInRegion(id, x, y, &r)` 0x100039e0,
+`DeleteAllNewRegions` 0x10003a60, `DeleteRegion(id)` 0x10003b60 (run-time regions only; the count
+stays), `OpenDynCreate(x, y, &id)` 0x10003c30, `MoveTo(x, y)` 0x10003cf0, `CloseDynCreate`
+0x10003db0. Events `NewRegion(id)`, `MouseMoveIn`, `MouseMoveOut`, `MouseClickOnDown`,
+`MouseClickOnUp`, `BeginCreateNewRegion(id)`.
+
+- Region record (0x74): +0x08 depth, +0x0c outline shown, +0x10 hover events, +0x14 outline
+  colour, +0x18 bounding rectangle; the polygon follows in the data (`CreatePolygonRgn`, WINDING).
+  The 24 stored regions on the disc are hidden, without hover. Up to 50 regions.
+- `PointInRegion`: inside the bounding rectangle and the polygon region (port: the pixel centre
+  against the polygon, non-zero winding).
+- Drawing: shown regions as closed polylines in their colour; the polyline being made at the
+  creation depth in the creation colour. Lines [0x10006ea0]: length sqrt(dx² + dy²) in double,
+  steps of dx/len and dy/len stored as floats, ⌊len⌋ + 1 pixels at truncated positions (x87 with
+  53-bit precision = C doubles).
+- Script polylines: `OpenDynCreate` starts one (`BeginCreateNewRegion(count)`), `MoveTo` adds
+  points, `CloseDynCreate` makes the region (creation depth and colour, shown, hover events,
+  bounding box with max + 1) and fires `NewRegion`. With the default creation depth 0 they are not
+  drawn on the connect-the-dots pages (the page's depth range starts higher), as in Wine.
+- Free-hand regions where `EnableCreateRegions` allows them: a press at the creation depth starts
+  a polyline, each move adds a point; once its box exceeds 100 × 100 a move that comes back within
+  10 pixels of an earlier point — after a point that was not near — closes the loop from that
+  point on into a region (`NewRegion`); a release before that drops the line. Snap and minimum
+  size come from the constructor (10, 100, 100). Clicks fire `MouseClickOnDown/Up` on the region
+  under the pointer (from the last), hover `MouseMoveIn/Out` on regions with +0x10.
+- Checked against Wine started at the page: 14_6_5_3 (eight dots clicked) and 14_1_1_4 (a loop
+  drawn around tools: region made, judged and removed in both) identical outside animations.
+
 ## Not yet done
 
-RegionHolder, Panorama, MultiBmp, VirtualRealityHolder, SynchroText; TransparentVideoHolder mouse
+Panorama, VirtualRealityHolder, SynchroText; TransparentVideoHolder mouse
 events; Sound.dll details; EditBox letter dragging; TextHolder scrolling.

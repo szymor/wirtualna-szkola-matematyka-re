@@ -509,15 +509,26 @@ static void transparent_video_holder(Reader *r, BdfPage *pg, Dump *d)
 }
 
 /* RegionHolder.dll [code 0x10002993-0x10002ba4]. */
-static void region_holder(Reader *r, Dump *d)
+static void region_holder(Reader *r, BdfPage *pg, Dump *d)
 {
     version(r, d);
     uint32_t n = count(r, rd_u32(r), 0x78);
     d_open(d, "regions", 0);
     for (uint32_t i = 0; i < n && rd_ok(r); i++) {
         d_open(d, NULL, i);
-        blob(r, d, "rec", 0, 0x74);
+        const uint8_t *rec = blob(r, d, "rec", 0, 0x74);
         uint32_t k = count(r, rd_u32(r), 8);
+        if (rec && rd_ok(r)) {
+            BdfRegion *g = grow((void **)&pg->regions, &pg->nregions, sizeof *g);
+            if (!g) {
+                rd_fail(r, "out of memory");
+            } else {
+                g->rec = rec;
+                g->points = r->data + r->pos;
+                g->npoints = k;
+                g->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
+            }
+        }
         d_open(d, "points", 0);
         for (uint32_t j = 0; j < k && rd_ok(r); j++) {
             int32_t x = rd_i32(r), y = rd_i32(r);
@@ -574,15 +585,27 @@ static void panorama(Reader *r, Dump *d)
 }
 
 /* MultiBmp.dll [code 0x100031fe]. */
-static void multi_bmp(Reader *r, Dump *d)
+static void multi_bmp(Reader *r, BdfPage *pg, Dump *d)
 {
     version(r, d);
     uint32_t n = count(r, rd_u32(r), 4 + 0xc0);
     d_open(d, "items", 0);
     for (uint32_t i = 0; i < n && rd_ok(r); i++) {
         d_open(d, NULL, i);
-        lblob(r, d, "stream", 0, NULL);
-        blob(r, d, "rec", 0, 0xc0);
+        uint32_t len;
+        const uint8_t *px = lblob(r, d, "stream", 0, &len);
+        const uint8_t *rec = blob(r, d, "rec", 0, 0xc0);
+        if (px && rec) {
+            BdfMultiBmp *m = grow((void **)&pg->multis, &pg->nmultis, sizeof *m);
+            if (!m) {
+                rd_fail(r, "out of memory");
+            } else {
+                m->rec = rec;
+                m->pixels = px;
+                m->pixels_len = len;
+                m->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
+            }
+        }
         d_close(d);
     }
     d_close(d);
@@ -732,9 +755,9 @@ int bdf_read_component(Reader *r, const uint8_t clsid[16], BdfPage *pg, Dump *d,
         case C_TEXT: text_holder(r, pg, d); break;
         case C_EDIT: edit_box(r, pg, d); break;
         case C_TVIDEO: transparent_video_holder(r, pg, d); break;
-        case C_REGION: region_holder(r, d); break;
+        case C_REGION: region_holder(r, pg, d); break;
         case C_PANORAMA: panorama(r, d); break;
-        case C_MULTIBMP: multi_bmp(r, d); break;
+        case C_MULTIBMP: multi_bmp(r, pg, d); break;
         case C_VR: virtual_reality_holder(r, d); break;
         case C_SYNCHRO: synchro_text(r, d); break;
         case C_AUDIO: audio_holder(r, pg, d); break;

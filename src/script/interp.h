@@ -87,6 +87,8 @@ void interp_set_step_limit(Interp *in, unsigned long limit);
 
 const char *interp_error(const Interp *in); /* "" if none; includes " in line:N" */
 int interp_stopped(const Interp *in);        /* stop flag (LoadPage/Exit) */
+/* How often a CRect array was read with a negative index (stand-in values, see interp.c). */
+unsigned long interp_negative_reads(const Interp *in);
 size_t interp_var_count(const Interp *in);
 const Var *interp_var(const Interp *in, size_t i);
 

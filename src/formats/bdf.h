@@ -128,6 +128,24 @@ typedef struct {
     BdfFont *fonts[BDF_FONT_SLOTS]; /* NULL = empty slot */
 } BdfEdit;
 
+/* MultiBmp picture [code MultiBmp 0x100031fe]: 8-bit, bottom-up rows of
+ * ((u16 right - left) + 3) & ~3 bytes, and its 0xc0-byte record (docs/components.md). */
+typedef struct {
+    const uint8_t *rec;
+    const uint8_t *pixels;
+    uint32_t pixels_len;
+    uint32_t comp;
+} BdfMultiBmp;
+
+/* RegionHolder region [code RegionHolder 0x10002993]: 0x74-byte record and its polygon
+ * (k pairs of i32 x, y). */
+typedef struct {
+    const uint8_t *rec;
+    const uint8_t *points;
+    uint32_t npoints;
+    uint32_t comp;
+} BdfRegion;
+
 /* TextHolder item [code TextHolder 0x10007180]: 0xc4-byte record and its text (CP1250). */
 typedef struct {
     const uint8_t *rec;
@@ -192,6 +210,10 @@ typedef struct {
     size_t nedits;
     BdfText *texts;
     size_t ntexts;
+    BdfMultiBmp *multis;
+    size_t nmultis;
+    BdfRegion *regions;
+    size_t nregions;
     const uint8_t *script; /* CP1250 source text */
     uint32_t script_len;
 } BdfPage;

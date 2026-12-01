@@ -19,7 +19,7 @@ typedef struct {
     const int16_t *pcm;
     uint32_t frames;
     int channels, rate;
-    int loop;            /* record +0x00 */
+    int loop;            /* AudioHolder record +0x00, Sound record +0x04 */
     uint32_t voice;      /* mixer handle while the "buffer" exists */
 } Snd;
 
@@ -242,7 +242,9 @@ int sound_create(Comp *c)
         uint16_t tag = rd16(b->format);
         s->channels = rd16(b->format + 2);
         s->rate = (int)rd32(b->format + 4);
-        s->loop = rd32(b->rec) != 0;
+        /* the loop flag: AudioHolder +0x00; Sound.dll +0x04, its +0x00 is a stale pointer
+         * [Sound.dll 0x10002ec0: IDirectSoundBuffer::Play with DSBPLAY_LOOPING if +0x04] */
+        s->loop = rd32(b->rec + (strcmp(c->bc->cls, "Sound") == 0 ? 4 : 0)) != 0;
         if (tag == 1 && rd16(b->format + 14) == 16) {
             s->frames = b->data_len / (2u * (uint32_t)(s->channels ? s->channels : 1));
             s->owned = malloc((size_t)s->frames * (size_t)(s->channels ? s->channels : 1) * 2 + 2);

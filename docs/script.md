@@ -445,9 +445,11 @@ evaluation, component calls with evaluated arguments and writable `&` references
 **Deviations** (all on paths where the original has undefined behaviour or crashes; none is reached by
 the dry run except as noted):
 - integer division by zero: error "Integer division by zero" (the original raises a CPU exception);
-- negative array index: error "Array error (negative index)" in operands, member access and
-  assignment targets (the original reads before the element table, or uses the table itself as the
-  object, and corrupts memory on writes);
+- negative array index: error "Array error (negative index)" in operands and assignment targets
+  (the original reads before the element table and corrupts memory on writes) and on `CString`
+  elements; on a `CRect` array the original takes the element pointer table as the rectangle, so
+  its fields are heap addresses — reached in normal play (14_2_2_7: `info[-1].top` until the first
+  element is shown), so the port reads a scratch rectangle with non-zero stand-in values instead;
 - `SetBufferLength(n)` only truncates (the original exposes uninitialised bytes if `n` > length);
 - only the first error of a handler is kept (nested failures in the original overwrite the message
   with the same "Script code error" exit anyway); the line number is that of the failing statement;
@@ -466,9 +468,9 @@ warm-up handlers that leave the page are left out). Result on the disc:
 | | |
 |---|---|
 | pages / handlers run | 250 / 4 632 (2 261 of group components) |
-| pass with arguments 0 on a fresh page | 4 559 |
-| pass only with other arguments or after other events | 48 (incl. `PAGE15E1` `Text_Holder.ClickOnText`, whose faulty line runs only while `playText` is 0) |
-| need game state the stub cannot produce (negative index, e.g. `dzialania[biezaceDzialanie]` while `biezaceDzialanie` is still −1) | 24 |
+| pass with arguments 0 on a fresh page | 4 588 (with the `CRect` negative-index stand-ins, §7) |
+| pass only with other arguments or after other events | 33 (incl. `PAGE15E1` `Text_Holder.ClickOnText`, whose faulty line runs only while `playText` is 0) |
+| need game state the stub cannot produce (negative index, e.g. `dzialania[biezaceDzialanie]` while `biezaceDzialanie` is still −1, or a `CRect` stand-in read that then loops) | 10 |
 | fail | 1 — `PAGE9M1` `Group.Transparent_Video_Holder.MouseClickOnDown`: `FadeScrenn(…)` "Unrecognize command" (data fault, §6; the original quits there too) |
 
 The run is clean under AddressSanitizer and UndefinedBehaviorSanitizer (no leaks).

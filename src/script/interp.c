@@ -40,6 +40,7 @@ struct Interp {
     size_t nvars, nglobals;
     Value ret;
     int has_ret;
+    unsigned long neg_reads; /* CRect elements read with a negative index */
     int stop, in_switch, in_loop, timer_busy;
     size_t err_pos; /* statement where the first error was raised (for the line number) */
     int err_pos_set;
@@ -2127,6 +2128,7 @@ static int storage_method(Interp *in, size_t *p, Var *obj, int m)
 static int var_member(Interp *in, size_t *p, Var *v)
 {
     int32_t index = -1;
+    int neg = 0;
     size_t n;
     int c = peek(in, p, &n);
     if ((*p < in->end && in->s[*p] == '[') || v->count) {
@@ -2143,7 +2145,8 @@ static int var_member(Interp *in, size_t *p, Var *v)
             set_err(in, "Array error");
             return 0;
         }
-        if (index < 0) { /* the original uses the element table itself as the object (undefined) */
+        neg = index < 0;
+        if (index < 0 && v->type != T_CRECT) { /* the original uses the element table itself as the object */
             set_err(in, "Array error (negative index)");
             return 0;
         }
@@ -2152,6 +2155,13 @@ static int var_member(Interp *in, size_t *p, Var *v)
     c = peek(in, p, &n);
     (void)c;
     int k = index < 0 ? 0 : index;
+    /* A CRect array with a negative index [0x4137c0]: the original takes the element pointer table
+     * as the rectangle, so its fields are heap addresses (14_2_2_7 reads info[-1].top in normal
+     * play). Port: a scratch rectangle with non-zero stand-in addresses; writes stay in it. */
+    int32_t scratch[4] = {0x00b40010, 0x00b40020, 0x00b40030, 0x00b40040};
+    int32_t *rect = v->type == T_CRECT ? (neg ? scratch : v->rects[k]) : NULL;
+    if (neg)
+        in->neg_reads++;
     if (*p >= in->end || in->s[*p] != '.') {
         Value val;
         memset(&val, 0, sizeof val);
@@ -2160,7 +2170,7 @@ static int var_member(Interp *in, size_t *p, Var *v)
             val.str = v->strs[k];
         } else if (v->type == T_CRECT) {
             val.type = T_CRECT;
-            memcpy(val.rect, v->rects[k], sizeof val.rect);
+            memcpy(val.rect, rect, sizeof val.rect);
         } else {
             set_err(in, "Invalid operation in class");
             return 0;
@@ -2180,7 +2190,7 @@ static int var_member(Interp *in, size_t *p, Var *v)
     }
     if (v->type == T_CRECT && (m = match(in, *p, n, crect_methods, 12)) >= 0) {
         *p += n;
-        return crect_method(in, p, v->rects[k], m);
+        return crect_method(in, p, rect, m);
     }
     if (v->type == T_STORAGE && (m = match(in, *p, n, storage_methods, 8)) >= 0) {
         *p += n;
@@ -2528,5 +2538,6 @@ void interp_set_step_limit(Interp *in, unsigned long limit)
 
 const char *interp_error(const Interp *in) { return in->err; }
 int interp_stopped(const Interp *in) { return in->stop; }
+unsigned long interp_negative_reads(const Interp *in) { return in->neg_reads; }
 size_t interp_var_count(const Interp *in) { return in->nvars; }
 const Var *interp_var(const Interp *in, size_t i) { return i < in->nvars ? in->vars[i] : NULL; }

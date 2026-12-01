@@ -359,6 +359,12 @@ void bdf_free(BdfPage *pg)
     free(pg->texts);
     pg->texts = NULL;
     pg->ntexts = 0;
+    free(pg->multis);
+    pg->multis = NULL;
+    pg->nmultis = 0;
+    free(pg->regions);
+    pg->regions = NULL;
+    pg->nregions = 0;
     pg->sprites = NULL;
     pg->nsprites = 0;
     pg->components = NULL;

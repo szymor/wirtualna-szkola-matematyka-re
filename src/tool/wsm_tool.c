@@ -862,6 +862,7 @@ static void run_handler(Stub *st, const char *page, const Handler *hs, size_t nh
 {
     static const int32_t vals[3] = {0, 3, 10};
     char err[300], first[300] = "";
+    unsigned long neg0 = interp_negative_reads(st->in);
     unsigned char *leaves = calloc(nh + 1, 1);
     for (int warm = 0; warm < 2; warm++)
         for (int k = 0; k < 3; k++) {
@@ -881,7 +882,9 @@ static void run_handler(Stub *st, const char *page, const Handler *hs, size_t nh
                 snprintf(first, sizeof first, "%s", err);
         }
     free(leaves);
-    if (strstr(first, "negative index")) { /* needs game state the stub cannot produce */
+    /* needs game state the stub cannot produce (also: a run that went on with stand-in values
+     * after a negative index on a CRect array) */
+    if (strstr(first, "negative index") || interp_negative_reads(st->in) > neg0) {
         ++*dep;
         printf("state %s %s: %s\n", page, hs[h].what, first);
         return;

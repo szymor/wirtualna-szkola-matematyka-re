@@ -3,10 +3,13 @@
  *
  *   wsm [--fonts DIR] DISC       play; DISC = .iso image or extracted disc directory
  *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y]
- *       [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR] [--goto PAGE]...
+ *       [--drag S "X,Y X,Y…"] [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR]
+ *       [--goto PAGE]...
  *                                run on a virtual clock without window or sound and save the
  *                                screen as DIR/t-XXXs.bmp every S seconds (regression shots);
  *                                --type presses keys for TEXT from S on ("\n" Enter, "\b" Backspace);
+ *                                --drag presses at the first point at S, moves through the others
+ *                                20 ms apart and releases at the last;
  *                                --goto PAGE starts there (after START.PRJ) instead of the first page
  *
  * Fonts for glyphs the pages lack (typed text): DIR from --fonts, the "fonts" folder in the
@@ -237,6 +240,9 @@ static int headless(int argc, char **argv)
     const char *save = NULL;
     double clicks[32][3];
     int nclicks = 0;
+    /* scheduled mouse drags: time (ms), kind, x, y */
+    static struct { uint64_t t; int kind, x, y; } drags[4096];
+    int ndrags = 0;
     /* scheduled keys: time (ms), down/up/char, value */
     struct { uint64_t t; int kind; uint32_t v; } keys[512];
     int nkeys = 0;
@@ -296,6 +302,21 @@ static int headless(int argc, char **argv)
             i += 2;
         } else if (strcmp(argv[i], "--fonts") == 0 && i + 1 < argc) {
             fonts = argv[++i];
+        } else if (strcmp(argv[i], "--drag") == 0 && i + 2 < argc) {
+            uint64_t t = (uint64_t)(atof(argv[i + 1]) * 1000);
+            const char *q = argv[i + 2];
+            int first = ndrags, x, y, used;
+            while (ndrags < 4096 && sscanf(q, " %d,%d%n", &x, &y, &used) == 2) {
+                drags[ndrags].t = t, drags[ndrags].kind = ndrags == first ? EM_LDOWN : EM_MOVE;
+                drags[ndrags].x = x, drags[ndrags].y = y;
+                ndrags++, t += 20, q += used;
+            }
+            if (ndrags > first && ndrags < 4096) {
+                drags[ndrags] = drags[ndrags - 1];
+                drags[ndrags].t = t, drags[ndrags].kind = EM_LUP;
+                ndrags++;
+            }
+            i += 2;
         } else if (strcmp(argv[i], "--goto") == 0 && i + 1 < argc) {
             start = argv[++i];
         } else if (!disc)
@@ -342,6 +363,12 @@ static int headless(int argc, char **argv)
                 engine_mouse(e, EM_LUP, x, y, t);
             }
         }
+        for (int k = 0; k < ndrags; k++)
+            if (drags[k].t == t) {
+                if (drags[k].kind == EM_LDOWN)
+                    engine_mouse(e, EM_MOVE, drags[k].x, drags[k].y, t);
+                engine_mouse(e, drags[k].kind, drags[k].x, drags[k].y, t);
+            }
         for (int k = 0; k < nkeys; k++)
             if (keys[k].t == t) {
                 if (keys[k].kind == 2)

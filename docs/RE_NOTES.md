@@ -176,6 +176,10 @@ the 640×480 top-left of the desktop, no window frame. This matches the `PAGE1` 
 - TextHolder (components.md): host table 0x10011eb8, methods 0x10011e64; drawing is FontControl's
   +0x40 0x10002d00 (measure +0x3c 0x10002c10). The oracle can start at any page:
   `WSM_FIRST_PAGE=NAME tools/wine/run.sh` swaps in a START.PRJ copy with another first page.
+- MultiBmp / RegionHolder (components.md): host tables 0x10007910 / 0x10009540 (each component's
+  host table holds Serialize at +0x44: a quick way to find it); RegionHolder's methods 0x1000951c,
+  line drawing 0x10006ea0. Sound.dll's loop flag is record +0x04 (0x10002ec0).
+- `WSM_TRACE_EVENTS=1` makes the engine log every component event with the clock.
 - The constructor of the script object calls `srand(time(0))` **[guess: MSVCRT imports at
   0x43d100/0x43d0fc, to be confirmed with the `Random` built-in]**.
 
