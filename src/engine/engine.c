@@ -26,7 +26,7 @@
 #define HOUSEKEEPING_MS 100 /* view timer id 1 [code 0x40c17b] */
 #define MOUSE_STOP_MS 500   /* [code 0x40db50] */
 
-enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO, CL_HOTSPOT, CL_SOUND, CL_EDIT, CL_TEXT, CL_MULTI, CL_REGION, CL_PANORAMA };
+enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO, CL_HOTSPOT, CL_SOUND, CL_EDIT, CL_TEXT, CL_MULTI, CL_REGION, CL_PANORAMA, CL_SYNCHRO };
 
 /* VideoHolder movie in its MCI window [VideoHolder.dll 0x10003c70, 0x10003b90]. */
 typedef struct {
@@ -203,6 +203,8 @@ static int cls_of(const BdfComponent *c)
         return CL_REGION;
     if (strcmp(c->cls, "Panorama") == 0)
         return CL_PANORAMA;
+    if (strcmp(c->cls, "SynchroText") == 0)
+        return CL_SYNCHRO;
     return CL_OTHER;
 }
 
@@ -252,6 +254,8 @@ static void build_comps(Engine *e, Comp *list, size_t *n, const BdfPage *src, in
             rc = region_create(c);
         else if (c->cls == CL_PANORAMA)
             rc = panorama_create(c);
+        else if (c->cls == CL_SYNCHRO)
+            rc = synchro_create(e, c);
         else if (c->cls == CL_OTHER)
             elog(e, "no runtime yet for class %s (%s)", c->bc->cls, c->bc->name);
         if (rc != 0)
@@ -1269,6 +1273,7 @@ void value_set_str(Value *v, const char *str)
 }
 
 Raster *engine_raster(Engine *e) { return e->raster; }
+const uint8_t *engine_palette(const Engine *e) { return e->have_page ? e->page.palette : NULL; }
 
 void value_set_ref(Value *v, int32_t x)
 {

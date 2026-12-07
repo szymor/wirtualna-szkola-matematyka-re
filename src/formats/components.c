@@ -648,27 +648,47 @@ static void virtual_reality_holder(Reader *r, Dump *d)
 }
 
 /* SynchroText.dll [code 0x10006cef], item [code 0x100066ad]. */
-static void synchro_text(Reader *r, Dump *d)
+static void synchro_text(Reader *r, BdfPage *pg, Dump *d)
 {
     version(r, d);
     uint32_t n = count(r, rd_u32(r), 0x299);
     d_open(d, "items", 0);
     for (uint32_t i = 0; i < n && rd_ok(r); i++) {
         d_open(d, NULL, i);
-        const uint8_t *rec = blob(r, d, "rec", 0, 0x298);
-        cstr(r, d, "text", 0);
-        if (rec && at32(rec, 0x244)) {
-            int inline_snd = at32(rec, 0x240) == 0;
+        BdfSynchro it;
+        memset(&it, 0, sizeof it);
+        it.rec = blob(r, d, "rec", 0, 0x298);
+        uint32_t tl = 0;
+        const uint8_t *t = rd_cstring(r, &tl);
+        if (rd_ok(r)) {
+            d_bytes(d, "text", 0, t, tl);
+            it.text = t;
+            it.text_len = tl;
+        }
+        if (it.rec && at32(it.rec, 0x244)) {
+            int inline_snd = at32(it.rec, 0x240) == 0;
             if (inline_snd)
-                lblob(r, d, "samples", 0, NULL);
+                it.samples = lblob(r, d, "samples", 0, &it.samples_len);
             const uint8_t *sub = blob(r, d, "sub", 0, 0x74);
-            lblob(r, d, "wave_format", 0, NULL);
-            if (sub && at32(sub, 0x10) && at32(sub, 0x14))
-                blob(r, d, "table10", 0, 4 * (size_t)count(r, at32(sub, 0x14), 4));
+            it.sub = sub;
+            it.format = lblob(r, d, "wave_format", 0, &it.format_len);
+            if (sub && at32(sub, 0x10) && at32(sub, 0x14)) {
+                it.nmarks = count(r, at32(sub, 0x14), 4);
+                it.table10 = blob(r, d, "table10", 0, 4 * (size_t)it.nmarks);
+            }
             if (sub && at32(sub, 0x34) && at32(sub, 0x14))
-                blob(r, d, "table34", 0, 4 * (size_t)count(r, at32(sub, 0x14), 4));
+                it.table34 = blob(r, d, "table34", 0, 4 * (size_t)count(r, at32(sub, 0x14), 4));
             if (!inline_snd)
                 cstr(r, d, "sound_file", 0);
+        }
+        if (it.rec && rd_ok(r)) {
+            BdfSynchro *q = grow((void **)&pg->synchros, &pg->nsynchros, sizeof *q);
+            if (!q)
+                rd_fail(r, "out of memory");
+            else {
+                it.comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
+                *q = it;
+            }
         }
         d_close(d);
     }
@@ -779,7 +799,7 @@ int bdf_read_component(Reader *r, const uint8_t clsid[16], BdfPage *pg, Dump *d,
         case C_PANORAMA: panorama(r, pg, d); break;
         case C_MULTIBMP: multi_bmp(r, pg, d); break;
         case C_VR: virtual_reality_holder(r, d); break;
-        case C_SYNCHRO: synchro_text(r, d); break;
+        case C_SYNCHRO: synchro_text(r, pg, d); break;
         case C_AUDIO: audio_holder(r, pg, d); break;
         }
         d_close(d);

@@ -163,6 +163,18 @@ typedef struct {
     uint32_t comp;
 } BdfPanorama;
 
+/* SynchroText item [code SynchroText 0x100066ad]: 0x298-byte record, text (CP1250), and the
+ * sound part when rec+0x244 is set: samples (inline when rec+0x240 = 0), the 0x74-byte `sub`,
+ * WAVEFORMATEX, marker tables (sub+0x14 entries: sample positions, byte positions). */
+typedef struct {
+    const uint8_t *rec;
+    const uint8_t *text;
+    uint32_t text_len;
+    const uint8_t *samples, *sub, *format, *table10, *table34;
+    uint32_t samples_len, format_len, nmarks;
+    uint32_t comp;
+} BdfSynchro;
+
 /* TextHolder item [code TextHolder 0x10007180]: 0xc4-byte record and its text (CP1250). */
 typedef struct {
     const uint8_t *rec;
@@ -233,6 +245,8 @@ typedef struct {
     size_t nregions;
     BdfPanorama *panoramas;
     size_t npanoramas;
+    BdfSynchro *synchros;
+    size_t nsynchros;
     const uint8_t *script; /* CP1250 source text */
     uint32_t script_len;
 } BdfPage;

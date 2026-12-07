@@ -33,6 +33,10 @@ int raster_extent(Raster *r, const RasterFont *f, uint8_t ch, int32_t *cx, int32
  * rectangle. 0 on success. */
 int raster_draw(Raster *r, const RasterFont *f, uint8_t ch, uint8_t *mask, int w, int h, int ox, int oy);
 
+/* The same, clipped to the mask only (ExtTextOutA with a clip rectangle: the cell origin may lie
+ * outside the mask, ink left of or above it is kept). */
+int raster_draw_free(Raster *r, const RasterFont *f, uint8_t ch, uint8_t *mask, int w, int h, int ox, int oy);
+
 /* The font file chosen for a LOGFONT (for logs and tests); "" if none. */
 const char *raster_file(Raster *r, const RasterFont *f);
 

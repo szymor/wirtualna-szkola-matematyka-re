@@ -370,6 +370,9 @@ void bdf_free(BdfPage *pg)
     free(pg->panoramas);
     pg->panoramas = NULL;
     pg->npanoramas = 0;
+    free(pg->synchros);
+    pg->synchros = NULL;
+    pg->nsynchros = 0;
     pg->sprites = NULL;
     pg->nsprites = 0;
     pg->components = NULL;

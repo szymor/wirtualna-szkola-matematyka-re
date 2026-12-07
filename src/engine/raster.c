@@ -375,7 +375,8 @@ int raster_extent(Raster *r, const RasterFont *f, uint8_t ch, int32_t *cx, int32
     return 0;
 }
 
-int raster_draw(Raster *r, const RasterFont *f, uint8_t ch, uint8_t *mask, int w, int h, int ox, int oy)
+static int draw_clipped(Raster *r, const RasterFont *f, uint8_t ch, uint8_t *mask, int w, int h, int ox, int oy,
+                        int cx0, int cy0)
 {
     if (!r)
         return -1;
@@ -389,18 +390,28 @@ int raster_draw(Raster *r, const RasterFont *f, uint8_t ch, uint8_t *mask, int w
     for (int pass = 0; pass <= (p->fake_bold ? 1 : 0); pass++)
         for (unsigned y = 0; y < b->rows; y++) {
             int ty = y0 + (int)y;
-            if (ty < oy || ty >= h)
+            if (ty < cy0 || ty < 0 || ty >= h)
                 continue;
             const uint8_t *row = b->buffer + (ptrdiff_t)y * b->pitch;
             for (unsigned x = 0; x < b->width; x++) {
                 int tx = x0 + (int)x + pass;
-                if (tx < ox || tx >= w)
+                if (tx < cx0 || tx < 0 || tx >= w)
                     continue;
                 if (b->pixel_mode == FT_PIXEL_MODE_MONO ? (row[x >> 3] >> (7 - (x & 7))) & 1 : row[x] >= 128)
                     mask[(size_t)ty * (size_t)w + (size_t)tx] = 1;
             }
         }
     return 0;
+}
+
+int raster_draw(Raster *r, const RasterFont *f, uint8_t ch, uint8_t *mask, int w, int h, int ox, int oy)
+{
+    return draw_clipped(r, f, ch, mask, w, h, ox, oy, ox, oy);
+}
+
+int raster_draw_free(Raster *r, const RasterFont *f, uint8_t ch, uint8_t *mask, int w, int h, int ox, int oy)
+{
+    return draw_clipped(r, f, ch, mask, w, h, ox, oy, 0, 0);
 }
 
 #else /* no FreeType: glyphs the pages lack are not drawn */
@@ -426,6 +437,12 @@ int raster_extent(Raster *r, const RasterFont *f, uint8_t ch, int32_t *cx, int32
 }
 
 int raster_draw(Raster *r, const RasterFont *f, uint8_t ch, uint8_t *mask, int w, int h, int ox, int oy)
+{
+    (void)r, (void)f, (void)ch, (void)mask, (void)w, (void)h, (void)ox, (void)oy;
+    return -1;
+}
+
+int raster_draw_free(Raster *r, const RasterFont *f, uint8_t ch, uint8_t *mask, int w, int h, int ox, int oy)
 {
     (void)r, (void)f, (void)ch, (void)mask, (void)w, (void)h, (void)ox, (void)oy;
     return -1;

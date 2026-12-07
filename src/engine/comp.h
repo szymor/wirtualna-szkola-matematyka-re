@@ -76,6 +76,8 @@ void value_set_str(Value *v, const char *s);
 /* The glyph renderer FontControl uses for glyphs the pages lack (raster.h); may be NULL. */
 typedef struct Raster Raster;
 Raster *engine_raster(Engine *e);
+/* The current page's palette (256 x RGBX), or NULL. */
+const uint8_t *engine_palette(const Engine *e);
 
 /* MSVC _ftol of a float: truncation toward zero. */
 int32_t ftol32(float f);
@@ -95,6 +97,10 @@ int text_create(Engine *e, Comp *c);
 extern const CompOps multi_ops, region_ops;
 int multi_create(Comp *c);
 int region_create(Comp *c);
+/* MS-ADPCM (format tag 2, WAVEFORMATEX `fmt` of fl bytes) to 16-bit PCM; malloc'd, NULL on error. */
+int16_t *msadpcm_decode(const uint8_t *data, uint32_t len, const uint8_t *fmt, uint32_t fl, uint32_t *frames_out);
+extern const CompOps synchro_ops;
+int synchro_create(Engine *e, Comp *c);
 extern const CompOps panorama_ops;
 int panorama_create(Comp *c);
 

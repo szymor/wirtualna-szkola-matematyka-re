@@ -32,7 +32,7 @@ typedef struct {
 } SoundState;
 
 /* MS-ADPCM (format tag 2) to 16-bit PCM. */
-static int16_t *msadpcm_decode(const uint8_t *data, uint32_t len, const uint8_t *fmt, uint32_t fl, uint32_t *frames_out)
+int16_t *msadpcm_decode(const uint8_t *data, uint32_t len, const uint8_t *fmt, uint32_t fl, uint32_t *frames_out)
 {
     static const int adapt[16] = {230, 230, 230, 230, 307, 409, 512, 614, 768, 614, 512, 409, 307, 230, 230, 230};
     static const int coef_std[7][2] = {{256, 0}, {512, -256}, {0, 0}, {192, 64}, {240, 0}, {460, -208}, {392, -232}};

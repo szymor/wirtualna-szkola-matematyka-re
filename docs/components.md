@@ -450,7 +450,56 @@ each: 1064 × 399 image, view (32, 55)–(608, 435), curved, three looping opaqu
 - Checked against Wine started at PAN_W1: the view at open, after pans to two other centre columns
   (identical outside the animated sprites' frame phase) and zoomed in to the limit — identical.
 
+## SynchroText **[SynchroText.dll]**
+
+Host table 0x1000db28 (+0x20 depth range 0x10005854, +0x24 draw 0x100058d2, +0x3c activate
+0x1000654a, +0x44 Serialize 0x10006cef, +0x48 button down 0x10006fe8, +0x4c up 0x10007163, +0x54
+move 0x100072a7, +0x58 leave 0x100076a0, +0x6c hit rectangle 0x10005848 (never), +0x74 tick
+0x10007799 → 0x10008281); methods 0x1000daec: `ShowText`/`HideText` 0x100088a6/0x100088e4,
+`GetTextOffsets`/`SetTextOffsets` 0x1000891f/0x10008957, `GetTextHeight` 0x100089a0,
+`MoveTextToPosition` 0x100089ce, `SetPosition` 0x10008a98, `PlayFromMarker(id, m)` 0x10008b6c,
+`GetCurPlayMarker` 0x10008bca, `GetFirstVisibleMarker(id, &m)` 0x10008c04,
+`SetPlaySoundParameters` 0x10008c3e, `StopPlay` 0x10008cfd, `EnableMouse`/`DisableMouse`
+0x10008d12/0x10008d3e, `SetText` 0x10008d67. Events `LButtonDown/Up(id)`, `MouseMoveIn/Out(id)`,
+`MouseMoveSelectIn/Out`, `LButtonSelectDown/Up` (selections), `StartPlaySound(id)`,
+`PlayMarker(id, m)`, `EndPlaySound(id)`, `ScrollTextUp/Down(id)`, `EndScrollText(id)`. Used by the
+eight `PAGE15E*` element pages (45 texts, read aloud; the page is reached from a panorama sprite,
+which sets the page's globals — started directly the page stays empty, in the original too).
+
+- Item record (0x298): +0x00 depth, +0x04 rectangle, +0x14 initially visible, +0x18 follows the
+  reading, +0x1c scroll step (2), +0x20 scrolls under the mouse, +0x24 mouse initially on, +0x2c
+  three colour sets of 12 bytes (transparent flag, text COLORREF, background COLORREF): plain,
+  `[…]` selection, the segment being read; +0x50 visible, +0x54/+0x58 text offsets y/x, +0x1f0
+  LOGFONTA (Arial −13, EASTEUROPE), +0x234 line height (16), +0x23c segment being read, +0x244
+  sound, +0x248 scroll target, +0x24c scroll speed, +0x250 scroll limit, +0x254 mouse on, +0x258
+  first visible marker. Sound record (0x74): +0x14 markers, +0x10 their sample positions, +0x2c
+  samples, +0x30 compressed (MS-ADPCM, 22 050 Hz, all on the disc), +0x34 the markers' byte
+  positions in the data.
+- Drawing [0x100058d2]: GDI `ExtTextOutA` (clipped, transparent) through the page's DC, line by
+  line from the rectangle's top left plus the offsets; `/` starts a segment (marker), the
+  segment being read in its colours (red), the rest plain (dark red); `[n …]` selections (not on
+  the disc). Colours map to the nearest palette entry. The port draws with the glyph renderer
+  (raster.h), ink clipped to the rectangle only — identical to Wine on 15E1.
+- `PlayFromMarker(id, m)`: stops a running sound (`EndPlaySound`), decodes from byte position m
+  (block-aligned), `StartPlaySound`, the marker index brought to m, start time = now −
+  ⌊sample(m) / 22.05⌋. Tick: sample position ⌊(now − start) · 22.05⌋; passing the next marker
+  advances the segment (`PlayMarker(id, segment − 1)`) and follows it; at the sample count the
+  sound stops (`EndPlaySound`, no segment highlighted). `GetFirstVisibleMarker`: the first marker
+  on a line at or below the rectangle's top.
+- Following [0x100077b7]: the segment's line is brought to the middle (half the height less a
+  line): 3–6 lines below → speed −16 per pass, 0–2 lines → −1 − ⌊16 / (t/avg · 0.001)⌋ (t = ms to
+  the next marker, avg = ms per pass) — effectively a jump — until the target; further below or
+  above the top it jumps.
+- Mouse: the hover takes the pointer over a visible, mouse-enabled item (`MouseMoveIn`); a press
+  fires `LButtonDown` (the pages start/stop the reading). While not reading, the item's height in
+  ninths sets a scroll speed (top: 2, 1, 1; bottom: −1, −1, −2), `ScrollTextUp/Down`, and
+  `EndScrollText` at a limit (top: 0, bottom: −limit) or when leaving.
+- **Deviation:** scrolling advances once per pass of the original's loop; the port steps it every
+  30 ms (as Panorama).
+- Checked against Wine (15E1, Barometr): the page, the reading at +24 s, after the reading
+  (followed), scrolled to the bottom and back — identical.
+
 ## Not yet done
 
-VirtualRealityHolder, SynchroText; TransparentVideoHolder mouse
+VirtualRealityHolder; TransparentVideoHolder mouse
 events; Sound.dll details; EditBox letter dragging; TextHolder scrolling.

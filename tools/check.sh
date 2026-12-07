@@ -186,4 +186,27 @@ else
     echo "   skipped (no build/wsm or no Wine screenshots: WSM_FIRST_PAGE=PAN_W1.BDF tools/wine/run.sh 4, and"
     echo "   WSM_XDO='4:mousemove 400 300 mousedown 1 sleep 0.3 mouseup 1' ... run.sh 6 for the zoom)"
 fi
+echo "14. Engine: SynchroText on 15E1 (reached from PAN_W1): open, reading, scrolled down/up, against Wine"
+if [ -x "$root/build/wsm" ] && [ -f "$root/shots/synchro-open.png" ] && [ -f "$root/shots/synchro-top.png" ]; then
+    mkdir -p "$tmp/syn"
+    "$root/build/wsm" --headless "$img" --out "$tmp/syn" --goto PAN_W1.BDF --until 100 --every 1 --mouse 320 240 \
+        --move 2.0 590 240 --move 2.93 320 240 --move 4.0 370 263 --click 4.5 370 263 --move 7.5 450 200 \
+        --click 8.0 450 200 --move 70 450 395 --move 90 450 75 > /dev/null 2>&1 || true
+    if python3 -I - "$tmp/syn" "$root/shots" > "$tmp/syn.out" <<'PY'
+import sys
+from PIL import Image, ImageChops
+bad = []
+for t, w in ((7, 'synchro-open'), (28, 'synchro-reading'), (80, 'synchro-bottom'), (100, 'synchro-top')):
+    a = Image.open('%s/t-%03ds.bmp' % (sys.argv[1], t)).convert('RGB')
+    b = Image.open('%s/%s.png' % (sys.argv[2], w)).convert('RGB').crop((0, 0, 640, 480))
+    d = ImageChops.difference(a, b).convert('L')
+    d.paste(0, (355, 250, 385, 280))  # the animated pointer while the page opens
+    bad.append(sum(1 for v in d.get_flattened_data() if v))
+print(*bad)
+sys.exit(1 if any(bad) else 0)
+PY
+    then echo "   ok (identical outside the pointer)"; else echo "   DIFFERENT: $(cat "$tmp/syn.out") pixels"; fail=1; fi
+else
+    echo "   skipped (no build/wsm or no Wine screenshots shots/synchro-*.png; see docs/components.md §SynchroText)"
+fi
 [ $fail = 0 ] && echo "ALL OK" || { echo "FAILURES"; exit 1; }
