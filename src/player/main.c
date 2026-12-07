@@ -4,14 +4,15 @@
  *   wsm [--fonts DIR] DISC       play; DISC = .iso image or extracted disc directory
  *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--rest X Y] [--click S X Y]
  *       [--drag S "X,Y X,Y…"] [--type S TEXT] [--key S VK] [--move S X Y] [--wav FILE] [--save DIR] [--fonts DIR]
- *       [--goto PAGE]...
+ *       [--goto PAGE] [--only S0 S1]...
  *                                run on a virtual clock without window or sound and save the
  *                                screen as DIR/t-XXXs.bmp every S seconds (regression shots;
  *                                DIR/t-XXXXXXms.bmp when S is not a whole number);
  *                                --type presses keys for TEXT from S on ("\n" Enter, "\b" Backspace);
  *                                --drag presses at the first point at S, moves through the others
  *                                20 ms apart and releases at the last;
- *                                --goto PAGE starts there (after START.PRJ) instead of the first page
+ *                                --goto PAGE starts there (after START.PRJ) instead of the first page;
+ *                                --only S0 S1 saves shots only between S0 and S1 (repeatable)
  *
  * Fonts for glyphs the pages lack (typed text): DIR from --fonts, the "fonts" folder in the
  * user data directory, then the system's font folders; the Windows fonts are preferred over
@@ -240,8 +241,11 @@ static int headless(int argc, char **argv)
     int mx = -1, my = -1, rest = 0;
     WavOut wav = {NULL, 0, 0, 0};
     const char *save = NULL;
-    double clicks[32][3];
+    static double clicks[256][3];
     int nclicks = 0;
+    /* --only: shots are saved only inside these windows (ms) */
+    uint64_t only[64][2];
+    int nonly = 0;
     /* scheduled mouse drags: time (ms), kind, x, y */
     static struct { uint64_t t; int kind, x, y; } drags[4096];
     int ndrags = 0;
@@ -273,7 +277,7 @@ static int headless(int argc, char **argv)
             i += 2;
         } else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc)
             seed = (uint32_t)strtoul(argv[++i], NULL, 0);
-        else if (strcmp(argv[i], "--click") == 0 && i + 3 < argc && nclicks < 32) {
+        else if (strcmp(argv[i], "--click") == 0 && i + 3 < argc && nclicks < 256) {
             clicks[nclicks][0] = atof(argv[i + 1]);
             clicks[nclicks][1] = atof(argv[i + 2]);
             clicks[nclicks][2] = atof(argv[i + 3]);
@@ -329,6 +333,11 @@ static int headless(int argc, char **argv)
             drags[ndrags].x = atoi(argv[i + 2]), drags[ndrags].y = atoi(argv[i + 3]);
             ndrags++;
             i += 3;
+        } else if (strcmp(argv[i], "--only") == 0 && i + 2 < argc && nonly < 64) {
+            only[nonly][0] = (uint64_t)(atof(argv[i + 1]) * 1000 + 0.5);
+            only[nonly][1] = (uint64_t)(atof(argv[i + 2]) * 1000 + 0.5);
+            nonly++;
+            i += 2;
         } else if (strcmp(argv[i], "--goto") == 0 && i + 1 < argc) {
             start = argv[++i];
         } else if (!disc)
@@ -339,7 +348,7 @@ static int headless(int argc, char **argv)
         }
     }
     if (!disc || !out) {
-        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--rest X Y] [--click S X Y] [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR] [--goto PAGE]...\n");
+        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--rest X Y] [--click S X Y] [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR] [--goto PAGE] [--only S0 S1]...\n");
         return 2;
     }
     char err[256];
@@ -391,7 +400,12 @@ static int headless(int argc, char **argv)
                     engine_key(e, keys[k].kind, keys[k].v, t);
             }
         engine_update(e, t);
-        if (t >= next_shot) {
+        int keep = !nonly;
+        for (int k = 0; k < nonly && !keep; k++)
+            keep = t >= only[k][0] && t <= only[k][1];
+        if (t >= next_shot && !keep)
+            next_shot += (uint64_t)(every * 1000);
+        else if (t >= next_shot) {
             char path[512];
             if ((uint64_t)(every * 1000) % 1000)
                 snprintf(path, sizeof path, "%s/t-%06ums.bmp", out, (unsigned)t);

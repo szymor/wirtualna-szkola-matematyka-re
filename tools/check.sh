@@ -271,4 +271,16 @@ if [ -x "$root/build/wsm" ] && [ -d "$root/shots/pagepass/wine" ] && [ -n "${WSM
 else
     echo "   skipped (set WSM_PAGEPASS=1; needs the Wine shots shots/pagepass/wine from tools/wine/pagepass.py wine)"
 fi
+echo "18. Engine: named screens with input (tools/wine/scenarios: drags, clicks, typing, navigation) against Wine"
+if [ -x "$root/build/wsm" ] && [ -d "$root/shots/scenario/wine" ]; then
+    python3 -I "$root/tools/wine/scenario.py" port "$root/shots/scenario" > /dev/null 2>&1 || true
+    python3 -I "$root/tools/wine/scenario.py" report "$root/shots/scenario" > "$tmp/sc.out"
+    if tail -1 "$tmp/sc.out" | awk '{ exit !($1 > 0 && $1 == $3) }'; then
+        echo "   ok ($(tail -1 "$tmp/sc.out"))"
+    else
+        cat "$tmp/sc.out"; fail=1
+    fi
+else
+    echo "   skipped (needs the Wine shots shots/scenario/wine from tools/wine/scenario.py wine)"
+fi
 [ $fail = 0 ] && echo "ALL OK" || { echo "FAILURES"; exit 1; }

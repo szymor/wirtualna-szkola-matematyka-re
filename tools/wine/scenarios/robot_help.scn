@@ -1,0 +1,20 @@
+# 14_6_5_1 (city 6): the helper robot slides out on hover (bottom left; the hotspot shows only a
+# few pixels), talks on a click (help speech), is clicked again (speech stopped) and hides when
+# the pointer leaves; then the counter character is clicked (help video).
+page 14_6_5_1.BDF
+at 25 shot
+at 26 move 2 440               # onto the robot's hotspot: it slides out
+at 27 shot
+at 29 shot
+at 30 click 2 440              # help: the robot talks
+at 32 shot
+at 36 shot
+at 38 click 2 440              # again: speech stopped
+at 39 shot
+at 40 move 300 240              # away: the robot hides
+at 41 shot
+at 43 shot
+at 45 click 560 380             # the counter character: help
+at 47 shot
+at 52 shot
+end 53

@@ -1,0 +1,22 @@
+# 14_6_1_1 (city 6): six comparisons answered by clicking the symbols (Text_Holder ClickOnText):
+# 3>2, 1<4, 3=3, 4>2, 2<5, 3=3 (porownania[] in the script, no Random). One wrong click first
+# (wrong-answer video), then all six right, the applause and the next task.
+page 14_6_1_1.BDF
+at 30 shot
+at 31 click 319 438             # < : wrong
+at 32 shot
+at 35 shot
+at 38 click 213 438             # >
+at 39 shot
+at 42 click 319 438             # <
+at 46 click 266 453             # =
+at 46.5 shot
+at 50 click 213 438             # >
+at 54 click 319 438             # <
+at 58 click 266 453             # = : the last one
+at 59 shot
+at 62 shot
+at 66 shot
+at 72 shot
+at 78 shot
+end 80

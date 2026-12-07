@@ -103,7 +103,8 @@ Esc. Headless: `--goto PAGE` starts at a page after `START.PRJ` (port addition),
 `\b` Backspace), `--key S VK` and `--move S X Y` (the pointer moves, no button). `--mouse X Y`
 moves the pointer there when the page opens; `--rest X Y` only puts it there (the original learns of
 the pointer from `WM_MOUSEMOVE` alone, so nothing hovers until it moves, as on the Wine pass where
-the pointer is parked before the page is up).
+the pointer is parked before the page is up). `--only S0 S1` (repeatable) saves shots only inside
+those windows, so long scripted runs (`tools/wine/scenario.py`) do not write every frame.
 
 ## Status (M4, 2026-11-30)
 

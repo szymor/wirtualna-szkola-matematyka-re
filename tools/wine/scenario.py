@@ -1,0 +1,488 @@
+#!/usr/bin/env python3
+"""Named screens with input (PORTING_PLAN.md M8): short scripted scenarios (clicks, drags, typing)
+played on the original under Wine and on the port, and the screens compared.
+
+  tools/wine/scenario.py wine OUT [NAME...]     play scenarios on the original (default: all)
+  tools/wine/scenario.py port OUT [NAME...]     play them on the port, compare with OUT's Wine shots
+  tools/wine/scenario.py report OUT             one line per scenario
+  tools/wine/scenario.py preview OUT [NAME...]  the port alone at the scenario's times (writing scenarios)
+
+A scenario is tools/wine/scenarios/NAME.scn, one step per line (`#` starts a comment):
+
+  page PAGE.BDF            the page the program starts at (WSM_FIRST_PAGE, see run.sh)
+  at S move X Y            pointer to X,Y
+  at S click X Y           pointer to X,Y, left button down, up 50 ms later
+  at S drag X0 Y0 X1 Y1 [N]   press at X0,Y0, move in N steps (default 25) 20 ms apart, release
+  at S type TEXT           keys for TEXT, 150 ms apart (\\n Enter, \\b Backspace)
+  at S key VK              a virtual key (decimal or 0x…), e.g. 13 for Enter
+  at S shot [mask X0 Y0 X1 Y1]   a screenshot (the rectangle left out of its comparison)
+  mask X0 Y0 X1 Y1         a rectangle left out of every comparison
+  end S                    stop
+
+S is seconds after the page first shows. Under Wine that moment (Tv) is found by shooting the
+screen every ~0.1 s from the start until it is neither the empty desktop nor one colour; in the
+port (Pv) by its first frame that is not one colour. Every Wine action is logged with the time it
+really ran, and the port replays it at Pv + (that time − Tv) on its virtual clock, so the
+original's start-up speed and xdotool's delays do not shift the input. Each Wine shot is
+compared with the port's frames within WINDOW of its time, then each region that still differs
+with the frames within REGION_WINDOW (as in pagepass.py: an animation on a page just loaded starts
+in a phase that depends on how fast Wine loaded it). The pointer is compared too: the original draws its cursors (SetCursor n >= 0) into
+the frame like the port; only the system arrow (SetCursor -1) is missing from Wine's shots.
+
+The original seeds rand() with time(NULL), so the port is run with seeds around Wine's launch
+time and the closest run counts (pagepass.py). User data (xxx.xxx, the CVarStorage file) is the
+same for both: a copy taken once in OUT/state, put back before every Wine run and given to the
+port's --save directory.
+
+Writes OUT/wine/NAME/{launch,log.txt,sNN.png}, OUT/port/NAME.txt and, for shots that differ,
+OUT/port/NAME-sNN.png (the best port frame) and -diff.png.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pagepass  # noqa: E402
+
+ROOT = pagepass.ROOT
+SCN = os.path.join(ROOT, 'tools', 'wine', 'scenarios')
+INSTALL = os.path.join(ROOT, 'wineprefix', 'drive_c', 'WSMatem')
+STATE = ('xxx.xxx',)
+WINDOW = (-1.5, 1.5)        # the whole frame
+REGION_WINDOW = (-3.0, 4.0)  # a region that still differs (independent animations: pagepass.py)
+STEP = 0.05
+PARK = pagepass.PARK
+PARK_AT = (0.8, 1.5)
+DISPLAY = ':79'
+DESKTOP = None  # the empty Wine desktop's colour, learnt from the first shot
+
+
+def parse(name):
+    sc = {'name': name, 'page': None, 'steps': [], 'end': None, 'mask': (0, 0, 0, 0)}
+    for n, line in enumerate(open(os.path.join(SCN, name + '.scn'), encoding='utf-8'), 1):
+        line = line.split('#', 1)[0].strip()
+        if not line:
+            continue
+        w = line.split()
+        if w[0] == 'page':
+            sc['page'] = w[1].upper()
+        elif w[0] == 'mask':
+            sc['mask'] = tuple(int(v) for v in w[1:5])
+        elif w[0] == 'end':
+            sc['end'] = float(w[1])
+        elif w[0] == 'at' and len(w) >= 3:
+            t, what, args = float(w[1]), w[2], w[3:]
+            if what == 'type':
+                args = [line.split(None, 3)[3]]
+            elif what in ('move', 'click', 'drag', 'key'):
+                args = [int(a, 0) for a in args]
+            elif what == 'shot' and args[:1] == ['mask']:
+                args = [int(a) for a in args[1:5]]
+            sc['steps'].append((t, what, args))
+        else:
+            sys.exit('%s.scn:%d: cannot read: %s' % (name, n, line))
+    if not sc['page'] or sc['end'] is None:
+        sys.exit('%s.scn: needs page and end' % name)
+    sc['steps'].sort(key=lambda s: s[0])
+    sc['shotmask'] = {'s%02d' % i: tuple(a) for i, (t, w, a) in enumerate(sc['steps']) if w == 'shot' and a}
+    return sc
+
+
+def names(args):
+    if args:
+        return args
+    return sorted(f[:-4] for f in os.listdir(SCN) if f.endswith('.scn'))
+
+
+def drag_points(a):
+    x0, y0, x1, y1 = a[:4]
+    n = a[4] if len(a) > 4 else 25
+    return [(x0 + (x1 - x0) * i // n, y0 + (y1 - y0) * i // n) for i in range(n + 1)]
+
+
+KEYSYM = {'\n': 'Return', '\b': 'BackSpace', ' ': 'space', '=': 'equal', '+': 'plus', '-': 'minus',
+          ':': 'colon', '.': 'period', ',': 'comma', '*': 'asterisk', '/': 'slash', '<': 'less', '>': 'greater'}
+
+
+def xdo(step):
+    """xdotool arguments for one step."""
+    t, what, a = step
+    if what == 'move':
+        return ['mousemove', str(a[0]), str(a[1])]
+    if what == 'click':
+        return ['mousemove', str(a[0]), str(a[1]), 'mousedown', '1', 'sleep', '0.05', 'mouseup', '1']
+    if what == 'drag':
+        pts = drag_points(a)
+        cmd = ['mousemove', str(pts[0][0]), str(pts[0][1]), 'mousedown', '1']
+        for x, y in pts[1:]:
+            cmd += ['sleep', '0.02', 'mousemove', str(x), str(y)]
+        return cmd + ['sleep', '0.02', 'mouseup', '1']
+    if what == 'type':
+        txt = a[0].replace('\\n', '\n').replace('\\b', '\b')
+        cmd = []
+        for ch in txt:
+            key = KEYSYM.get(ch, ch)
+            cmd += ['key', '--delay', '0', key, 'sleep', '0.15']
+        return cmd
+    if what == 'key':
+        return ['key', {13: 'Return', 8: 'BackSpace', 27: 'Escape', 32: 'space'}.get(a[0], hex(a[0]))]
+    raise ValueError(what)
+
+
+def shot(path, env):
+    subprocess.run(['import', '-window', 'root', '-crop', '640x480+0+0', path], env=env,
+                   stderr=subprocess.DEVNULL)
+
+
+def blank(path):
+    from PIL import Image
+    im = Image.open(path).convert('RGB').crop((0, 0, 640, 480))
+    return im.getcolors(1) is not None
+
+
+def wine_one(out, sc, env):
+    global DESKTOP
+    d = os.path.join(out, 'wine', sc['name'])
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
+    st = os.path.join(out, 'state')
+    for f in STATE:
+        if os.path.exists(os.path.join(st, f)):
+            shutil.copy(os.path.join(st, f), os.path.join(INSTALL, f))
+    pagepass.patch_prj(sc['page'])
+    open(os.path.join(d, 'launch'), 'w').write('%d\n' % int(time.time()))
+    p = subprocess.Popen(['wine', 'explorer', '/desktop=wsm,640x480', 'C:\\WSMatem\\WSMatem.exe'],
+                         cwd=INSTALL, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    t0 = time.monotonic()
+    log = []
+    try:
+        # Wine centres the pointer when its desktop opens: park it before the page is up
+        parks = list(PARK_AT)
+        probe = os.path.join(d, 'probe.png')
+        prev = t0
+        tv = None
+        while time.monotonic() - t0 < 30:
+            if parks and time.monotonic() - t0 >= parks[0]:
+                parks.pop(0)
+                subprocess.run(['xdotool', 'mousemove', str(PARK[0]), str(PARK[1])], env=env)
+            a = time.monotonic()
+            shot(probe, env)
+            b = time.monotonic()
+            if os.path.exists(probe) and not blank(probe):
+                tv = (prev + (a + b) / 2) / 2  # it showed between the last blank shot and this one
+                break
+            prev = (a + b) / 2
+        if tv is None:
+            log.append('error page never showed')
+            return
+        log.append('tv %.3f' % (tv - t0))
+        for i, step in enumerate(sc['steps']):
+            time.sleep(max(0.0, tv + step[0] - time.monotonic()))
+            a = time.monotonic()
+            if step[1] == 'shot':
+                shot(os.path.join(d, 's%02d.png' % i), env)
+                b = time.monotonic()
+                log.append('%.3f shot s%02d' % ((a + b) / 2 - tv, i))
+            else:
+                subprocess.run(['xdotool'] + xdo(step), env=env)
+                log.append('%.3f %s %s' % (a - tv, step[1], ' '.join(str(x) for x in step[2])))
+        time.sleep(max(0.0, tv + sc['end'] - time.monotonic()))
+    finally:
+        open(os.path.join(d, 'log.txt'), 'w').write('\n'.join(log) + '\n')
+        subprocess.run(['wineserver', '-k'], env=env, stderr=subprocess.DEVNULL)
+        p.wait()
+        if os.path.exists(os.path.join(d, 'probe.png')):
+            os.remove(os.path.join(d, 'probe.png'))
+
+
+def wine(out, nlist):
+    env = dict(os.environ, WINEPREFIX=os.path.join(ROOT, 'wineprefix'), WINEDEBUG='-all',
+               WINEDLLOVERRIDES='mscoree,mshtml=', DISPLAY=DISPLAY)
+    st = os.path.join(out, 'state')
+    if not os.path.isdir(st):
+        os.makedirs(st)
+        for f in STATE:
+            if os.path.exists(os.path.join(INSTALL, f)):
+                shutil.copy(os.path.join(INSTALL, f), os.path.join(st, f))
+    saved = {f: open(os.path.join(INSTALL, f), 'rb').read() for f in STATE if os.path.exists(os.path.join(INSTALL, f))}
+    x = subprocess.Popen(['Xvfb', DISPLAY, '-screen', '0', '800x600x24', '-nolisten', 'tcp'],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    try:
+        for n in nlist:
+            wine_one(out, parse(n), env)
+            print(n, open(os.path.join(out, 'wine', n, 'log.txt')).readline().strip(), flush=True)
+    finally:
+        pagepass.restore_prj()
+        for f, b in saved.items():
+            open(os.path.join(INSTALL, f), 'wb').write(b)
+        x.kill()
+
+
+def read_log(out, name):
+    """Wine's log: tv, then (time after Tv, step) for every action and shot as it really ran."""
+    acts = []
+    tv = None
+    for line in open(os.path.join(out, 'wine', name, 'log.txt')):
+        w = line.split()
+        if not w:
+            continue
+        if w[0] == 'tv':
+            tv = float(w[1])
+        elif w[0] == 'error':
+            return None, []
+        else:
+            acts.append((float(w[0]), w[1], w[2:]))
+    return tv, acts
+
+
+def port_args(sc, acts, pv):
+    """The port's command line for the Wine log's actions, at Pv + their real times."""
+    def at(s):
+        return '%.2f' % (round((pv + s) * 100) / 100)
+
+    args = []
+    win = []
+    for (s, what, a) in acts:
+        if what == 'shot':
+            win += ['--only', '%.2f' % max(0, pv + s + REGION_WINDOW[0]), '%.2f' % (pv + s + REGION_WINDOW[1])]
+        elif what == 'move':
+            args += ['--move', at(s)] + a
+        elif what == 'click':
+            args += ['--click', at(s)] + a
+        elif what == 'drag':
+            pts = drag_points([int(v) for v in a])
+            args += ['--drag', at(s), ' '.join('%d,%d' % p for p in pts)]
+        elif what == 'type':
+            args += ['--type', at(s), ' '.join(a)]
+        elif what == 'key':
+            args += ['--key', at(s), a[0]]
+    return args + win
+
+
+def scratch(out):
+    """A temporary directory for a port run's frames, under OUT (on disk: a run with the region
+    windows writes up to a few GB of BMPs, too much for a RAM-backed /tmp)."""
+    os.makedirs(os.path.join(out, 'tmp'), exist_ok=True)
+    return tempfile.mkdtemp(dir=os.path.join(out, 'tmp'))
+
+
+def port_pv(sc, tmp):
+    """The port's Pv: its first frame (10 ms steps) that is not one colour."""
+    from PIL import Image
+    d = os.path.join(tmp, 'pv')
+    os.makedirs(os.path.join(d, 'save'))
+    subprocess.run([os.path.join(ROOT, 'build', 'wsm'), '--headless', os.path.join(ROOT, 'YDP_WS_MAT.iso'),
+                    '--out', d, '--save', os.path.join(d, 'save'), '--goto', sc['page'], '--until', '5',
+                    '--every', '0.01', '--rest', str(PARK[0]), str(PARK[1])],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+    for f in sorted(os.listdir(d)):
+        if f.startswith('t-') and f.endswith('ms.bmp') and Image.open(os.path.join(d, f)).convert('RGB').getcolors(1) is None:
+            return int(f[2:-6]) / 1000
+    return 0.0
+
+
+def run_port(out, sc, acts, pv, seed):
+    from PIL import Image, ImageChops
+    wd = os.path.join(out, 'wine', sc['name'])
+    tmp = scratch(out)
+    try:
+        save = os.path.join(tmp, 'save')
+        os.makedirs(save)
+        for f in STATE:
+            if os.path.exists(os.path.join(out, 'state', f)):
+                shutil.copy(os.path.join(out, 'state', f), os.path.join(save, f))
+        cmd = [os.path.join(ROOT, 'build', 'wsm'), '--headless', os.path.join(ROOT, 'YDP_WS_MAT.iso'),
+               '--out', tmp, '--save', save, '--goto', sc['page'], '--seed', str(seed),
+               '--until', '%.2f' % (pv + sc['end'] + 2), '--every', str(STEP),
+               '--rest', str(PARK[0]), str(PARK[1])] + port_args(sc, acts, pv)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+        pages = {}
+        for line in r.stdout.splitlines():
+            w = line.split()
+            if len(w) == 2 and w[0].endswith('s'):
+                pages[int(round(float(w[0][:-1]) * 1000))] = w[1]
+        frames = {}
+        for f in os.listdir(tmp):
+            if f.startswith('t-') and f.endswith('ms.bmp'):
+                frames[int(f[2:-6])] = os.path.join(tmp, f)
+        cache = {}
+
+        def frame(ms):
+            if ms not in cache:
+                cache[ms] = Image.open(frames[ms]).convert('RGB')
+            return cache[ms]
+
+        res = []
+        for (s, what, a) in acts:
+            if what != 'shot':
+                continue
+            sid = a[0]
+            b = Image.open(os.path.join(wd, sid + '.png')).convert('RGB').crop((0, 0, 640, 480))
+            mask = sc['mask']
+            extra = sc['shotmask'].get(sid)
+            c = (pv + s) * 1000
+            near = sorted((ms for ms in frames if c + WINDOW[0] * 1000 <= ms <= c + WINDOW[1] * 1000),
+                          key=lambda ms: abs(ms - c))
+            wide = sorted((ms for ms in frames if c + REGION_WINDOW[0] * 1000 <= ms <= c + REGION_WINDOW[1] * 1000),
+                          key=lambda ms: abs(ms - c))
+            best = None
+            for ms in near:
+                dd = ImageChops.difference(frame(ms), b).convert('L')
+                dd.paste(0, mask)
+                if extra:
+                    dd.paste(0, extra)
+                n = 640 * 480 - dd.histogram()[0]
+                if best is None or n < best[0]:
+                    best = (n, ms, dd)
+                if n == 0:
+                    break
+            if best is None:
+                res.append((sid, s, None))
+                continue
+            whole, ms, dd = best
+            parts = dd.copy()
+            if whole:
+                for rr in pagepass.regions(dd):
+                    wr = b.crop(rr)
+                    rbest = None
+                    for m2 in wide:
+                        d2 = ImageChops.difference(frame(m2).crop(rr), wr).convert('L')
+                        k = d2.size[0] * d2.size[1] - d2.histogram()[0]
+                        if rbest is None or k < rbest[0]:
+                            rbest = (k, d2)
+                        if k == 0:
+                            break
+                    parts.paste(rbest[1], rr[:2])
+                parts.paste(0, mask)
+                if extra:
+                    parts.paste(0, extra)
+            n = 640 * 480 - parts.histogram()[0]
+            page = pages.get(ms) or pages.get(ms - ms % 50, '?')
+            res.append((sid, s, (n, ms, parts.getbbox(), frame(ms), parts, whole, page)))
+        return res
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def port_one(args):
+    out, name = args
+    sc = parse(name)
+    tv, acts = read_log(out, name)
+    if tv is None:
+        open(os.path.join(out, 'port', name + '.txt'), 'w').write('error Wine run failed\n')
+        return name + ' Wine run failed'
+    tmp = scratch(out)
+    try:
+        pv = port_pv(sc, tmp)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    l0 = int(open(os.path.join(out, 'wine', name, 'launch')).read())
+    best = None
+    for seed in (l0 + 1, l0 + 2, l0, l0 + 3, l0 + 4):
+        res = run_port(out, sc, acts, pv, seed)
+        total = sum(r[2][0] if r[2] else 10 ** 9 for r in res)
+        if best is None or total < best[0]:
+            best = (total, seed, res)
+        if total == 0:
+            break
+    total, seed, res = best
+    lines = ['seed %d (launch %+d) tv %.3f pv %.3f' % (seed, seed - l0, tv, pv)]
+    for sid, s, b in res:
+        if b is None:
+            lines.append('%s %7.3f no-frames' % (sid, s))
+            continue
+        n, ms, bbox, a, dd, whole, page = b
+        lines.append('%s %7.3f %6d ms %7d px bbox %s (one frame: %d px) %s' % (sid, s, ms, n, bbox, whole, page))
+        if n:
+            a.save(os.path.join(out, 'port', '%s-%s.png' % (name, sid)))
+            dd.point(lambda v: 255 if v else 0).save(os.path.join(out, 'port', '%s-%s-diff.png' % (name, sid)))
+    open(os.path.join(out, 'port', name + '.txt'), 'w').write('\n'.join(lines) + '\n')
+    return name + ' ' + ' '.join(l.split()[4] if ' px ' in l else '-' for l in lines[1:])
+
+
+def preview(out, name):
+    """The port alone, at the scenario's own times: OUT/preview/NAME-sNN.png (for writing scenarios)."""
+    sc = parse(name)
+    acts = []
+    for i, (t, what, a) in enumerate(sc['steps']):
+        acts.append((t, what, ['s%02d' % i] if what == 'shot' else [str(v) for v in a]))
+    d = os.path.join(out, 'preview')
+    os.makedirs(d, exist_ok=True)
+    tmp = scratch(out)
+    try:
+        pv = port_pv(sc, tmp)
+        save = os.path.join(tmp, 'save')
+        os.makedirs(save)
+        for f in STATE:
+            if os.path.exists(os.path.join(out, 'state', f)):
+                shutil.copy(os.path.join(out, 'state', f), os.path.join(save, f))
+        args = [a for a in port_args(sc, acts, pv)]
+        while '--only' in args:  # one frame per shot
+            i = args.index('--only')
+            del args[i:i + 3]
+        shots = ['%.2f' % (round((pv + t) * 20) / 20) for t, w, _ in acts if w == 'shot']
+        for t in shots:
+            args += ['--only', t, t]
+        r = subprocess.run([os.path.join(ROOT, 'build', 'wsm'), '--headless', os.path.join(ROOT, 'YDP_WS_MAT.iso'),
+                            '--out', tmp, '--save', save, '--goto', sc['page'], '--until', '%.2f' % (pv + sc['end']),
+                            '--every', str(STEP), '--rest', str(PARK[0]), str(PARK[1])] + args,
+                           capture_output=True, text=True, timeout=1200)
+        print(r.stdout, end='')
+        for (t, w, a), ts in zip([x for x in acts if x[1] == 'shot'], shots):
+            f = os.path.join(tmp, 't-%06dms.bmp' % round(float(ts) * 1000))
+            if os.path.exists(f):
+                shutil.copy(f, os.path.join(d, '%s-%s.bmp' % (name, a[0])))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def port(out, nlist):
+    import multiprocessing
+    os.makedirs(os.path.join(out, 'port'), exist_ok=True)
+    todo = [(out, n) for n in nlist if os.path.exists(os.path.join(out, 'wine', n, 'log.txt'))]
+    with multiprocessing.Pool(max(1, min(len(todo), 4))) as pool:
+        for line in pool.imap_unordered(port_one, todo):
+            print(line, flush=True)
+
+
+def report(out):
+    rows = []
+    for f in sorted(os.listdir(os.path.join(out, 'port'))):
+        if not f.endswith('.txt'):
+            continue
+        px = []
+        for line in open(os.path.join(out, 'port', f)):
+            w = line.split()
+            if w[0] in ('seed', 'error'):
+                if w[0] == 'error':
+                    px.append(-1)
+                continue
+            px.append(int(w[4]) if len(w) > 5 and w[5] == 'px' else -1)
+        rows.append((f[:-4], px))
+    for name, px in rows:
+        print('%-24s %s' % (name, ' '.join('%6d' % p for p in px)))
+    ok = sum(1 for _, px in rows if px and max(px) == 0 and min(px) == 0)
+    print('%d scenarios: %d identical at every shot' % (len(rows), ok))
+
+
+def main():
+    if len(sys.argv) < 3 or sys.argv[1] not in ('wine', 'port', 'report', 'preview'):
+        sys.exit(__doc__)
+    out = os.path.abspath(sys.argv[2])
+    if sys.argv[1] == 'wine':
+        wine(out, names(sys.argv[3:]))
+    elif sys.argv[1] == 'port':
+        port(out, names(sys.argv[3:]))
+    elif sys.argv[1] == 'preview':
+        for n in names(sys.argv[3:]):
+            preview(out, n)
+    else:
+        report(out)
+
+
+if __name__ == '__main__':
+    main()

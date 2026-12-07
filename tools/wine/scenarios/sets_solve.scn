@@ -1,0 +1,26 @@
+# 14_2_1_4 (city 2) solved: all 13 stones dragged to their places (kamienie[i] in the script: from
+# left,top to right,bottom; grabbed at the stone's middle), then the applause and euphoria videos and
+# the next task, 14_2_1_5.
+page 14_2_1_4.BDF
+at 30.0 drag 324 133 318 271    # 0: in both sets
+at 31.5 drag 407 144 496 249    # 1: green
+at 33.0 drag 40 189 462 233    # 4: green
+at 34.5 drag 282 152 212 242    # 5: round
+at 36.0 drag 360 436 261 257    # 7: round
+at 37.5 drag 246 423 237 328    # 8: round
+at 38.5 shot
+at 39.0 drag 411 186 166 323    # 9: round
+at 40.5 drag 91 219 146 274    # 10: round
+at 42.0 drag 256 193 553 282    # 11: green
+at 43.5 drag 39 255 411 253    # 12: green
+at 45.0 drag 327 213 341 307    # 13: in both sets
+at 46.5 drag 159 410 420 323    # 14: green
+at 47.5 shot
+at 48.0 drag 440 422 492 307    # 15: green
+at 50.0 shot
+at 52.5 shot
+at 56.5 shot
+at 61.5 shot
+at 67.5 shot
+at 73.5 shot
+end 75.5

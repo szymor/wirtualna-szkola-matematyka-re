@@ -1,0 +1,17 @@
+# 14_2_1_4 (city 2): stones sorted into two overlapping sets by dragging.
+# The game starts once the counter character has read the task (graj = 1).
+page 14_2_1_4.BDF
+at 30 shot
+at 31 drag 440 420 520 290      # the green cube into the green set
+at 33 shot
+at 34 drag 248 422 150 290      # the blue sphere into the blue set
+at 36 shot
+at 37 drag 158 410 330 290      # the green rock into the overlap
+at 39 shot
+at 42 shot
+at 44 click 560 380             # the counter character: help
+at 46 shot
+at 50 shot
+at 52 click 233 22              # the fourth face: task 14_2_1_3
+at 56 shot
+end 58

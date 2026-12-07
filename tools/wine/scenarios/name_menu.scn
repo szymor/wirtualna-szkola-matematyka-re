@@ -1,0 +1,26 @@
+# PAGE3 (the gate): a name typed and Enter, PAGE4 (a movie: black under Wine, not shot), then
+# the room PAGE5 with the pointer over its parts (highlights), then a click on the desk.
+page PAGE3.BDF
+at 6 shot
+at 12 shot
+at 14 type Ala
+at 15 shot mask 200 216 240 240  # typed glyphs: FreeType, not GDI (PORTING_PLAN R5)
+at 16 type \n
+at 17 shot
+at 34 shot
+at 36 move 100 240
+at 37 shot
+at 38 move 180 260              # the desk
+at 39 shot
+at 40 move 470 240              # the shelf
+at 41 shot
+at 42 move 560 260              # the score board
+at 44 shot
+at 46 move 630 240              # the exit
+at 48 shot
+at 50 click 180 260             # the desk
+at 51 shot
+at 53 shot
+at 57 shot
+at 62 shot
+end 64

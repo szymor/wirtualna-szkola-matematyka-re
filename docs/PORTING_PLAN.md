@@ -226,7 +226,9 @@ Spec: [components.md](components.md).
    identical to Wine at 3, 5, 8 and 12 s, the other 9 are movie pages (Wine shows them black).
    Fixed: `Random()` seeding (`srand(time(NULL))`), centring of the 638×478 pages, hover only
    after a mouse move (`--rest`), the EditBox caret clipped to its box (RE_NOTES §Page pass).
-   Next: named screens with clicks (tasks solved, wrong answers, navigation) on the same driver.
+   Named screens with input (`tools/wine/scenario.py`, M8): 8 scenarios (tasks solved by
+   dragging, typing and clicking, wrong answers, help, the robot, the vehicle, the menu) identical
+   to Wine at every shot (RE_NOTES §Named screens).
 - All component classes, groups, sprites with drag/drop and `InPlace`, transparent videos, timers
   (`SetTimer` — reproduce effective Win95 timer granularity, decision recorded), `Random` (MSVCRT `rand()`
   LCG, seeded with `time(NULL)` — done), DirectSound playback/mixing, panoramas, `WYDRUK` (printing → save PNG),
@@ -250,7 +252,10 @@ Spec: [components.md](components.md).
   step 11); `wsm --headless --goto PAGE`.
 - ✅ Page pass: `tools/wine/pagepass.py wine|port|report` (opening screens of every page against
   Wine, seed search, per-region phase matching; `check.sh` step 17 with `WSM_PAGEPASS=1`).
-- Named screens with input (clicks, drags, typing) on the same driver.
+- ✅ Named screens with input: `tools/wine/scenario.py wine|port|report|preview` and
+  `tools/wine/scenarios/*.scn` (clicks, drags, typing; Wine's actions replayed at their real times;
+  `check.sh` step 18). More scenarios as needed: one per task kind is not yet reached (the masked
+  `TextEqalMask` tasks, sprite-click answers, the museum and the exit dialog on PAGE5).
 
 ## 4. Dropped on purpose
 `START.EXE` launcher and INI lookup, InstallShield setup/uninstall, DirectX installer, the `DirS.exe`
@@ -278,7 +283,8 @@ decision recorded).
    takes the presses) done (2026-12-07): every component class on the disc now has a runtime. The survey sees what pages do when opened and in
    15 s of timers; methods called only from event handlers show up as those classes are ported.
    Page pass against Wine (2026-12-07): 241 of 250 opening screens identical, the rest movies.
-   Next: named screens with input (solving tasks, wrong answers, navigation between pages).
+   Named screens with input (2026-12-07): 8 scenarios identical to Wine at every shot.
+   Next: more scenarios where a kind is not covered yet (M8), cursors (M6), `WYDRUK`, user state.
 2. libavcodec: vendor a minimal LGPL build (Indeo 3 decoder only; the AVI reader is our own) at
    packaging (M7); until then the system library is used.
 3. Write `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox); early MinGW cross build.

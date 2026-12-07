@@ -207,6 +207,27 @@ Found and fixed on the way:
 - A pointer that rests without moving hovers nothing: `--rest` (PAGE13's edge hotspot).
 - The EditBox caret is clipped to its box (`14_9_3_2`, components.md).
 
+## Named screens with input (M8, 2026-12-07) — `tools/wine/scenario.py`
+
+Eight scenarios (`tools/wine/scenarios/*.scn`: clicks, drags, typing, shots, at times counted from
+the moment the page first shows) played on the original under Wine with xdotool and on the port.
+Every Wine action is logged with the time it really ran and replayed on the port's virtual clock at
+the same offset from the page's first frame; shots are matched as in the page pass (whole frame
+within ±1.5 s, regions still differing within −3…+4 s). Covered: a task solved to the next task by
+dragging (`sets_solve`, 13 stones), by typing (`edit_solve`, a wrong answer, Backspace, two right
+answers) and by clicking text (`text_click`, six comparisons and a wrong one); dot-to-dot clicks
+with a wrong dot (`dots_click`); wrong and right drags, help and a face to another task
+(`sets_drag`); the helper robot (`robot_help`); the vehicle back to the town (`vehicle_exit`); the
+name typed on PAGE3, PAGE5's highlights and the desk (`name_menu`). Result: **8 of 8 identical at
+every shot**; no port change was needed. Observations:
+- The original draws its own cursors (`SetCursor` n ≥ 0) into the frame like the port, so the
+  pointer is compared too.
+- Fade intermediate frames differ (engine.md §Fades: the original's step count is calibrated per
+  machine; under Wine a 1000 ms fade-out was 84 % done 0.5 s in): no shot is taken mid-fade.
+- Typed text drawn with run-time glyphs differs by a pixel in places (R5: FreeType, not GDI): the
+  name field on PAGE3 is masked in its one shot; the typed digits on `14_8_2_2` (Arial) matched.
+- xdotool needs key names for symbols (`equal`, `minus`…), not the characters.
+
 ## Viewer check against the original (M1, M2)
 
 `build/wsm-view --shot out.bmp YDP_WS_MAT.iso PAGE3.BDF` compared with the Wine screenshot of the

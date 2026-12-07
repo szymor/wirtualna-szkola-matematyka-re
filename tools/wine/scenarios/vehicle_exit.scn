@@ -1,0 +1,12 @@
+# 14_6_5_1 (city 6): the vehicle slides out on hover (top left; the hotspot shows only a few
+# pixels), a click turns it round, the screen fades (not shot: the original's fade steps depend on
+# the machine, engine.md §Fades) and the city opens (page10m6, VirtualRealityHolder).
+page 14_6_5_1.BDF
+at 25 move 2 2                  # onto the vehicle's hotspot: it slides out
+at 26 shot
+at 28 shot
+at 29 click 2 2                 # it turns round: the end of the page
+at 31 shot
+at 34 shot
+at 38 shot
+end 40

@@ -1,0 +1,26 @@
+# 14_6_5_1 (city 6): dot to dot. The dots are clicked in order (punkty[] in the script), one
+# wrong dot in between (wrong-answer video); after the tenth the picture shows, a click on it
+# opens 14_6_5_2.
+page 14_6_5_1.BDF
+at 25 click 116 422             # 1
+at 26 click 143 399             # 2
+at 26.5 shot
+at 27 click 190 331             # wrong: dot 12
+at 28 shot
+at 32 shot
+at 36 click 139 338             # 3
+at 37 click 101 319             # 4
+at 38 click 46 295              # 5
+at 39 click 103 193             # 6
+at 39.5 shot
+at 40 click 149 124             # 7
+at 41 click 184 146             # 8
+at 42 click 206 195             # 9
+at 43 click 243 275             # 10: the picture
+at 43.5 shot
+at 45 shot
+at 48 shot
+at 50 click 320 240             # the picture: next task
+at 52 shot
+at 56 shot
+end 57

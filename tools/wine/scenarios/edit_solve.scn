@@ -1,0 +1,20 @@
+# 14_8_2_2 (city 8): subtraction typed into EditBoxes (no Random: 18-10=8, then 8-8=0).
+# A wrong answer of the right length first (wrong-answer video), erased, then both right ones,
+# the applause and the next task.
+page 14_8_2_2.BDF
+at 20 shot
+at 30 shot
+at 31 type 10=7                 # wrong: the mask's length, so PlayVideo(2)
+at 32.5 shot
+at 36 shot
+at 40 type \b\b\b\b
+at 41.5 shot
+at 42 type 10=8                 # right: applause, the next equation
+at 44 shot
+at 48 shot
+at 50 type 8=0                  # right: the end videos, then the next task
+at 52 shot
+at 56 shot
+at 62 shot
+at 70 shot
+end 72
