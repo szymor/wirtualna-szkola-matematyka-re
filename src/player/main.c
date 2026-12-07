@@ -6,7 +6,8 @@
  *       [--drag S "X,Y X,Y…"] [--type S TEXT] [--key S VK] [--move S X Y] [--wav FILE] [--save DIR] [--fonts DIR]
  *       [--goto PAGE]...
  *                                run on a virtual clock without window or sound and save the
- *                                screen as DIR/t-XXXs.bmp every S seconds (regression shots);
+ *                                screen as DIR/t-XXXs.bmp every S seconds (regression shots;
+ *                                DIR/t-XXXXXXms.bmp when S is not a whole number);
  *                                --type presses keys for TEXT from S on ("\n" Enter, "\b" Backspace);
  *                                --drag presses at the first point at S, moves through the others
  *                                20 ms apart and releases at the last;
@@ -384,7 +385,10 @@ static int headless(int argc, char **argv)
         engine_update(e, t);
         if (t >= next_shot) {
             char path[512];
-            snprintf(path, sizeof path, "%s/t-%03us.bmp", out, (unsigned)(t / 1000));
+            if ((uint64_t)(every * 1000) % 1000)
+                snprintf(path, sizeof path, "%s/t-%06ums.bmp", out, (unsigned)t);
+            else
+                snprintf(path, sizeof path, "%s/t-%03us.bmp", out, (unsigned)(t / 1000));
             engine_render(e, rgb, ENGINE_W * 3);
             if (save_bmp(rgb, path) != 0) {
                 fprintf(stderr, "wsm: cannot write %s\n", path);

@@ -230,7 +230,6 @@ and that Wine's 24-bit palette emulation reproduces the palette RGB exactly. (Th
 - Video window sizing in `VideoHolder.dll` (W2) — needed for the port anyway.
 - `[FONT] size=98`: which objects use it (`FUN_004223a0` on `this+0x9c` and `this+0xa0`).
 - TransparentVideoHolder playback: frame timing (+0x7c), +0x70 flag, how audio is synchronised.
-- VirtualRealityHolder world stream format (10 pages).
 - How the engine realises the per-page palettes on an 8-bit display (static colours, `h_11c`,
   `CreateHalftonePalette` import) and which colour of a BitmapHolder item is transparent (+0x04 is
   the candidate) — engine drawing code, M2/M4.

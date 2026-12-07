@@ -175,6 +175,15 @@ typedef struct {
     uint32_t comp;
 } BdfSynchro;
 
+/* VirtualRealityHolder world [code VirtualRealityHolder 0x1000fe20]: the world stream (parsed when
+ * the world is opened, docs/components.md §VirtualRealityHolder), the 0x50-byte record (stale
+ * file offsets) and the name. */
+typedef struct {
+    const uint8_t *stream;
+    uint32_t stream_len;
+    uint32_t comp;
+} BdfWorld;
+
 /* TextHolder item [code TextHolder 0x10007180]: 0xc4-byte record and its text (CP1250). */
 typedef struct {
     const uint8_t *rec;
@@ -247,6 +256,8 @@ typedef struct {
     size_t npanoramas;
     BdfSynchro *synchros;
     size_t nsynchros;
+    BdfWorld *worlds;
+    size_t nworlds;
     const uint8_t *script; /* CP1250 source text */
     uint32_t script_len;
 } BdfPage;

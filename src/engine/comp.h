@@ -103,5 +103,7 @@ extern const CompOps synchro_ops;
 int synchro_create(Engine *e, Comp *c);
 extern const CompOps panorama_ops;
 int panorama_create(Comp *c);
+extern const CompOps vr_ops;
+int vr_create(Comp *c);
 
 #endif

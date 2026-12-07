@@ -42,6 +42,7 @@ add_library(wsmcore STATIC
     src/engine/comp_region.c
     src/engine/comp_panorama.c
     src/engine/comp_synchro.c
+    src/engine/comp_vr.c
     src/util/cp1250.c
 )
 target_include_directories(wsmcore PUBLIC src)

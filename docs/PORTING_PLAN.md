@@ -154,7 +154,7 @@ pages, groups, the project and every video frame (308 dump files, all identical)
    audio extracted (R3 retired as a format risk).
 5. ✅ Identified: AudioHolder streams = RIFF WAVE; Sound = PCM/MS-ADPCM samples + `WAVEFORMATEX`;
    MultiBmp = raw 8-bit pictures.
-6. Open, moved: VirtualRealityHolder world format (M5, with panoramas); BitmapHolder flags and
+6. ✅ VirtualRealityHolder world format (M5, [formats/bdf.md](formats/bdf.md)). Open, moved: BitmapHolder flags and
    transparency, cursor row order (M5/M6); Indeo 3 AVI decoding (R2) — needs either a decision on
    libavcodec or an own decoder, and a reference from the real codec (Wine has none).
 
@@ -218,8 +218,12 @@ Spec: [components.md](components.md).
 7. ✅ SynchroText (the `PAGE15E*` read-aloud texts): GDI text through the glyph renderer,
    MS-ADPCM speech with markers, following and mouse scrolling; identical to Wine on 15E1
    (`check.sh` step 14).
-8. Next: VirtualRealityHolder; a page-by-page oracle pass (the oracle can
-   start at any page: `WSM_FIRST_PAGE`; `WSM_XDO` clicks and drags, `wsm --drag`, `wsm --move`).
+8. ✅ VirtualRealityHolder (the ten `PAGE10M*` towns): the DLL's ray caster with its x87
+   arithmetic (transparent walls and panel objects, animated objects, sky), walking, turning,
+   `Crash`/`HotPoint`; identical to Wine on all ten opening views, walking and turning
+   (`check.sh` step 15).
+9. Next: a page-by-page oracle pass (the oracle can start at any page: `WSM_FIRST_PAGE`;
+   `WSM_XDO` clicks and drags, `wsm --drag`, `wsm --move`).
 - All component classes, groups, sprites with drag/drop and `InPlace`, transparent videos, timers
   (`SetTimer` — reproduce effective Win95 timer granularity, decision recorded), `Random` (MSVCRT `rand()`
   LCG; find seeding in EXE), DirectSound playback/mixing, panoramas, `WYDRUK` (printing → save PNG),
@@ -265,8 +269,9 @@ decision recorded).
 
 ## 6. Immediate next steps
 1. By the page survey (2026-12-01; 250 pages run for 40 s, no errors or crashes): TextHolder
-   scrolling (15, mostly reached by pages moving on), VirtualRealityHolder (10), EditBox letter
-   dragging (5); Panorama and SynchroText done (2026-12-07). The survey sees what pages do when opened and in
+   scrolling (15, mostly reached by pages moving on), EditBox letter dragging (5); Panorama,
+   SynchroText and VirtualRealityHolder done (2026-12-07): every component class on the disc now
+   has a runtime. The survey sees what pages do when opened and in
    15 s of timers; methods called only from event handlers show up as those classes are ported.
 2. libavcodec: vendor a minimal LGPL build (Indeo 3 decoder only; the AVI reader is our own) at
    packaging (M7); until then the system library is used.

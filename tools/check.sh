@@ -209,4 +209,33 @@ PY
 else
     echo "   skipped (no build/wsm or no Wine screenshots shots/synchro-*.png; see docs/components.md §SynchroText)"
 fi
+echo "15. Engine: VirtualRealityHolder: PAGE10M5 view, walking on PAGE10M1, turning on PAGE10M3, against Wine"
+if [ -x "$root/build/wsm" ] && [ -f "$root/shots/vr-open.png" ] && [ -f "$root/shots/vr-walk.png" ] &&
+    [ -f "$root/shots/vr-turn.png" ]; then
+    mkdir -p "$tmp/vro" "$tmp/vrw" "$tmp/vrt"
+    hold=$(python3 -I -c "print(' '.join(['320,240'] * 100))")
+    "$root/build/wsm" --headless "$img" --out "$tmp/vro" --goto PAGE10M5.BDF --until 15.5 --every 15.5 \
+        --mouse 620 470 > /dev/null 2>&1 || true
+    "$root/build/wsm" --headless "$img" --out "$tmp/vrw" --goto PAGE10M1.BDF --until 17.1 --every 17.1 \
+        --mouse 620 470 --move 13 320 240 --drag 15.5 "$hold" > /dev/null 2>&1 || true
+    "$root/build/wsm" --headless "$img" --out "$tmp/vrt" --goto PAGE10M3.BDF --until 16.6 --every 16.6 \
+        --mouse 620 470 --move 15.3 140 240 > /dev/null 2>&1 || true
+    if python3 -I - "$tmp" "$root/shots" > "$tmp/vr.out" <<'PY'
+import sys
+from PIL import Image, ImageChops
+bad = []
+for f, w, mask in (('vro/t-015500ms', 'vr-open', (600, 450, 640, 480)), ('vrw/t-017100ms', 'vr-walk', (290, 210, 360, 280)),
+                   ('vrt/t-016600ms', 'vr-turn', (110, 210, 180, 280))):
+    a = Image.open('%s/%s.bmp' % (sys.argv[1], f)).convert('RGB')
+    b = Image.open('%s/%s.png' % (sys.argv[2], w)).convert('RGB').crop((0, 0, 640, 480))
+    d = ImageChops.difference(a, b).convert('L')
+    d.paste(0, mask)  # the pointer
+    bad.append(sum(1 for v in d.get_flattened_data() if v))
+print(*bad)
+sys.exit(1 if any(bad) else 0)
+PY
+    then echo "   ok (identical outside the pointer)"; else echo "   DIFFERENT: $(cat "$tmp/vr.out") pixels"; fail=1; fi
+else
+    echo "   skipped (no build/wsm or no Wine screenshots shots/vr-*.png; see docs/components.md §VirtualRealityHolder)"
+fi
 [ $fail = 0 ] && echo "ALL OK" || { echo "FAILURES"; exit 1; }

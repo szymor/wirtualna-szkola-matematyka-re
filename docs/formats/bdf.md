@@ -86,7 +86,7 @@ file directly. Either way the bytes are inline in the page.
 | `9DBD6EF1-C6D0-11D0-B2D7-008048EB5D40` | RegionHolder | 24 | `u32 n`; per region: 0x74-byte record, `u32 k`, k × (`i32 x`, `i32 y`) → `CreatePolygonRgn(…, WINDING)` **[code 0x10002993]** |
 | `8B446B11-0746-11D1-9B09-008048EB5D40` | Panorama | 15 | `u32 n`; per panorama: 0x224-byte record, rec+4 × rec+8 bytes image, rec+0x150 × (0x78-byte record + sub+0x24 × sub+0x2c bytes), rec+0x21c × 0x34 bytes **[code 0x10003a22]** |
 | `F7794041-1EB4-11D1-9B25-008048EB5D40` | MultiBmp (`MultiBitmap`) | 12 | `u32 n`; per item: stream = raw 8-bit picture of rec+0x10 × rec+0x14 pixels, rows padded to 4 bytes (e.g. 640 × 478 → 305 920 bytes); 0xc0-byte record (+0x04 colour index, +0x28 name) **[code 0x100031fe, data]** |
-| `778A8F56-5757-11D0-B44C-008048EB5D40` | VirtualRealityHolder | 10 | `u32 n`; per world: stream (own "world" format, not yet decoded — M5), 0x50-byte record, `CString`. Version 2 **[code 0x1000fe20]** |
+| `778A8F56-5757-11D0-B44C-008048EB5D40` | VirtualRealityHolder | 10 | `u32 n`; per world: `u32 len` + world stream (below), 0x50-byte record (stale file offsets), `CString` name. Version 2 **[code 0x1000fe20]** |
 | `B2CDC8DE-5359-11D0-B445-008048EB5D40` | VideoHolder | 9 | `u32 n`; per video: 0x6c-byte record + `CString` file name (e.g. `V1.avi`) **[code 0x1000336e]** |
 | `4F718875-87F9-11D1-9C3D-008048EB5D40` | SynchroText | 9 | `u32 n`; items (below) **[code 0x10006cef]** |
 
@@ -151,6 +151,30 @@ samples; 0x68-byte record `sub`; if sub+0xc ≠ 0 and sub+0x10 ≠ 0, sub+0x10 �
 = 0, `u32 len` + inline samples; 0x74-byte record `sub`; `u32 len` + `WAVEFORMATEX`; if sub+0x10
 and sub+0x14: sub+0x14 × u32; if sub+0x34 and sub+0x14: sub+0x14 × u32; if rec+0x240 ≠ 0, `CString`
 sound file name.
+
+### VirtualRealityHolder world stream **[code VirtualRealityHolder 0x10010390]**
+
+Header (0x584 bytes; pointer fields are stale): +0x04 depth, +0x08/+0x0c/+0x10/+0x14 view left,
+top, width, height (37, 56, 568, 376 on all pages), +0x18/+0x1c map width, height (20–32), +0x20/
++0x24 start position (1/64 cell), +0x28 start angle (view steps), +0x2c/+0x30/+0x34/+0x38 counts of
+static objects (≤ 100), animated objects (≤ 50), textures (≤ 50), cell types (≤ 100), +0x3c/+0x40
+sky width, height, +0x48 ground colour, +0x4c flat-wall colour, +0x50 projection constant K
+(30 000–45 000), +0x54 enabled, +0x58 world map shown (0 on all pages), +0x5c map on top, +0x60…
++0x70 map rectangle and depth, +0x74…+0x84 map colours. Then, in this order:
+
+- map rows (header +0x1c of them): `u32 len` + bytes, one byte per cell (only the first map-width
+  bytes count; the rest is allocation slack): 0 empty, 1–99 cell type, 100–199 static object,
+  200–253 animated object, 255 HotPoint cell;
+- textures: 0x28-byte record (+0x00 rows, +0x04 transparent colour, +0x0c name) + `u32 len` +
+  64 × rows bytes, bottom row first;
+- cell types (0x44 bytes): +0x00…+0x0c transparency per side, +0x10…+0x1c texture per side,
+  +0x30 passable;
+- static objects (0x40 bytes): +0x00 width (64), +0x04 height, +0x08 kind (0–4), +0x0c
+  transparent, +0x10 transparent colour, +0x14 passable, +0x18 name, +0x24 uses texture +0x28
+  (else `u32 len` + own pixels follow);
+- animated objects (0x4c bytes): the same, plus +0x30 rows of all frames, +0x34 frame count,
+  +0x38 current frame;
+- sky: `u32 len` + 8-bit picture (rows padded to 4 bytes, bottom-up), or 0.
 
 ### FontControl block **[code FontControl 0x10002930 save, 0x100029d1 load]**
 

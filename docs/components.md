@@ -499,7 +499,59 @@ which sets the page's globals — started directly the page stays empty, in the 
 - Checked against Wine (15E1, Barometr): the page, the reading at +24 s, after the reading
   (followed), scrolled to the bottom and back — identical.
 
+## VirtualRealityHolder **[VirtualRealityHolder.dll]**
+
+A grid world seen through a ray caster ("Virtual World Editor" in the authoring tool): the ten
+`PAGE10M*` town pages (one world each, the page has no other component). Host table 0x1001acf0
+(+0x20 depth range 0x1000f3e0, +0x24 draw 0x1000f4a0, +0x28 frame 0x1000f440, +0x3c activate
+0x1000f770, +0x44 Serialize 0x1000fe20, +0x48 button down 0x10010b30, +0x4c up 0x10010bb0, +0x54
+move 0x10010d20, +0x58 leave (nothing), +0x5c/+0x60 right button 0x10010a70/0x10010af0, +0x64 key
+down 0x10010bf0, +0x68 key up 0x10010cb0, +0x6c hit rectangle 0x1000f040, +0x74 tick 0x1000f240);
+methods at object +0x04 (table 0x1001aca8): `Open(i)` 0x100110d0, `Close` 0x100113b0, `Go`
+0x10011410, `Back` 0x10011450, `left` 0x10011490, `right` 0x100114f0, `Stop` 0x10011550,
+`SetSignalPoint(x, y)` 0x100115a0, `MoveToPosition(x, y, degrees)` 0x10011610, `ShowWorldMap`
+0x100116c0, `HideWorldMap` 0x10011740; events at +0x08: `HotPoint(world, x, y)`, `Crash(world, x,
+y)`, `Move(direction)`, `Rotate(direction)` (0 stop; 1 forward / left; 2 back / right).
+
+- **World** (stream format in [formats/bdf.md](formats/bdf.md)): view rectangle (568 × 376 at
+  37, 56 on all pages), map of bytes (0 empty; 1–99 cell types; 100–199 static objects; 200–253
+  animated objects; 255 HotPoint cells, free to walk), 64-texel-wide textures (bottom row first,
+  a transparent colour), cell types (four sides: texture and transparency; passable flag),
+  objects (64 wide, a height, a kind 0–4, transparency, passable flag; animated ones have frames
+  of the same size, advanced every tick), sky picture, ground colour, flat-wall colour, the
+  projection constant K.
+- **View** [0x100082b0], 6 angle steps per view column (N = 3408, a 60° view): the sky is copied
+  from the picture at ⌊sky width / N · angle⌋, the lower half is the ground colour. Per column a
+  LaMothe-style cast along both grid line families (float tables of tan, 1/tan, 64·tan, 64/tan,
+  1/cos, 1/sin built with x87 `fptan`/`fcos`/`fsin` at 0.0003272 + i·2π/N, columns skipped at
+  N/4−1, N/2−1, 3N/4−1); the nearer crossing is taken, up to 5 hits (a hit behind an opaque hit
+  that is not taller is dropped), then drawn farthest first: height K/cos(column) / distance,
+  texture step and row count from the view height, the transparent colour skipped. Cells without
+  a texture are drawn flat. Objects are 64-wide panels placed in their cell by kind (0 through
+  its middle, 1–4 along its sides **[guess from the arithmetic]**); the distance and texture
+  column per kind and quadrant follow the original's arithmetic exactly (x87 at double precision,
+  floats where it stores floats).
+- **Tick** every 100 ms: animated objects advance a frame; turning adds ±speed to the angle;
+  moving steps 16 units along the middle column (direction computed with 6.28 per circle, as the
+  original); a blocked neighbour cell keeps the viewer 20 units from it and fires `Crash` once
+  per contact; touching a HotPoint cell latches `HotPoint(world, column, row)`, fired at the end
+  of the tick (the pages then close the world and open a task page).
+- Mouse in the view (depth +0x04, world enabled +0x54): the left and right eighths turn (outer to
+  inner: half width / 4, / 20, 1 step per tick; `Rotate`), the middle stops turning; a left press
+  walks forward until the release (`Move(1)`, `Move(0)`). Keys (component pass, so on auto-repeat
+  and at release): ← / → turn at half width / 10, ↑ / ↓ walk forward / back, released → stop.
+  The player passes no right button to components, so the right-button walk back is unused.
+- `MoveToPosition(x, y, d)`: centre of cell (x, y), angle ⌊N · (1/360) · d⌋ (the pages place the
+  viewer at a stop this way when they open). Activation closes the world; `Close` stops drawing.
+- Not ported (unused on the disc): the world map (`ShowWorldMap`, initially hidden on all pages),
+  `SetSignalPoint`, the editor's label. **Deviation:** the port redraws the whole view; the
+  original also redraws parts of it for other components' updates through clipped paths that
+  are not ported.
+- Checked against Wine: the opening view of all ten pages (each at the matching animation frame),
+  walking on PAGE10M1 up to the HotPoint (task page `14_1_1_1`), turning among the transparent
+  hedges of PAGE10M3 — identical.
+
 ## Not yet done
 
-VirtualRealityHolder; TransparentVideoHolder mouse
-events; Sound.dll details; EditBox letter dragging; TextHolder scrolling.
+TransparentVideoHolder mouse events; Sound.dll details; EditBox letter dragging; TextHolder
+scrolling.

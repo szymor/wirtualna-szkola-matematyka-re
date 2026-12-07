@@ -373,6 +373,9 @@ void bdf_free(BdfPage *pg)
     free(pg->synchros);
     pg->synchros = NULL;
     pg->nsynchros = 0;
+    free(pg->worlds);
+    pg->worlds = NULL;
+    pg->nworlds = 0;
     pg->sprites = NULL;
     pg->nsprites = 0;
     pg->components = NULL;

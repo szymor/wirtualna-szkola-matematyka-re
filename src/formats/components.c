@@ -632,16 +632,26 @@ static void multi_bmp(Reader *r, BdfPage *pg, Dump *d)
 }
 
 /* VirtualRealityHolder.dll [code 0x1000fe20]. */
-static void virtual_reality_holder(Reader *r, Dump *d)
+static void virtual_reality_holder(Reader *r, BdfPage *pg, Dump *d)
 {
     version(r, d);
     uint32_t n = count(r, rd_u32(r), 4 + 0x50 + 1);
     d_open(d, "worlds", 0);
     for (uint32_t i = 0; i < n && rd_ok(r); i++) {
         d_open(d, NULL, i);
-        lblob(r, d, "stream", 0, NULL);
+        BdfWorld w = {0};
+        w.stream = lblob(r, d, "stream", 0, &w.stream_len);
         blob(r, d, "rec", 0, 0x50);
         cstr(r, d, "name", 0);
+        if (w.stream && rd_ok(r)) {
+            BdfWorld *q = grow((void **)&pg->worlds, &pg->nworlds, sizeof *q);
+            if (!q)
+                rd_fail(r, "out of memory");
+            else {
+                w.comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
+                *q = w;
+            }
+        }
         d_close(d);
     }
     d_close(d);
@@ -798,7 +808,7 @@ int bdf_read_component(Reader *r, const uint8_t clsid[16], BdfPage *pg, Dump *d,
         case C_REGION: region_holder(r, pg, d); break;
         case C_PANORAMA: panorama(r, pg, d); break;
         case C_MULTIBMP: multi_bmp(r, pg, d); break;
-        case C_VR: virtual_reality_holder(r, d); break;
+        case C_VR: virtual_reality_holder(r, pg, d); break;
         case C_SYNCHRO: synchro_text(r, pg, d); break;
         case C_AUDIO: audio_holder(r, pg, d); break;
         }
