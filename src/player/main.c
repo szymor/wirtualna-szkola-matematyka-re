@@ -4,7 +4,7 @@
  *   wsm [--fonts DIR] DISC       play; DISC = .iso image or extracted disc directory
  *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--rest X Y] [--click S X Y]
  *       [--drag S "X,Y X,Y…"] [--type S TEXT] [--key S VK] [--move S X Y] [--wav FILE] [--save DIR] [--fonts DIR]
- *       [--goto PAGE] [--only S0 S1]...
+ *       [--goto PAGE] [--only S0 S1] [--quit S]...
  *                                run on a virtual clock without window or sound and save the
  *                                screen as DIR/t-XXXs.bmp every S seconds (regression shots;
  *                                DIR/t-XXXXXXms.bmp when S is not a whole number);
@@ -12,7 +12,9 @@
  *                                --drag presses at the first point at S, moves through the others
  *                                20 ms apart and releases at the last;
  *                                --goto PAGE starts there (after START.PRJ) instead of the first page;
- *                                --only S0 S1 saves shots only between S0 and S1 (repeatable)
+ *                                --only S0 S1 saves shots only between S0 and S1 (repeatable);
+ *                                --quit S closes the program at S (the close page runs, as after
+ *                                Exit(); a run that only reaches --until is cut off like a killed one)
  *
  * Fonts for glyphs the pages lack (typed text): DIR from --fonts, the "fonts" folder in the
  * user data directory, then the system's font folders; the Windows fonts are preferred over
@@ -236,7 +238,7 @@ static void wav_close(WavOut *w)
 static int headless(int argc, char **argv)
 {
     const char *disc = NULL, *out = NULL;
-    double until = 120, every = 2;
+    double until = 120, every = 2, quit_at = -1;
     uint32_t seed = 1;
     int mx = -1, my = -1, rest = 0;
     WavOut wav = {NULL, 0, 0, 0};
@@ -333,6 +335,8 @@ static int headless(int argc, char **argv)
             drags[ndrags].x = atoi(argv[i + 2]), drags[ndrags].y = atoi(argv[i + 3]);
             ndrags++;
             i += 3;
+        } else if (strcmp(argv[i], "--quit") == 0 && i + 1 < argc) {
+            quit_at = atof(argv[++i]);
         } else if (strcmp(argv[i], "--only") == 0 && i + 2 < argc && nonly < 64) {
             only[nonly][0] = (uint64_t)(atof(argv[i + 1]) * 1000 + 0.5);
             only[nonly][1] = (uint64_t)(atof(argv[i + 2]) * 1000 + 0.5);
@@ -348,7 +352,7 @@ static int headless(int argc, char **argv)
         }
     }
     if (!disc || !out) {
-        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--rest X Y] [--click S X Y] [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR] [--goto PAGE] [--only S0 S1]...\n");
+        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--rest X Y] [--click S X Y] [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR] [--goto PAGE] [--only S0 S1] [--quit S]...\n");
         return 2;
     }
     char err[256];
@@ -419,11 +423,18 @@ static int headless(int argc, char **argv)
             printf("%6.2fs %s\n", (double)t / 1000, engine_page(e));
             next_shot += (uint64_t)(every * 1000);
         }
+        if (quit_at >= 0 && t >= (uint64_t)(quit_at * 1000 + 0.5) && !engine_finished(e)) {
+            engine_quit(e); /* the window is closed */
+            printf("%6.2fs quit\n", (double)t / 1000);
+            break;
+        }
         if (engine_finished(e)) {
             if (engine_error(e)[0]) {
                 fprintf(stderr, "wsm: Script code error: %s\n", engine_error(e));
                 rc = 1;
             }
+            engine_quit(e); /* Exit() or the error's message box: the program closes */
+            printf("%6.2fs quit\n", (double)t / 1000);
             break;
         }
     }
@@ -586,6 +597,7 @@ void SDL_AppQuit(void *state, SDL_AppResult result)
     App *a = state;
     if (!a)
         return;
+    engine_quit(a->eng); /* window closed or Exit(): the close page saves the player's data */
     engine_free(a->eng);
     if (a->audio)
         SDL_DestroyAudioStream(a->audio);

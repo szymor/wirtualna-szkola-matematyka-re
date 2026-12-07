@@ -62,6 +62,10 @@ int engine_system_cursor(const Engine *e);
 
 /* Set after Exit() or a script error (the original quits after "Script code error"). */
 int engine_finished(const Engine *e);
+/* The program closes (window closed, or after Exit()): OnClosePage, then the project's close page
+ * (START.PRJ: CLOSE.BDF, whose OnOpenPage saves the player's data) opens and closes
+ * [code 0x4091e0]. Once; the engine is finished afterwards. */
+void engine_quit(Engine *e);
 const char *engine_error(const Engine *e); /* "" if none */
 const char *engine_page(const Engine *e);  /* current page file name, "" if none */
 

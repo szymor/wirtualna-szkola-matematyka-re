@@ -15,8 +15,12 @@ A scenario is tools/wine/scenarios/NAME.scn, one step per line (`#` starts a com
   at S drag X0 Y0 X1 Y1 [N]   press at X0,Y0, move in N steps (default 25) 20 ms apart, release
   at S type TEXT           keys for TEXT, 150 ms apart (\\n Enter, \\b Backspace)
   at S key VK              a virtual key (decimal or 0x…), e.g. 13 for Enter
+  at S close               the program is closed (Wine: Alt+F4; port: --quit), so the close page
+                           (CLOSE.BDF) saves the player's data
   at S shot [mask X0 Y0 X1 Y1]   a screenshot (the rectangle left out of its comparison)
   mask X0 Y0 X1 Y1         a rectangle left out of every comparison
+  state none|NAME          the user data file to start from: none, or the one scenario NAME left
+                           under Wine (default: the copy in OUT/state)
   end S                    stop
 
 S is seconds after the page first shows. Under Wine that moment (Tv) is found by shooting the
@@ -31,8 +35,9 @@ the frame like the port; only the system arrow (SetCursor -1) is missing from Wi
 
 The original seeds rand() with time(NULL), so the port is run with seeds around Wine's launch
 time and the closest run counts (pagepass.py). User data (xxx.xxx, the CVarStorage file) is the
-same for both: a copy taken once in OUT/state, put back before every Wine run and given to the
-port's --save directory.
+same for both at the start (see `state`; the default is a copy taken once in OUT/state), and the
+file each side leaves at the end is compared byte for byte (OUT/wine/NAME/xxx.xxx). A Wine run
+not closed by `close` is killed, like a port run cut off at its end.
 
 Writes OUT/wine/NAME/{launch,log.txt,sNN.png}, OUT/port/NAME.txt and, for shots that differ,
 OUT/port/NAME-sNN.png (the best port frame) and -diff.png.
@@ -51,6 +56,7 @@ ROOT = pagepass.ROOT
 SCN = os.path.join(ROOT, 'tools', 'wine', 'scenarios')
 INSTALL = os.path.join(ROOT, 'wineprefix', 'drive_c', 'WSMatem')
 STATE = ('xxx.xxx',)
+SAVE = 'xxx.xxx'
 WINDOW = (-1.5, 1.5)        # the whole frame
 REGION_WINDOW = (-3.0, 4.0)  # a region that still differs (independent animations: pagepass.py)
 STEP = 0.05
@@ -61,7 +67,7 @@ DESKTOP = None  # the empty Wine desktop's colour, learnt from the first shot
 
 
 def parse(name):
-    sc = {'name': name, 'page': None, 'steps': [], 'end': None, 'mask': (0, 0, 0, 0)}
+    sc = {'name': name, 'page': None, 'steps': [], 'end': None, 'mask': (0, 0, 0, 0), 'state': None}
     for n, line in enumerate(open(os.path.join(SCN, name + '.scn'), encoding='utf-8'), 1):
         line = line.split('#', 1)[0].strip()
         if not line:
@@ -69,6 +75,8 @@ def parse(name):
         w = line.split()
         if w[0] == 'page':
             sc['page'] = w[1].upper()
+        elif w[0] == 'state':
+            sc['state'] = w[1]
         elif w[0] == 'mask':
             sc['mask'] = tuple(int(v) for v in w[1:5])
         elif w[0] == 'end':
@@ -77,6 +85,8 @@ def parse(name):
             t, what, args = float(w[1]), w[2], w[3:]
             if what == 'type':
                 args = [line.split(None, 3)[3]]
+            elif what == 'close':
+                args = []
             elif what in ('move', 'click', 'drag', 'key'):
                 args = [int(a, 0) for a in args]
             elif what == 'shot' and args[:1] == ['mask']:
@@ -92,9 +102,37 @@ def parse(name):
 
 
 def names(args):
-    if args:
-        return args
-    return sorted(f[:-4] for f in os.listdir(SCN) if f.endswith('.scn'))
+    nl = args or sorted(f[:-4] for f in os.listdir(SCN) if f.endswith('.scn'))
+    out = []
+
+    def add(n):  # a scenario starting from another's save file runs after it
+        if n in out:
+            return
+        st = parse(n)['state']
+        if st and st != 'none' and st in nl:
+            add(st)
+        out.append(n)
+    for n in nl:
+        add(n)
+    return out
+
+
+def start_state(out, sc):
+    """The save file a scenario starts from: OUT/state (default), none, or the one the scenario
+    named by `state NAME` left under Wine."""
+    if sc['state'] == 'none':
+        return None
+    if sc['state']:
+        return os.path.join(out, 'wine', sc['state'], SAVE)
+    return os.path.join(out, 'state', SAVE)
+
+
+def put_state(src, dst_dir):
+    dst = os.path.join(dst_dir, SAVE)
+    if src and os.path.exists(src):
+        shutil.copy(src, dst)
+    elif os.path.exists(dst):
+        os.remove(dst)
 
 
 def drag_points(a):
@@ -127,6 +165,8 @@ def xdo(step):
             key = KEYSYM.get(ch, ch)
             cmd += ['key', '--delay', '0', key, 'sleep', '0.15']
         return cmd
+    if what == 'close':
+        return ['key', 'alt+F4']
     if what == 'key':
         return ['key', {13: 'Return', 8: 'BackSpace', 27: 'Escape', 32: 'space'}.get(a[0], hex(a[0]))]
     raise ValueError(what)
@@ -148,10 +188,7 @@ def wine_one(out, sc, env):
     d = os.path.join(out, 'wine', sc['name'])
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
-    st = os.path.join(out, 'state')
-    for f in STATE:
-        if os.path.exists(os.path.join(st, f)):
-            shutil.copy(os.path.join(st, f), os.path.join(INSTALL, f))
+    put_state(start_state(out, sc), INSTALL)
     pagepass.patch_prj(sc['page'])
     open(os.path.join(d, 'launch'), 'w').write('%d\n' % int(time.time()))
     p = subprocess.Popen(['wine', 'explorer', '/desktop=wsm,640x480', 'C:\\WSMatem\\WSMatem.exe'],
@@ -194,6 +231,8 @@ def wine_one(out, sc, env):
         open(os.path.join(d, 'log.txt'), 'w').write('\n'.join(log) + '\n')
         subprocess.run(['wineserver', '-k'], env=env, stderr=subprocess.DEVNULL)
         p.wait()
+        if os.path.exists(os.path.join(INSTALL, SAVE)):  # the user data file as the original left it
+            shutil.copy(os.path.join(INSTALL, SAVE), os.path.join(d, SAVE))
         if os.path.exists(os.path.join(d, 'probe.png')):
             os.remove(os.path.join(d, 'probe.png'))
 
@@ -217,8 +256,11 @@ def wine(out, nlist):
             print(n, open(os.path.join(out, 'wine', n, 'log.txt')).readline().strip(), flush=True)
     finally:
         pagepass.restore_prj()
-        for f, b in saved.items():
-            open(os.path.join(INSTALL, f), 'wb').write(b)
+        for f in STATE:
+            if f in saved:
+                open(os.path.join(INSTALL, f), 'wb').write(saved[f])
+            elif os.path.exists(os.path.join(INSTALL, f)):
+                os.remove(os.path.join(INSTALL, f))
         x.kill()
 
 
@@ -260,6 +302,8 @@ def port_args(sc, acts, pv):
             args += ['--type', at(s), ' '.join(a)]
         elif what == 'key':
             args += ['--key', at(s), a[0]]
+        elif what == 'close':
+            args += ['--quit', at(s)]
     return args + win
 
 
@@ -292,9 +336,7 @@ def run_port(out, sc, acts, pv, seed):
     try:
         save = os.path.join(tmp, 'save')
         os.makedirs(save)
-        for f in STATE:
-            if os.path.exists(os.path.join(out, 'state', f)):
-                shutil.copy(os.path.join(out, 'state', f), os.path.join(save, f))
+        put_state(start_state(out, sc), save)
         cmd = [os.path.join(ROOT, 'build', 'wsm'), '--headless', os.path.join(ROOT, 'YDP_WS_MAT.iso'),
                '--out', tmp, '--save', save, '--goto', sc['page'], '--seed', str(seed),
                '--until', '%.2f' % (pv + sc['end'] + 2), '--every', str(STEP),
@@ -363,7 +405,8 @@ def run_port(out, sc, acts, pv, seed):
             n = 640 * 480 - parts.histogram()[0]
             page = pages.get(ms) or pages.get(ms - ms % 50, '?')
             res.append((sid, s, (n, ms, parts.getbbox(), frame(ms), parts, whole, page)))
-        return res
+        sf = os.path.join(save, SAVE)
+        return res, open(sf, 'rb').read() if os.path.exists(sf) else None
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -383,13 +426,22 @@ def port_one(args):
     l0 = int(open(os.path.join(out, 'wine', name, 'launch')).read())
     best = None
     for seed in (l0 + 1, l0 + 2, l0, l0 + 3, l0 + 4):
-        res = run_port(out, sc, acts, pv, seed)
+        res, saved = run_port(out, sc, acts, pv, seed)
         total = sum(r[2][0] if r[2] else 10 ** 9 for r in res)
         if best is None or total < best[0]:
-            best = (total, seed, res)
+            best = (total, seed, res, saved)
         if total == 0:
             break
-    total, seed, res = best
+    total, seed, res, saved = best
+    wf = os.path.join(out, 'wine', name, SAVE)
+    wsaved = open(wf, 'rb').read() if os.path.exists(wf) else None
+    if saved == wsaved:
+        save_line = 'save same (%s)' % ('%d bytes' % len(saved) if saved is not None else 'no file')
+    else:
+        save_line = 'save DIFFERENT (port %s, Wine %s)' % (len(saved) if saved is not None else 'none',
+                                                         len(wsaved) if wsaved is not None else 'none')
+        if saved is not None:
+            open(os.path.join(out, 'port', name + '-' + SAVE), 'wb').write(saved)
     lines = ['seed %d (launch %+d) tv %.3f pv %.3f' % (seed, seed - l0, tv, pv)]
     for sid, s, b in res:
         if b is None:
@@ -400,8 +452,9 @@ def port_one(args):
         if n:
             a.save(os.path.join(out, 'port', '%s-%s.png' % (name, sid)))
             dd.point(lambda v: 255 if v else 0).save(os.path.join(out, 'port', '%s-%s-diff.png' % (name, sid)))
+    lines.append(save_line)
     open(os.path.join(out, 'port', name + '.txt'), 'w').write('\n'.join(lines) + '\n')
-    return name + ' ' + ' '.join(l.split()[4] if ' px ' in l else '-' for l in lines[1:])
+    return name + ' ' + ' '.join(l.split()[4] if ' px ' in l else '-' for l in lines[1:-1]) + ' ' + save_line
 
 
 def preview(out, name):
@@ -417,9 +470,10 @@ def preview(out, name):
         pv = port_pv(sc, tmp)
         save = os.path.join(tmp, 'save')
         os.makedirs(save)
-        for f in STATE:
-            if os.path.exists(os.path.join(out, 'state', f)):
-                shutil.copy(os.path.join(out, 'state', f), os.path.join(save, f))
+        src = start_state(out, sc)
+        if sc['state'] and sc['state'] != 'none' and not os.path.exists(src):  # not run under Wine yet
+            src = os.path.join(d, '%s-%s' % (sc['state'], SAVE))
+        put_state(src, save)
         args = [a for a in port_args(sc, acts, pv)]
         while '--only' in args:  # one frame per shot
             i = args.index('--only')
@@ -432,6 +486,8 @@ def preview(out, name):
                             '--every', str(STEP), '--rest', str(PARK[0]), str(PARK[1])] + args,
                            capture_output=True, text=True, timeout=1200)
         print(r.stdout, end='')
+        if os.path.exists(os.path.join(save, SAVE)):
+            shutil.copy(os.path.join(save, SAVE), os.path.join(d, name + '-' + SAVE))
         for (t, w, a), ts in zip([x for x in acts if x[1] == 'shot'], shots):
             f = os.path.join(tmp, 't-%06dms.bmp' % round(float(ts) * 1000))
             if os.path.exists(f):
@@ -455,18 +511,22 @@ def report(out):
         if not f.endswith('.txt'):
             continue
         px = []
+        save = '-'
         for line in open(os.path.join(out, 'port', f)):
             w = line.split()
+            if w[0] == 'save':
+                save = w[1]
+                continue
             if w[0] in ('seed', 'error'):
                 if w[0] == 'error':
                     px.append(-1)
                 continue
             px.append(int(w[4]) if len(w) > 5 and w[5] == 'px' else -1)
-        rows.append((f[:-4], px))
-    for name, px in rows:
-        print('%-24s %s' % (name, ' '.join('%6d' % p for p in px)))
-    ok = sum(1 for _, px in rows if px and max(px) == 0 and min(px) == 0)
-    print('%d scenarios: %d identical at every shot' % (len(rows), ok))
+        rows.append((f[:-4], px, save))
+    for name, px, save in rows:
+        print('%-24s save %-9s %s' % (name, save, ' '.join('%6d' % p for p in px)))
+    ok = sum(1 for _, px, save in rows if px and max(px) == 0 and min(px) == 0 and save == 'same')
+    print('%d scenarios: %d identical at every shot and in the user data file' % (len(rows), ok))
 
 
 def main():

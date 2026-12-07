@@ -209,11 +209,18 @@ is `u32` name length, name, `u32` size of the rest, `u32` type (script type numb
 - `OpenSection(name)` compares only `strlen(name)` bytes after the marker (a **prefix match**:
   "Al" finds "Ala", leaving the cursor inside the name); a missing section is appended empty.
 - `SaveVar(v)` replaces the record with the same name, type and count from the cursor up to the
-  next marker, or inserts a new one at the cursor; `LoadVar(v)` reads it, or **clears the
+  next marker, or inserts a new one at the cursor. A replacement of another size has an
+  off-by-8 in the original [0x42c5f0]: the length grows by (new − name − rest + 4) instead of
+  (… − 4), so 8 bytes of uninitialised heap land at the end of the file each time (zeros under
+  Wine; the port appends zeros, byte-identical to Wine's file in `save_relogin`); `LoadVar(v)` reads it, or **clears the
   variable** if there is none. `CloseSection` puts the cursor at the start of the file;
   `DeleteSection(name)` removes a section; `EmptyStorage` empties the file.
+- Writers on the disc: PAGE3's `OnClosePage` (the login section: `userLog`, `faceTab`; it loads the
+  chosen player's section), PAGE5's `SaveGlobalData` (on the way out through the room's exit) and
+  `CLOSE.BDF`'s `OnOpenPage`, run whenever the program closes (engine.md §Closing).
 - Port: files in the user's data directory (`SDL_GetPrefPath`), in memory for headless runs
-  unless `--save DIR`; same format as the original's.
+  unless `--save DIR`; same format as the original's, byte for byte against Wine
+  (`tools/wine/scenarios/save_*.scn`).
 
 ## FontControl **[FontControl.dll]**
 

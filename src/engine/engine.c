@@ -113,6 +113,7 @@ struct Engine {
     int trace;
     int16_t audio_buf[2 * 8192];
     int finished;
+    int quit_done; /* engine_quit ran (the original: DAT_0043afdc) */
     char err[320];
     EngineStats st;
     char unimpl[32][48];
@@ -1422,6 +1423,33 @@ void engine_free(Engine *e)
 
 int engine_system_cursor(const Engine *e) { return e->cursor < 0 && e->cursor != -2; }
 int engine_finished(const Engine *e) { return e->finished; }
+
+/* CMainDoc::OnCloseDocument [code 0x4091e0], reached by closing the window and by Exit() (which
+ * posts WM_CLOSE): OnClosePage of the current page [0x410960], then, once and in player mode, the
+ * project's close page (doc+0x1f4) is loaded as a page change [0x407c10] (its OnOpenPage runs; the
+ * same page is not reloaded) and its OnClosePage runs. A script error before keeps its message. */
+void engine_quit(Engine *e)
+{
+    if (!e || e->quit_done || !e->have_prj)
+        return;
+    e->quit_done = 1;
+    char err[sizeof e->err];
+    snprintf(err, sizeof err, "%s", e->err);
+    e->err[0] = 0;
+    e->finished = 0;
+    e->fade_active = 0;
+    if (e->loaded)
+        host_close_page(e);
+    if (!e->finished && e->prj.close_page[0]) {
+        open_page(e, e->prj.close_page);
+        if (!e->finished && e->loaded)
+            host_close_page(e);
+    }
+    movie_stop(e);
+    if (err[0])
+        snprintf(e->err, sizeof e->err, "%s", err);
+    e->finished = 1;
+}
 const char *engine_error(const Engine *e) { return e->err; }
 const char *engine_page(const Engine *e) { return e->have_page ? e->page_name : ""; }
 EngineStats engine_stats(const Engine *e) { return e->st; }

@@ -202,6 +202,11 @@ int store_save(Store *s, const Var *v) /* [0x42c430] */
     if (find(s, v, &p)) {
         size_t old = 4 + nl + rd32(s->buf + p + 4 + nl);
         splice(s, p, old, r, total);
+        /* A record of another size: the original adds (new - name - rest + 4) to the length where
+         * the difference is (new - name - rest - 4) [0x42c5f0], so the file grows by 8 bytes past
+         * what it copied: uninitialised heap at the end (zeros under Wine; the port writes zeros). */
+        if (old != total)
+            splice(s, s->len, 0, NULL, 8);
     } else {
         splice(s, s->cursor, 0, r, total);
     }

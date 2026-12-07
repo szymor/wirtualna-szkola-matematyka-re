@@ -1,0 +1,14 @@
+# From the file save_new_user left: PAGE3 lists "Ala"; the slider down (key Down) to the second
+# slot, a second player "Ola" typed and Enter, PAGE5, then the program is closed. The file both
+# leave (two players) is compared.
+state save_new_user
+page PAGE3.BDF
+at 6 shot mask 200 216 240 276    # the names in the slots: run-time glyphs (R5)
+at 12 key 40                    # Down: the second slot
+at 13 shot mask 200 216 240 276
+at 14 type Ola
+at 15 shot mask 200 216 240 276
+at 16 type \n
+at 34 shot
+at 36 close
+end 40

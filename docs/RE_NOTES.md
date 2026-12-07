@@ -228,6 +228,23 @@ every shot**; no port change was needed. Observations:
   name field on PAGE3 is masked in its one shot; the typed digits on `14_8_2_2` (Arial) matched.
 - xdotool needs key names for symbols (`equal`, `minus`…), not the characters.
 
+### User data across a session (2026-12-07)
+
+Three more scenarios start from a chosen user data file (`state`) and close the program
+(`close`: Alt+F4 under Wine, `--quit` in the port); the file each side leaves is compared byte for
+byte, as it now is for every scenario. `save_new_user` (no file: "Ala" logs in, the program is
+closed), `save_relogin` (from that file: a second player "Ola"), `save_progress` (Ala logs in,
+desk → computer → town 6 → stop 1, the comparison task solved, 14_6_1_2, closed). Result: **11 of
+11 identical at every shot and in the file**. Found and fixed:
+- Closing the program runs the project's close page (`CLOSE.BDF`, START.PRJ doc+0x1f4) from
+  `OnCloseDocument` [0x4091e0]; its `OnOpenPage` saves the player's data. The port did not, so
+  progress since the last visit to PAGE5's exit was lost when the window was closed
+  (`engine_quit`, engine.md §Closing). Wine's `save_progress` file has `taskPoints[100]` only
+  through this path.
+- `SaveVar` replacing a record with one of another size leaves 8 extra bytes at the end of the
+  file (the original's length arithmetic, components.md §CVarStorage).
+- The names PAGE3 shows from the file are drawn with run-time glyphs like typed text (R5): masked.
+
 ## Viewer check against the original (M1, M2)
 
 `build/wsm-view --shot out.bmp YDP_WS_MAT.iso PAGE3.BDF` compared with the Wine screenshot of the

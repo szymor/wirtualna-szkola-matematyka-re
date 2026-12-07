@@ -48,6 +48,18 @@ open page data file" and quit), run the precompiler (with the loaded group's com
 survive page changes), activate the components (vtable +0x3c), run `OnOpenPage`, mark the page
 loaded.
 
+## Closing the program **[code 0x4091e0]**
+
+`CMainDoc::OnCloseDocument` runs however the program closes: the window closed, or the script's
+`Exit()` (which posts `WM_CLOSE`). It calls the current page's `OnClosePage` [0x410960], and then,
+once (flag 0x43afdc) and in player mode (doc+0xd8), loads the project's close page (doc+0x1f4,
+`CLOSE.BDF`) as a page change [0x407c10]: its `OnOpenPage` saves the player's data (`userName`'s
+section in `xxx.xxx`, the same five variables as PAGE5's `SaveGlobalData`), then its `OnClosePage`
+runs. Progress made since the last save on PAGE5 is kept this way. Port: `engine_quit`, called by
+the player when it shuts down (window closed, `Exit()`, or after a script error's message box) and
+by `wsm --headless --quit S`; a headless run that only reaches `--until` is cut off like a killed
+Wine run, without the close page.
+
 ## Fades **[code 0x40eaf0, 0x40e230, 0x40e890]**
 
 `FadeScreen(kind, ms)`:

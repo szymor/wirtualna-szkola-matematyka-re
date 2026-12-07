@@ -24,6 +24,7 @@ void grp_free(GrpFile *g);
 
 typedef struct {
     char first_page[64];
+    char close_page[64]; /* doc+0x1f4: loaded when the program closes [code 0x4091e0] */
     const uint8_t **pages, **groups; /* CStrings: pointer to length-prefixed data */
     uint32_t *page_len, *group_len;
     uint32_t npages, ngroups;

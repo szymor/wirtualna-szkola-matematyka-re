@@ -107,6 +107,21 @@ int main(int argc, char **argv)
     store_section(&s, "Ala");
     store_load(&s, &s2);
     CHECK(s2.bits == 0, "deleted section is empty");
+    /* replacing a record: same size in place; another size grows the file by 8 more bytes (the
+     * original's length arithmetic, 0x42c5f0; Wine's save_relogin file has them) */
+    if (dir) { /* in memory the reopened file is empty: nothing to replace */
+        store_section(&s, "login");
+        size_t len0 = s.len;
+        store_save(&s, &faces);
+        CHECK(s.len == len0, "same-size record replaced in place");
+        setstr(&names, 1, "Ola");
+        store_section(&s, "login");
+        store_save(&s, &names);
+        CHECK(s.len == len0 + 3 + 8, "a record 3 bytes longer: the file grows by 3 + 8");
+        CHECK(memcmp(s.buf + s.len - 8, "\0\0\0\0\0\0\0\0", 8) == 0 &&
+                  memcmp(s.buf + s.len - 22, "[SectionClose]", 14) == 0,
+              "the 8 bytes are at the end, after the last section");
+    }
     store_close(&s);
     Var *all[] = {&faces, &names, &score, &f2, &n2, &s2};
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++)

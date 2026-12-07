@@ -116,7 +116,9 @@ int prj_parse(const uint8_t *data, size_t len, PrjFile *p, Dump *d, char *err, s
     const uint8_t *first = cstr(&r, d, "first_page", 0, &fl);
     if (first)
         snprintf(p->first_page, sizeof p->first_page, "%.*s", (int)fl, (const char *)first);
-    cstr(&r, d, "page_1f4", 0, NULL);
+    const uint8_t *close = cstr(&r, d, "page_1f4", 0, &fl);
+    if (close)
+        snprintf(p->close_page, sizeof p->close_page, "%.*s", (int)fl, (const char *)close);
     d_u32(d, "u_bc20", 0, rd_u32(&r));
     read_list(&r, d, "pages", &p->pages, &p->page_len, &p->npages);
     read_list(&r, d, "groups", &p->groups, &p->group_len, &p->ngroups);

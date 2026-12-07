@@ -232,7 +232,8 @@ Spec: [components.md](components.md).
 - All component classes, groups, sprites with drag/drop and `InPlace`, transparent videos, timers
   (`SetTimer` — reproduce effective Win95 timer granularity, decision recorded), `Random` (MSVCRT `rand()`
   LCG, seeded with `time(NULL)` — done), DirectSound playback/mixing, panoramas, `WYDRUK` (printing → save PNG),
-  user state (`WSMatem.ini`, scores/`taskPoints`) under `SDL_GetPrefPath()`.
+  user state (scores/`taskPoints` in `xxx.xxx` under `SDL_GetPrefPath()`, saved on close by `CLOSE.BDF` —
+  done, byte-identical to Wine; `WSMatem.INI` holds only the font and debug windows: not needed).
 - Self-test: open every page through the engine.
 
 ### M6 — Text, input widgets, cursors
@@ -254,7 +255,7 @@ Spec: [components.md](components.md).
   Wine, seed search, per-region phase matching; `check.sh` step 17 with `WSM_PAGEPASS=1`).
 - ✅ Named screens with input: `tools/wine/scenario.py wine|port|report|preview` and
   `tools/wine/scenarios/*.scn` (clicks, drags, typing; Wine's actions replayed at their real times;
-  `check.sh` step 18). More scenarios as needed: one per task kind is not yet reached (the masked
+  `check.sh` step 18; `state`/`close` and the user data file compared byte for byte). More scenarios as needed: one per task kind is not yet reached (the masked
   `TextEqalMask` tasks, sprite-click answers, the museum and the exit dialog on PAGE5).
 
 ## 4. Dropped on purpose
@@ -283,8 +284,11 @@ decision recorded).
    takes the presses) done (2026-12-07): every component class on the disc now has a runtime. The survey sees what pages do when opened and in
    15 s of timers; methods called only from event handlers show up as those classes are ported.
    Page pass against Wine (2026-12-07): 241 of 250 opening screens identical, the rest movies.
-   Named screens with input (2026-12-07): 8 scenarios identical to Wine at every shot.
-   Next: more scenarios where a kind is not covered yet (M8), cursors (M6), `WYDRUK`, user state.
+   Named screens with input (2026-12-07): 8 scenarios identical to Wine at every shot. User data
+   across a session (2026-12-07): closing the program now runs `CLOSE.BDF` (saves progress), and
+   `SaveVar`'s 8-byte quirk is reproduced; 11 scenarios identical in screens and in the file.
+   Next: `WYDRUK` (printing → PNG), more scenarios where a kind is not covered yet (M8), cursors
+   (M6), packaging (M7).
 2. libavcodec: vendor a minimal LGPL build (Indeo 3 decoder only; the AVI reader is our own) at
    packaging (M7); until then the system library is used.
 3. Write `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox); early MinGW cross build.

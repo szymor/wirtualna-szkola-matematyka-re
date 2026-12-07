@@ -1,0 +1,12 @@
+# No user data file: a new player "Ala" typed on PAGE3 and Enter (PAGE3's OnClosePage writes the
+# login section, PAGE4 is a movie), the room PAGE5, then the program is closed: the close page
+# (CLOSE.BDF) saves her data. The file both leave is compared.
+state none
+page PAGE3.BDF
+at 6 shot
+at 12 type Ala
+at 13 shot mask 200 216 240 240   # typed glyphs: FreeType, not GDI (PORTING_PLAN R5)
+at 14 type \n
+at 32 shot
+at 34 close
+end 38

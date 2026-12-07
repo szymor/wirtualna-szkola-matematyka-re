@@ -1,0 +1,29 @@
+# From the file save_new_user left: Ala logs in on PAGE3, goes to the desk in PAGE5, the computer
+# (Page5a1), town 6 and its first stop (teleport to 14_6_1_1), answers the six comparisons (as
+# text_click), reaches 14_6_1_2, and the program is closed: the close page saves her progress
+# (taskPoints). The file both leave is compared.
+state save_new_user
+page PAGE3.BDF
+at 6 shot mask 200 216 240 240    # the stored name: run-time glyphs (R5)
+at 12 type \n                   # Ala (the first slot) logs in
+at 30 shot
+at 31 click 180 260             # the desk
+at 34 shot
+at 35 click 320 120             # the computer
+at 40 shot
+at 44 click 518 288             # town 6
+at 50 shot
+at 55 click 481 277             # its first stop: 14_6_1_1
+at 57 shot
+at 70 shot
+at 88 click 213 438             # >
+at 92 click 319 438             # <
+at 96 click 266 453             # =
+at 97 shot
+at 100 click 213 438            # >
+at 104 click 319 438            # <
+at 108 click 266 453            # = : the last one
+at 112 shot
+at 124 shot
+at 126 close
+end 130

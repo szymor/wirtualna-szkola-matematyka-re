@@ -8,7 +8,7 @@ Opened at start-up as `<data dir>Start.prj`; if it opens, the program runs as th
 |---|---|---|---|
 | version | u32 | 1 | 0 = no product key |
 | first page | CString | `page1.bdf` | doc+0x1f0; opened after the project **[code 0x408520]** |
-| second page | CString | `close.bdf` | doc+0x1f4 — probably the exit page **[guess]** |
+| close page | CString | `close.bdf` | doc+0x1f4 — loaded once when the program closes, in player mode: `OnCloseDocument` **[code 0x4091e0]** (engine.md §Closing) |
 | u_bc20 | u32 | 11 | stored in the object at doc+0xbc, +0x20 |
 | pages | u32 n + n × CString | 108 names | editor list, **stale**: 50 listed pages do not exist, 193 existing pages are not listed **[data]** |
 | groups | u32 n + n × CString | 10 names | editor list, includes `START.PRJ` twice and 2 missing groups **[data]** |
