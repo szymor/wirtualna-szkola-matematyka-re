@@ -146,6 +146,23 @@ typedef struct {
     uint32_t comp;
 } BdfRegion;
 
+/* Panorama [code Panorama 0x10003a22]: 0x224-byte record, its 8-bit image (rec+4 x rec+8 bytes,
+ * bottom-up rows of rec+4 bytes), sprites (0x78-byte record + a strip of sub+0x24 x sub+0x2c
+ * bytes) and spots (0x34 bytes each). */
+typedef struct {
+    const uint8_t *rec;
+    const uint8_t *strip;
+} BdfPanoSprite;
+typedef struct {
+    const uint8_t *rec;
+    const uint8_t *image;
+    BdfPanoSprite *sprites;
+    uint32_t nsprites;
+    const uint8_t *spots;
+    uint32_t nspots;
+    uint32_t comp;
+} BdfPanorama;
+
 /* TextHolder item [code TextHolder 0x10007180]: 0xc4-byte record and its text (CP1250). */
 typedef struct {
     const uint8_t *rec;
@@ -214,6 +231,8 @@ typedef struct {
     size_t nmultis;
     BdfRegion *regions;
     size_t nregions;
+    BdfPanorama *panoramas;
+    size_t npanoramas;
     const uint8_t *script; /* CP1250 source text */
     uint32_t script_len;
 } BdfPage;

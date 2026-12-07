@@ -3,7 +3,7 @@
  *
  *   wsm [--fonts DIR] DISC       play; DISC = .iso image or extracted disc directory
  *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y]
- *       [--drag S "X,Y X,Y…"] [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR]
+ *       [--drag S "X,Y X,Y…"] [--type S TEXT] [--key S VK] [--move S X Y] [--wav FILE] [--save DIR] [--fonts DIR]
  *       [--goto PAGE]...
  *                                run on a virtual clock without window or sound and save the
  *                                screen as DIR/t-XXXs.bmp every S seconds (regression shots);
@@ -317,6 +317,11 @@ static int headless(int argc, char **argv)
                 ndrags++;
             }
             i += 2;
+        } else if (strcmp(argv[i], "--move") == 0 && i + 3 < argc && ndrags < 4096) {
+            drags[ndrags].t = (uint64_t)(atof(argv[i + 1]) * 1000), drags[ndrags].kind = EM_MOVE;
+            drags[ndrags].x = atoi(argv[i + 2]), drags[ndrags].y = atoi(argv[i + 3]);
+            ndrags++;
+            i += 3;
         } else if (strcmp(argv[i], "--goto") == 0 && i + 1 < argc) {
             start = argv[++i];
         } else if (!disc)

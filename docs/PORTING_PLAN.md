@@ -212,8 +212,11 @@ Spec: [components.md](components.md).
 4. ✅ TextHolder (FontControl text drawing): identical to Wine on PAGE14 and 14_6_1_1.
 5. ✅ MultiBmp and RegionHolder (free-hand and scripted regions, the DLL's line drawing); fixed
    Sound.dll's loop flag (+0x04: every Sound.dll sound used to loop, so no `EndPlaySound`).
-6. Next: Panorama, SynchroText, VirtualRealityHolder; a page-by-page oracle pass (the oracle can
-   start at any page: `WSM_FIRST_PAGE`; `WSM_XDO` clicks and drags, `wsm --drag`).
+6. ✅ Panorama (the 15 `PAN_W*` pages): the DLL's row-by-row warp, edge-zone panning, zoom,
+   sprites drawn into the image; identical to Wine at open, after pans and at the zoom limit
+   (`check.sh` step 13). The motion steps every 30 ms (the original: every loop pass).
+7. Next: SynchroText, VirtualRealityHolder; a page-by-page oracle pass (the oracle can
+   start at any page: `WSM_FIRST_PAGE`; `WSM_XDO` clicks and drags, `wsm --drag`, `wsm --move`).
 - All component classes, groups, sprites with drag/drop and `InPlace`, transparent videos, timers
   (`SetTimer` — reproduce effective Win95 timer granularity, decision recorded), `Random` (MSVCRT `rand()`
   LCG; find seeding in EXE), DirectSound playback/mixing, panoramas, `WYDRUK` (printing → save PNG),
@@ -258,9 +261,9 @@ decision recorded).
 | R7 | Large media (484 MB BDF) | Desktop only (D1): files are read whole into memory on demand, the image is never loaded whole |
 
 ## 6. Immediate next steps
-1. By the page survey (2026-12-01; 250 pages run for 40 s, no errors or crashes): Panorama (16
-   pages), TextHolder scrolling (15, mostly reached by pages moving on), VirtualRealityHolder (10),
-   SynchroText (9), EditBox letter dragging (5). The survey sees what pages do when opened and in
+1. By the page survey (2026-12-01; 250 pages run for 40 s, no errors or crashes): TextHolder
+   scrolling (15, mostly reached by pages moving on), VirtualRealityHolder (10), SynchroText (9),
+   EditBox letter dragging (5); Panorama done (2026-12-07). The survey sees what pages do when opened and in
    15 s of timers; methods called only from event handlers show up as those classes are ported.
 2. libavcodec: vendor a minimal LGPL build (Indeo 3 decoder only; the AVI reader is our own) at
    packaging (M7); until then the system library is used.

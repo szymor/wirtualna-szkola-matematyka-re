@@ -95,5 +95,7 @@ int text_create(Engine *e, Comp *c);
 extern const CompOps multi_ops, region_ops;
 int multi_create(Comp *c);
 int region_create(Comp *c);
+extern const CompOps panorama_ops;
+int panorama_create(Comp *c);
 
 #endif

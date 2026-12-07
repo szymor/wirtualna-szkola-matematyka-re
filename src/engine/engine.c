@@ -26,7 +26,7 @@
 #define HOUSEKEEPING_MS 100 /* view timer id 1 [code 0x40c17b] */
 #define MOUSE_STOP_MS 500   /* [code 0x40db50] */
 
-enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO, CL_HOTSPOT, CL_SOUND, CL_EDIT, CL_TEXT, CL_MULTI, CL_REGION };
+enum { CL_OTHER, CL_VIDEO, CL_SPRITE, CL_BITMAP, CL_TVIDEO, CL_HOTSPOT, CL_SOUND, CL_EDIT, CL_TEXT, CL_MULTI, CL_REGION, CL_PANORAMA };
 
 /* VideoHolder movie in its MCI window [VideoHolder.dll 0x10003c70, 0x10003b90]. */
 typedef struct {
@@ -201,6 +201,8 @@ static int cls_of(const BdfComponent *c)
         return CL_MULTI;
     if (strcmp(c->cls, "RegionHolder") == 0)
         return CL_REGION;
+    if (strcmp(c->cls, "Panorama") == 0)
+        return CL_PANORAMA;
     return CL_OTHER;
 }
 
@@ -248,6 +250,8 @@ static void build_comps(Engine *e, Comp *list, size_t *n, const BdfPage *src, in
             rc = multi_create(c);
         else if (c->cls == CL_REGION)
             rc = region_create(c);
+        else if (c->cls == CL_PANORAMA)
+            rc = panorama_create(c);
         else if (c->cls == CL_OTHER)
             elog(e, "no runtime yet for class %s (%s)", c->bc->cls, c->bc->name);
         if (rc != 0)

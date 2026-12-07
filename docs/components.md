@@ -396,7 +396,61 @@ stays), `OpenDynCreate(x, y, &id)` 0x10003c30, `MoveTo(x, y)` 0x10003cf0, `Close
 - Checked against Wine started at the page: 14_6_5_3 (eight dots clicked) and 14_1_1_4 (a loop
   drawn around tools: region made, judged and removed in both) identical outside animations.
 
+## Panorama **[Panorama.dll]**
+
+Host table 0x1000b2a0 (+0x20 depth range 0x100037db, +0x24 draw 0x10003846, +0x28 view rectangle
+0x10003820, +0x3c activate 0x100039c4, +0x44 Serialize 0x10003a22, +0x48 button down 0x10003d88,
++0x4c up 0x10003dcc, +0x54 move 0x10003e51, +0x58 leave 0x10004006, +0x5c/+0x60 right button
+down/up 0x10003d21/0x10003d65, +0x64/+0x68 key down/up 0x10003def/0x10003e2e, +0x6c hit rectangle
+0x100037cf (never), +0x74 tick 0x10003f40); methods 0x1000b274: `OpenPanorama(n)` 0x100042bf,
+`ClosePanorama(n)` 0x1000441d, `RemoveSprite(i)` 0x10004460, `StartSpriteAnimation(i)` 0x10004536,
+`ResetSprite(i)` 0x10004679, `Enable`/`Disable` 0x1000475d/0x1000477b, `SetHorAngle(deg)`
+0x10004578, `SetVertOffset(y)` 0x100045d3, `SetZoom(float)` 0x10004633. Events
+`ClickOnPanorama(p)`, `ClickOnSprite(p, i)`, `SpriteEndAnimation(p, i)`, `ZoomIn(p)`, `ZoomOut(p)`,
+`ZoomEnd()`, `MoveLeft/Right/Top/Bottom(p)`, `HorMoveEnd()`, `VertMoveEnd()`,
+`SpriteMouseMoveIn(p, i)`, `SpriteMouseMoveOut()`. Used by the 15 `PAN_W*` pages (one panorama
+each: 1064 × 399 image, view (32, 55)–(608, 435), curved, three looping opaque sparkle sprites).
+
+- Panorama record (0x224): +0x00 image, +0x04/+0x08 size, +0x0c view rectangle, +0x1c depth,
+  +0x20 sprite frame period (200 ms), +0x24 curvature radius, +0x28 curved, +0x2c zoomable, +0x30
+  name, +0x3c/+0x40 zoom limits (float; 4.0 or 100.0, and 0.3), +0x44 a sprite click ends the
+  press, +0x84 mouse mode (0 edge zones, 1 drag, 2 no zoom; 0 on the disc), +0x150 sprites, +0x21c
+  spots (0x34 bytes; unused at run time). Sprite record (0x78): +0x00 screen rectangle (computed),
+  +0x10 frames, +0x14/+0x18 transparent/key, +0x1c plays once, +0x20/+0x24 strip width/stride,
+  +0x28/+0x2c frame size, +0x30 frame, +0x34/+0x38 position in the image, +0x3c initially visible,
+  +0x4c visible, +0x58 animating, +0x5c takes the mouse.
+- Activate(1) closes the panorama (and disables); `OpenPanorama` aligns the view (left to 8, width
+  to 16 pixels), zoom 1, position 0, saves the image under each sprite and draws frame 0 **into the
+  image**, enables. `ClosePanorama(n)` puts panorama n's saved pieces back and closes the current one.
+- View [0x1000289c]: per screen row r (from the bottom: index h−1−r) a source row
+  ((index · ⌊zoom·8192⌋) >> 13) + ⌊vpos⌋ (bottom-up, starting one row up), centre column
+  ⌊w/2 · zoom + hpos⌋; to the right pixel j samples centre + ((j+1)·step >> 13), to the left
+  centre − 1 − (j·step >> 13). Reads past a row end run into the next row (no wrap), as in the
+  original. Row steps [0x100011ec]: curved: c = ⌊(H−2)/2⌋ − (⌊h/2⌋·zoom + vpos), k = c/R,
+  step_i = ⌊(w − 2·i·k)/(w/zoom) · 8192⌋ (k summed); flat: ⌊zoom·8192⌋. The same routine clamps the
+  zoom (limits; view at least 20 pixels; the view no taller than the image), wraps hpos into
+  [0, W), keeps vpos in range (`VertMoveEnd` when it hits), applies the zoom anchor, and computes
+  the sprites' screen rectangles (curved: through the row steps at the sprite's top and bottom).
+- Motion (tick [0x10002575]): the velocities ease towards their targets by 2 per pass, then hpos
+  += zoom·vh, vpos += zoom·vv, zoom ·= 1 + speed (±0.02 while zooming); every 200 ms each visible
+  animated sprite in view has its saved piece put back and its next frame drawn — **one row lower
+  in memory** than where Open saved and drew it (the renderer's image starts at row 1), as in the
+  original. One-shot sprites stop at the last frame (`SpriteEndAnimation`).
+- Mouse: the hover takes the pointer only over a visible mouse sprite (`SpriteMouseMoveIn`; the
+  hover of other components is released first). Edge zones (mode 0): a quarter of the view on each
+  side, speeds 16/8/1.5/0.5 horizontally and 8/4/1/0.5 vertically by sub-zone, `MoveLeft/Right`,
+  `MoveTop/Bottom` (not at the limit) and `HorMoveEnd`/`VertMoveEnd` when leaving. A press at the
+  panorama's depth is always taken while enabled; inside the view: `ClickOnPanorama`, then the
+  sprite under it from the last (`ClickOnSprite`), else zoom in around the point (`ZoomIn`) until
+  the release (`ZoomEnd`). The view never gets a right button down (WM_RBUTTONDOWN has no
+  handler), so zooming out is by key only. Keys at the depth (always taken): arrows set speed 4,
+  `Q`/`q` zoom in, `W`/`w` zoom out; the key up stops them.
+- **Deviation:** the original steps the motion once per pass of its busy message loop (about every
+  millisecond under Wine, machine-dependent); the port steps it every 30 ms.
+- Checked against Wine started at PAN_W1: the view at open, after pans to two other centre columns
+  (identical outside the animated sprites' frame phase) and zoomed in to the limit — identical.
+
 ## Not yet done
 
-Panorama, VirtualRealityHolder, SynchroText; TransparentVideoHolder mouse
+VirtualRealityHolder, SynchroText; TransparentVideoHolder mouse
 events; Sound.dll details; EditBox letter dragging; TextHolder scrolling.

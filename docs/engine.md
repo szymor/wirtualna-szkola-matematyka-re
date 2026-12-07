@@ -88,7 +88,7 @@ remembered key, so a typed letter's release fires no second `OnKeyDown`. The fro
 text input as CP1250 characters and adds the characters Windows makes for Backspace, Tab, Enter and
 Esc. Headless: `--goto PAGE` starts at a page after `START.PRJ` (port addition), `--drag S
 "X,Y X,Y…"` (press, moves 20 ms apart, release), `--type S TEXT` (key down, character, key up per letter, 150 ms apart; `\n` Enter,
-`\b` Backspace) and `--key S VK`.
+`\b` Backspace), `--key S VK` and `--move S X Y` (the pointer moves, no button).
 
 ## Status (M4, 2026-11-30)
 

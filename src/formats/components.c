@@ -543,7 +543,7 @@ static void region_holder(Reader *r, BdfPage *pg, Dump *d)
 }
 
 /* Panorama.dll [code 0x10003a22]. */
-static void panorama(Reader *r, Dump *d)
+static void panorama(Reader *r, BdfPage *pg, Dump *d)
 {
     version(r, d);
     uint32_t n = count(r, rd_u32(r), 0x224);
@@ -558,23 +558,43 @@ static void panorama(Reader *r, Dump *d)
             rd_fail(r, "panorama image too large");
             break;
         }
-        blob(r, d, "image", 0, (size_t)sz);
+        const uint8_t *img = blob(r, d, "image", 0, (size_t)sz);
+        BdfPanorama *p = grow((void **)&pg->panoramas, &pg->npanoramas, sizeof *p);
+        if (!p) {
+            rd_fail(r, "out of memory");
+            break;
+        }
+        memset(p, 0, sizeof *p);
+        p->rec = rec;
+        p->image = img;
+        p->comp = pg->ncomponents ? (uint32_t)pg->ncomponents - 1 : 0;
         uint32_t nl = count(r, at32(rec, 0x150), 0x78);
+        p->sprites = calloc(nl ? nl : 1, sizeof *p->sprites);
+        if (!p->sprites) {
+            rd_fail(r, "out of memory");
+            break;
+        }
         d_open(d, "layers", 0);
         for (uint32_t j = 0; j < nl && rd_ok(r); j++) {
             d_open(d, NULL, j);
             const uint8_t *sub = blob(r, d, "rec", 0, 0x78);
             if (sub) {
                 uint64_t s2 = (uint64_t)at32(sub, 0x24) * at32(sub, 0x2c);
-                if (s2 > r->len - r->pos)
+                if (s2 > r->len - r->pos) {
                     rd_fail(r, "panorama layer too large");
-                else
-                    blob(r, d, "image", 0, (size_t)s2);
+                } else {
+                    const uint8_t *strip = blob(r, d, "image", 0, (size_t)s2);
+                    p->sprites[p->nsprites].rec = sub;
+                    p->sprites[p->nsprites].strip = strip;
+                    p->nsprites++;
+                }
             }
             d_close(d);
         }
         d_close(d);
         uint32_t ns = count(r, at32(rec, 0x21c), 0x34);
+        p->spots = r->data + r->pos;
+        p->nspots = ns;
         d_open(d, "spots", 0);
         for (uint32_t j = 0; j < ns && rd_ok(r); j++)
             blob(r, d, NULL, j, 0x34);
@@ -756,7 +776,7 @@ int bdf_read_component(Reader *r, const uint8_t clsid[16], BdfPage *pg, Dump *d,
         case C_EDIT: edit_box(r, pg, d); break;
         case C_TVIDEO: transparent_video_holder(r, pg, d); break;
         case C_REGION: region_holder(r, pg, d); break;
-        case C_PANORAMA: panorama(r, d); break;
+        case C_PANORAMA: panorama(r, pg, d); break;
         case C_MULTIBMP: multi_bmp(r, pg, d); break;
         case C_VR: virtual_reality_holder(r, d); break;
         case C_SYNCHRO: synchro_text(r, d); break;

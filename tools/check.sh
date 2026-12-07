@@ -161,4 +161,29 @@ PY
 else
     echo "   skipped (no build/wsm or no Wine screenshot: WSM_FIRST_PAGE=PAGE14.bdf tools/wine/run.sh 8)"
 fi
+echo "13. Engine: PAN_W1 (Panorama) at open and zoomed in to the limit, against Wine screenshots"
+if [ -x "$root/build/wsm" ] && [ -f "$root/shots/pan_w1-004s.png" ] && [ -f "$root/shots/pan_w1-zoom-006s.png" ]; then
+    mkdir -p "$tmp/pan0" "$tmp/panz"
+    "$root/build/wsm" --headless "$img" --out "$tmp/pan0" --goto PAN_W1.BDF --until 4 --every 4 --mouse 400 300 > /dev/null 2>&1 || true
+    hold=$(python3 -c "print(' '.join(['400,300'] * 125))")
+    "$root/build/wsm" --headless "$img" --out "$tmp/panz" --goto PAN_W1.BDF --until 6 --every 6 --mouse 400 300 \
+        --drag 2 "$hold" > /dev/null 2>&1 || true
+    if python3 -I - "$tmp/pan0/t-004s.bmp" "$root/shots/pan_w1-004s.png" "$tmp/panz/t-006s.bmp" \
+        "$root/shots/pan_w1-zoom-006s.png" > "$tmp/pan.out" <<'PY'
+import sys
+from PIL import Image, ImageChops
+bad = []
+for a, b in ((sys.argv[1], sys.argv[2]), (sys.argv[3], sys.argv[4])):
+    d = ImageChops.difference(Image.open(a).convert('RGB'),
+                              Image.open(b).convert('RGB').crop((0, 0, 640, 480))).convert('L')
+    d.paste(0, (385, 285, 420, 320))  # the pointer
+    bad.append(sum(1 for v in d.get_flattened_data() if v))
+print(*bad)
+sys.exit(1 if any(bad) else 0)
+PY
+    then echo "   ok (identical outside the pointer)"; else echo "   DIFFERENT: $(cat "$tmp/pan.out") pixels"; fail=1; fi
+else
+    echo "   skipped (no build/wsm or no Wine screenshots: WSM_FIRST_PAGE=PAN_W1.BDF tools/wine/run.sh 4, and"
+    echo "   WSM_XDO='4:mousemove 400 300 mousedown 1 sleep 0.3 mouseup 1' ... run.sh 6 for the zoom)"
+fi
 [ $fail = 0 ] && echo "ALL OK" || { echo "FAILURES"; exit 1; }

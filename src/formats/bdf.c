@@ -365,6 +365,11 @@ void bdf_free(BdfPage *pg)
     free(pg->regions);
     pg->regions = NULL;
     pg->nregions = 0;
+    for (size_t i = 0; pg->panoramas && i < pg->npanoramas; i++)
+        free(pg->panoramas[i].sprites);
+    free(pg->panoramas);
+    pg->panoramas = NULL;
+    pg->npanoramas = 0;
     pg->sprites = NULL;
     pg->nsprites = 0;
     pg->components = NULL;
