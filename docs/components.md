@@ -301,8 +301,22 @@ under the point [0x10004b80]; on a segment: `ClickOnText(id, segment count)`, th
 to the field's start, or under the pointer when the same field is clicked again; elsewhere in the
 box: `ClickOnText` and `SetFocus(id, 0)` unless the box already has the focus.
 
+**Letter dragging** (style +0x14; the five `14_7_*` subtraction tasks): in the same-field press
+the caret walk starts from the current index and, if no letter was passed, steps back by the
+line height (the select call's output), as the original. If the pointer is then on the letter
+(caret + width ≥ x) and the field has letters left, the letter is picked up [0x1000565b]: +0x234
+set, the letter +0x238, its rectangle +0x23c (the caret's, one pixel taller at both ends, the
+letter's width), the field rectangle +0x24c, its place +0x25c (skipped when the box is drawn).
+It follows the pointer (mouse move) and is drawn after the caret in the field's style at its
+rectangle [0x10002830]. Released inside the box and the field [0x10005bd7], the letters are
+counted from the field's left in steps of the **dragged letter's** width; the letter changes
+places with the one under the pointer (not itself), the box text is rebuilt and compared with
+the mask (`TextEqalMask`). **Unreachable on the disc:** on all five pages a page hotspot on a
+higher level covers the letters and takes every press (Wine: a press and drag on a typed digit
+leaves it in place, as in the port).
+
 **Not ported yet** (logged when the data asks for them): movable segments (type 1: drag between
-boxes, draw 0x10002830), dragging single letters (style +0x14; 5 pages), the on-screen keyboard (data +0x158/+0x168: keys as glyphs at
+boxes, draw 0x10002830), the on-screen keyboard (data +0x158/+0x168: keys as glyphs at
 positions, drawn by the box draw), stored boxes' Serialize details, the editor mode.
 
 PAGE3 (player name): seven boxes `Create(190, 216 + 36 i, 185, 34, 3, &id, 1, 20)`, Times New
@@ -564,4 +578,5 @@ y)`, `Move(direction)`, `Rotate(direction)` (0 stop; 1 forward / left; 2 back / 
 
 ## Not yet done
 
-TransparentVideoHolder mouse events; Sound.dll details; EditBox letter dragging.
+TransparentVideoHolder mouse events; Sound.dll details; EditBox movable segments and on-screen
+keyboard (no page uses them).

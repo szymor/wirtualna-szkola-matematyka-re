@@ -231,8 +231,8 @@ Spec: [components.md](components.md).
 - Self-test: open every page through the engine.
 
 ### M6 — Text, input widgets, cursors
-- ✅ `EditBox` (typing, focus, caret, mask, clicks, hover; movable segments, letter dragging and the
-  on-screen keyboard still open), FontControl, runtime glyphs (D6), `WM_CHAR`.
+- ✅ `EditBox` (typing, focus, caret, mask, clicks, hover, letter dragging; movable segments and
+  the on-screen keyboard still open, unused on the disc), FontControl, runtime glyphs (D6), `WM_CHAR`.
 - ✅ `Text_Holder`, with the mouse scroll zones (synchronised reading still open; unused).
 - Cursors: from GRP bitmaps (`Kursor…`) selected by `SetCursor(n)` — drawn into the frame (§6 cursors).
 
@@ -268,10 +268,10 @@ decision recorded).
 | R7 | Large media (484 MB BDF) | Desktop only (D1): files are read whole into memory on demand, the image is never loaded whole |
 
 ## 6. Immediate next steps
-1. By the page survey (2026-12-01; 250 pages run for 40 s, no errors or crashes): EditBox letter
-   dragging (5); Panorama, SynchroText, VirtualRealityHolder and TextHolder's scroll zones (only
-   PAGE7, which 14 other pages lead to) done (2026-12-07): every component class on the disc now
-   has a runtime. The survey sees what pages do when opened and in
+1. By the page survey (2026-12-01; 250 pages run for 40 s, no errors or crashes): nothing left.
+   Panorama, SynchroText, VirtualRealityHolder, TextHolder's scroll zones (only PAGE7, which 14
+   other pages lead to) and EditBox letter dragging (the five `14_7_*` pages, where a hotspot
+   takes the presses) done (2026-12-07): every component class on the disc now has a runtime. The survey sees what pages do when opened and in
    15 s of timers; methods called only from event handlers show up as those classes are ported.
 2. libavcodec: vendor a minimal LGPL build (Indeo 3 decoder only; the AVI reader is our own) at
    packaging (M7); until then the system library is used.

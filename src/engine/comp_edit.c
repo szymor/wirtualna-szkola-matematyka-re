@@ -11,9 +11,13 @@
  * +0x10 case: 1 lower, 2 upper, +0x14 letters can be dragged, +0x18 fixed cells, +0x1c frame
  * colour, +0x20 cell width).
  *
+ * Letter dragging (style +0x14): a press on the letter under the caret of the focused field
+ * picks it up ([esi+0x234], the letter [esi+0x238], its rectangle [esi+0x23c], the field's
+ * [esi+0x24c], its place [esi+0x25c]); it follows the pointer and, dropped on another letter of
+ * the field, the two change places [0x100058b0].
+ *
  * Not yet ported (logged once): movable segments (type 1, [esi+0x1dc] state, draw 0x10002830),
- * letter dragging ([esi+0x234]), the on-screen keyboard (blk158/table168), stored boxes'
- * editor-only fields. */
+ * the on-screen keyboard (blk158/table168), stored boxes' editor-only fields. */
 #include "engine/comp.h"
 #include "engine/font.h"
 
@@ -67,6 +71,9 @@ typedef struct {
     int32_t limit;       /* +0x22c */
     int32_t overwrite;   /* +0x230 */
     int dragging;        /* +0x234 */
+    uint8_t letter;      /* +0x238 */
+    int32_t dragr[4];    /* +0x23c */
+    int32_t dfield[4];   /* +0x24c */
     int32_t kbd_key;     /* +0x260 */
     int32_t caret[4];    /* +0x264 */
     FontCtl fc;
@@ -690,9 +697,32 @@ static void eb_draw(Engine *e, Comp *c, uint8_t *frame, int level)
             for (int y = I[1]; y < I[3]; y++)
                 fill_row(frame, y, I[0], I[2], st->caret_col);
     }
-    if ((st->edit1 >= 0 || st->dragging || (st->kbd_on && st->kbd_level == level)) && !st->warned) {
+    /* the dragged letter [0x100031ff -> 0x10002830], in the field's style at its rectangle */
+    if (st->dragging && st->focus >= 0 && st->box[st->focus]) {
+        Box tb = *st->box[st->focus];
+        memcpy(tb.r, st->dragr, sizeof tb.r);
+        tb.sx = tb.sy = 0;
+        int32_t I[4];
+        if (isect(I, clip, tb.r)) {
+            Pen pn;
+            memset(&pn, 0, sizeof pn);
+            pn.st = st;
+            pn.b = &tb;
+            pn.bi = -2;
+            pn.frame = frame;
+            memcpy(pn.clip, clip, sizeof pn.clip);
+            pn.s = st->fstyle;
+            pen_select(&pn, st->fstyle);
+            pn.cellw = scellw(&tb, st->fstyle);
+            int d = st->dragging;
+            st->dragging = 0;
+            pen_char(&pn, st->letter, -1);
+            st->dragging = d;
+        }
+    }
+    if ((st->edit1 >= 0 || (st->kbd_on && st->kbd_level == level)) && !st->warned) {
         st->warned = 1;
-        engine_log(e, "EditBox: movable segments / letter dragging / on-screen keyboard not ported");
+        engine_log(e, "EditBox: movable segments / on-screen keyboard not ported");
     }
 }
 
@@ -752,6 +782,13 @@ static void eb_tick(Engine *e, Comp *c, uint32_t now) /* EBTimer [0x10008ec0 -> 
 static int eb_mouse_move(Engine *e, Comp *c, int x, int y, int level) /* [0x10006dd0] */
 {
     EditState *st = c->st;
+    if (st->dragging) { /* the letter follows the pointer */
+        int32_t w = st->dragr[2] - st->dragr[0], h = st->dragr[3] - st->dragr[1];
+        st->dragr[0] = x - st->click_dx;
+        st->dragr[1] = y - st->click_dy;
+        st->dragr[2] = st->dragr[0] + w;
+        st->dragr[3] = st->dragr[1] + h;
+    }
     if (!st->active)
         return 0;
     for (int i = st->nbox - 1; i >= 0; i--) {
@@ -830,7 +867,8 @@ static int eb_button_down(Engine *e, Comp *c, int x, int y, int level) /* [0x100
                 int32_t h;
                 measure_select(st, fb, &h);
                 st->caret[0] = b->r[0] + st->cx0;
-                int32_t w = 0, n = (int32_t)slen(st->buf);
+                /* w starts as the line height (the select call's output), as in the original */
+                int32_t w = h, n = (int32_t)slen(st->buf);
                 while (st->idx < n && st->caret[0] < x) {
                     w = cwidth(st, fb, st->fstyle, (uint8_t)st->buf[st->idx]);
                     st->caret[0] += w;
@@ -840,7 +878,19 @@ static int eb_button_down(Engine *e, Comp *c, int x, int y, int level) /* [0x100
                     st->idx--;
                     st->caret[0] -= w;
                 }
-                /* letter dragging (style +0x14) is not ported */
+                /* on the letter itself, with a dragging style: pick the letter up [0x1000565b] */
+                if (st->caret[0] + w >= x && sty(fb, st->fstyle, 0x14) && n > st->idx) {
+                    st->dragging = 1;
+                    st->letter = (uint8_t)st->buf[st->idx];
+                    st->click_dx = x - st->caret[0];
+                    st->click_dy = y - st->caret[1];
+                    int32_t lw = cwidth(st, fb, st->fstyle, st->letter);
+                    st->dragr[0] = st->caret[0];
+                    st->dragr[1] = st->caret[1] - 1;
+                    st->dragr[2] = st->caret[0] + lw;
+                    st->dragr[3] = st->caret[3] + 1;
+                    memcpy(st->dfield, R, sizeof st->dfield);
+                }
             }
             st->caret[2] = st->caret[0] + 2;
         }
@@ -852,10 +902,31 @@ static int eb_button_down(Engine *e, Comp *c, int x, int y, int level) /* [0x100
 
 static void eb_button_up(Engine *e, Comp *c, int x, int y) /* [0x100058b0] */
 {
-    (void)e, (void)x, (void)y;
     EditState *st = c->st;
     st->drag_box = -1;
+    if (!st->dragging)
+        return;
+    /* the dropped letter changes places with the letter under the pointer [0x10005bd7] */
     st->dragging = 0;
+    Box *b = st->focus >= 0 ? st->box[st->focus] : NULL;
+    if (!b || !st->buf || !(x >= b->r[0] && x < b->r[2] && y >= b->r[1] && y < b->r[3]) ||
+        !(x >= st->dfield[0] && x < st->dfield[2] && y >= st->dfield[1] && y < st->dfield[3]))
+        return;
+    int32_t n = (int32_t)slen(st->buf), k = 0, x0 = st->dfield[0];
+    /* every step is as wide as the dragged letter (its index, not k, is measured) */
+    while (k < n && x0 < x) {
+        x0 += cwidth(st, b, st->fstyle, (uint8_t)st->buf[st->idx]);
+        k++;
+    }
+    if (k)
+        k--;
+    if (k == st->idx || x0 < x)
+        return;
+    char old = st->buf[k];
+    st->buf[k] = (char)st->letter;
+    st->buf[st->idx] = old;
+    rebuild(b, st->start, st->buf, st->tail);
+    mask_check(e, c, st, st->focus);
 }
 
 /* Keys [0x100062a0]: virtual-key codes on release (arrows, Home, End, Delete) and characters
@@ -1230,17 +1301,13 @@ int edit_create(Engine *e, Comp *c)
     }
     st->nstored = st->nbox;
     /* features the data asks for that are not ported yet (the page survey lists them) */
-    int mov = 0, drag = 0;
+    int mov = 0;
     for (int i = 0; i < st->nbox; i++)
-        for (int s = 0; s < 10; s++) {
+        for (int s = 0; s < 10; s++)
             mov |= stype(st->box[i], s) == 1;
-            drag |= sty(st->box[i], s, 0x14) != 0;
-        }
     if (st->kbd_on)
         engine_log(e, "EditBox: on-screen keyboard not ported");
     if (mov)
         engine_log(e, "EditBox: movable segments not ported");
-    if (drag)
-        engine_log(e, "EditBox: letter dragging not ported");
     return 0;
 }
