@@ -3,17 +3,19 @@
  * table 0x10011eb8 (+0x20 depth range 0x10006660, +0x24 draw 0x10006720, +0x3c activate
  * 0x10006ef0, +0x48 button down 0x10007c90, +0x4c button up 0x100086c0, +0x54 mouse move
  * 0x100086d0, +0x58 leave 0x10008a90, +0x6c hit rectangle 0x10006580), script methods 0x10011e64
- * (ShowText 0x10008ca0, HideText 0x10008cf0, SetText 0x10008d40, SetTextColor 0x10008e40).
+ * (ShowText 0x10008ca0, HideText 0x10008cf0, SetText 0x10008d40, SetTextColor 0x10008e40); the
+ * scroll timer (33 ms, a hidden window's WM_TIMER) steps at 0x10007d50.
  *
  * Item record (0xc4 bytes): +0x00 x, y, w, h, +0x10 depth, +0x14 font slot, +0x18 selected '/'
  * segment, +0x1c second font slot, +0x20 its blit mode, +0x24/+0x25 its colours, +0x28 rectangle
  * (l, t, r, b), +0x38/+0x39 colours, +0x48 initially visible, +0x4c visible, +0x50 lines
  * centred, +0x54 background filled, +0x58 blit mode, +0x60/+0x64 text offsets (y, x), +0x68
- * text height less one line, +0x6c text width, +0x70 a sound (synchronised reading), +0x74
- * scrolling zones, +0x8c takes the mouse.
+ * text height less one line (a single line: its height), +0x6c text width, +0x70 a sound
+ * (synchronised reading), +0x74 scrolling zones, +0x78 zone speed, +0x7c current scroll speed,
+ * +0x5c scroll timer, +0x8c takes the mouse.
  *
- * Not ported yet (logged): synchronised reading (sound marks, PlaySynchroText…), scrolling
- * (StartScroll…, the scroll zones of the mouse move), the editor's dragging. */
+ * Not ported yet (logged): synchronised reading (sound marks, PlaySynchroText…), scripted
+ * scrolling (StartScroll…, unused on the disc), the editor's dragging. */
 #include "engine/comp.h"
 #include "engine/font.h"
 
@@ -28,8 +30,15 @@ typedef struct {
     uint8_t ca2, cb2, ca, cb;
     int vis0, vis, centre, fill, mouse;
     int32_t mode, xoff, yoff, th, tw;
+    int zones;                /* +0x74 */
+    int32_t zspeed, speed;    /* +0x78, +0x7c */
+    int timer;                /* +0x5c != 0 */
+    uint32_t next;            /* the timer's next step */
     char *text;
 } Item;
+
+/* Scroll zones and their timer step every 33 ms (SetTimer(33)). */
+#define SCROLL_MS 33
 
 typedef struct {
     Item *it;
@@ -61,6 +70,8 @@ static void tx_activate(Engine *e, Comp *c) /* [0x10006ef0] with 1 */
     for (int i = 0; i < st->n; i++) {
         st->it[i].vis = st->it[i].vis0;
         st->it[i].mouse = 1;
+        st->it[i].speed = 0;
+        st->it[i].timer = 0;
     }
 }
 
@@ -125,24 +136,99 @@ static void tx_button_up(Engine *e, Comp *c, int x, int y) /* [0x100086c0] */
     ((TextState *)c->st)->drag = -1;
 }
 
-/* Hover [0x100086d0]: every item under the pointer is visited (no early exit). */
+static void fire1(Engine *e, Comp *c, const char *ev, int32_t a) { engine_fire(e, c, ev, &a, 1); }
+
+static void stop_scroll(Engine *e, Comp *c, Item *it, int i)
+{
+    it->timer = 0;
+    fire1(e, c, "EndScrollText", i);
+}
+
+/* Hover [0x100086d0]: every item under the pointer is visited (no early exit). An item with
+ * scroll zones scrolls while the pointer is in the top or bottom third of its height (in ninths:
+ * full, half, a fifth of the zone speed; the middle stops). */
 static int tx_mouse_move(Engine *e, Comp *c, int x, int y, int level)
 {
     TextState *st = c->st;
     int took = 0;
     for (int i = st->n - 1; i >= 0; i--) {
         Item *it = &st->it[i];
-        if (it->level != level || !it->mouse || !it->vis || !inside(it, x, y))
+        if (it->level != level || !it->mouse)
             continue;
+        if (!it->vis || !inside(it, x, y)) {
+            if (it->speed) {
+                it->speed = 0;
+                stop_scroll(e, c, it, i);
+            }
+            continue;
+        }
         if (st->hovered != i) {
             engine_release_hover(e);
             st->hovered = i;
-            int32_t a = i;
-            engine_fire(e, c, "MouseMoveIn", &a, 1);
+            fire1(e, c, "MouseMoveIn", i);
         }
         took = 1;
+        int32_t ninth = (it->r[3] - it->r[1]) / 9;
+        if (!it->zones || (it->speed == 0 && it->timer) || ninth <= 0)
+            continue;
+        int32_t v = it->zspeed;
+        switch ((y - it->r[1]) / ninth) {
+        case 0: it->speed = -v; break;
+        case 1: it->speed = -(v / 2); if (!it->speed) it->speed = -1; break;
+        case 2: it->speed = -(v / 5); if (!it->speed) it->speed = -1; break;
+        case 7: it->speed = v / 5; if (!it->speed) it->speed = 1; break;
+        case 8: it->speed = v / 2; if (!it->speed) it->speed = 1; break;
+        case 9: it->speed = v; break;
+        default:
+            if (it->speed) {
+                it->speed = 0;
+                if (it->timer)
+                    it->timer = 0;
+                fire1(e, c, "EndScrollText", i);
+            }
+            break;
+        }
+        if (!it->timer && it->speed) {
+            if (it->speed < 0) {
+                if (it->yoff < 0) {
+                    fire1(e, c, "ScrollTextUp", i);
+                    it->timer = 1;
+                    it->next = engine_now(e) + SCROLL_MS;
+                } else
+                    it->speed = 0;
+            } else if (it->th <= abs(it->yoff))
+                it->speed = 0;
+            else {
+                fire1(e, c, "ScrollTextDown", i);
+                it->timer = 1;
+                it->next = engine_now(e) + SCROLL_MS;
+            }
+        }
     }
     return took;
+}
+
+/* The timer [0x10007d50]: the text moves by the speed, up to the top (offset 0) or until its
+ * last line is at the top (offset −height), then EndScrollText. */
+static void tx_tick(Engine *e, Comp *c, uint32_t now)
+{
+    (void)now;
+    TextState *st = c->st;
+    uint32_t t = engine_now(e);
+    for (int i = 0; i < st->n; i++) {
+        Item *it = &st->it[i];
+        while (it->timer && (int32_t)(t - it->next) >= 0) {
+            it->next += SCROLL_MS;
+            it->yoff -= it->speed;
+            if (it->yoff > 0) {
+                it->yoff = 0;
+                stop_scroll(e, c, it, i);
+            } else if (abs(it->yoff) > it->th) {
+                it->yoff = -it->th;
+                stop_scroll(e, c, it, i);
+            }
+        }
+    }
 }
 
 static void tx_mouse_leave(Engine *e, Comp *c) /* [0x10008a90] */
@@ -222,7 +308,7 @@ static void tx_free(Comp *c)
     c->st = NULL;
 }
 
-const CompOps text_ops = {tx_activate, tx_depth_range, tx_draw, NULL, tx_mouse_move, tx_mouse_leave, tx_button_down,
+const CompOps text_ops = {tx_activate, tx_depth_range, tx_draw, tx_tick, tx_mouse_move, tx_mouse_leave, tx_button_down,
                           tx_button_up, NULL, tx_hit_rect, tx_call, tx_free, NULL, NULL};
 
 int text_create(Engine *e, Comp *c)
@@ -243,7 +329,7 @@ int text_create(Engine *e, Comp *c)
     st->it = calloc(d->nitems ? d->nitems : 1, sizeof *st->it);
     if (!st->it)
         return -1;
-    int sync = 0, scroll = 0;
+    int sync = 0;
     for (uint32_t i = 0; i < d->nitems; i++) {
         const uint8_t *r = d->items[i].rec;
         Item *it = &st->it[st->n++];
@@ -263,6 +349,8 @@ int text_create(Engine *e, Comp *c)
         it->fill = ri32(r + 0x54) != 0;
         it->mode = ri32(r + 0x58);
         it->mouse = ri32(r + 0x8c);
+        it->zones = ri32(r + 0x74) != 0;
+        it->zspeed = ri32(r + 0x78);
         it->text = malloc(d->items[i].text_len + 1);
         if (it->text) {
             memcpy(it->text, d->items[i].text, d->items[i].text_len);
@@ -270,11 +358,8 @@ int text_create(Engine *e, Comp *c)
         }
         measure(st, it); /* [0x10006ce0]: every text measured when the component is set up */
         sync |= ri32(r + 0x70) != 0;
-        scroll |= ri32(r + 0x74) != 0;
     }
     if (sync)
         engine_log(e, "TextHolder: synchronised reading not ported");
-    if (scroll)
-        engine_log(e, "TextHolder: scrolling not ported");
     return 0;
 }

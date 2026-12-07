@@ -323,8 +323,9 @@ Host table 0x10011eb8 (+0x20 depth range 0x10006660, +0x24 draw 0x10006720, +0x3
 selected `/` segment, +0x1c second font slot, +0x20 its blit mode, +0x24/+0x25 its colours, +0x28
 rectangle, +0x38/+0x39 colours a/b, +0x48 initially visible, +0x4c visible, +0x50 lines centred,
 +0x54 background filled, +0x58 blit mode (1 on the whole disc: ink in colour a), +0x60/+0x64 text
-offsets y/x, +0x68 text height less one line, +0x6c text width, +0x70 sound of a synchronised
-reading, +0x74 scroll zones, +0x8c takes the mouse. Texts on the disc are plain (labels, digits).
+offsets y/x, +0x68 text height less one line (a single or empty line: its height), +0x6c text
+width, +0x70 sound of a synchronised reading, +0x74 scroll zones, +0x78 zone speed, +0x7c current
+scroll speed, +0x5c scroll timer, +0x8c takes the mouse. Texts on the disc are plain (labels, digits).
 
 - **Activate**: visibility from +0x48, mouse on. `SetText` stores the text and measures it
   (FontControl +0x3c: advance + spacing per character, lines by `\n`, an empty line +0xc24 high);
@@ -339,9 +340,19 @@ reading, +0x74 scroll zones, +0x8c takes the mouse. Texts on the disc are plain 
 - **Mouse**: a press on a visible item (from the last) fires `ClickOnText(i)`; the hover visits
   every item under the pointer and fires `MouseMoveIn(i)` on a change; the leave call fires
   `MouseMoveOut`.
+- **Scroll zones** [hover 0x100086d0, timer 0x10007d50] (+0x74; only PAGE7's city description
+  on the disc): the hover's position in ninths of the item's height sets the speed — rows 0, 1, 2:
+  −v, −v/2, −v/5; rows 7, 8, 9: v/5, v/2, v (v = +0x78, at least ±1 except row 0 and 9); rows 3–6
+  stop (`EndScrollText`). Starting: up only if the offset is negative (`ScrollTextUp`), down only
+  while |offset| < +0x68 (`ScrollTextDown`); a 33 ms timer then subtracts the speed from the y
+  offset, stopping at 0 or −(+0x68) with `EndScrollText`. Leaving the item stops it. `SetText`
+  resets the offsets (not the timer); activation stops it. On PAGE7 the text is empty whenever
+  the pointer is in the box (leaving a city clears it), so nothing visible moves.
 - Checked against Wine started at the page (`WSM_FIRST_PAGE`): PAGE14 identical, 14_6_1_1's
-  texts identical (`check.sh` step 12).
-- **Not ported** (logged): synchronised reading (sound marks), scrolling (2 pages), the editor.
+  texts identical (`check.sh` step 12); PAGE7's city text and the pointer in its scroll zone
+  identical (step 16).
+- **Not ported** (logged): synchronised reading (sound marks); scripted scrolling (`StartScroll`
+  …, unused); the editor.
 
 ## MultiBmp ("MultiBitmap") **[MultiBmp.dll]**
 
@@ -553,5 +564,4 @@ y)`, `Move(direction)`, `Rotate(direction)` (0 stop; 1 forward / left; 2 back / 
 
 ## Not yet done
 
-TransparentVideoHolder mouse events; Sound.dll details; EditBox letter dragging; TextHolder
-scrolling.
+TransparentVideoHolder mouse events; Sound.dll details; EditBox letter dragging.

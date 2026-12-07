@@ -238,4 +238,25 @@ PY
 else
     echo "   skipped (no build/wsm or no Wine screenshots shots/vr-*.png; see docs/components.md §VirtualRealityHolder)"
 fi
+echo "16. Engine: PAGE7 city map: a city's text, then the pointer in the text box's scroll zone, against Wine"
+if [ -x "$root/build/wsm" ] && [ -f "$root/shots/page7-city.png" ] && [ -f "$root/shots/page7-zone.png" ]; then
+    mkdir -p "$tmp/p7"
+    "$root/build/wsm" --headless "$img" --out "$tmp/p7" --goto PAGE7.BDF --until 28 --every 1 --mouse 620 300 \
+        --click 16 590 30 --move 24 255 175 --move 26 300 478 > /dev/null 2>&1 || true
+    if python3 -I - "$tmp/p7" "$root/shots" > "$tmp/p7.out" <<'PY'
+import sys
+from PIL import Image, ImageChops
+bad = []
+for t, w in ((25, 'page7-city'), (28, 'page7-zone')):
+    a = Image.open('%s/t-%03ds.bmp' % (sys.argv[1], t)).convert('RGB')
+    b = Image.open('%s/%s.png' % (sys.argv[2], w)).convert('RGB').crop((0, 0, 640, 480))
+    d = ImageChops.difference(a, b).convert('L')
+    bad.append(sum(1 for v in d.get_flattened_data() if v))
+print(*bad)
+sys.exit(1 if any(bad) else 0)
+PY
+    then echo "   ok (identical)"; else echo "   DIFFERENT: $(cat "$tmp/p7.out") pixels"; fail=1; fi
+else
+    echo "   skipped (no build/wsm or no Wine screenshots shots/page7-*.png; see docs/components.md §TextHolder)"
+fi
 [ $fail = 0 ] && echo "ALL OK" || { echo "FAILURES"; exit 1; }
