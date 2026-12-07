@@ -1,0 +1,19 @@
+# Leaving the program from the room: from the file save_new_user left, Ala logs in, PAGE5 turns to
+# the exits (the right edge), the door asks whether to leave (the robot asks aloud): "no", then the
+# door again and "yes": the exit video, SaveGlobalData, KONIEC (credits) and, 15 s later, Exit():
+# the close page saves once more and the program ends. The file both leave is compared.
+state save_new_user
+page PAGE3.BDF
+at 12 type \n
+at 31 click 636 300             # turn right: the exits
+at 34 shot
+at 36 click 170 230             # the door: leave?
+at 38 shot
+at 44 click 365 215             # no
+at 46 shot
+at 50 click 170 230             # the door again
+at 56 click 235 215             # yes: the exit video
+at 58 shot
+at 64 shot
+at 70 shot
+end 80

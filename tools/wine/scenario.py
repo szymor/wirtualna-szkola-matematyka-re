@@ -15,12 +15,15 @@ A scenario is tools/wine/scenarios/NAME.scn, one step per line (`#` starts a com
   at S drag X0 Y0 X1 Y1 [N]   press at X0,Y0, move in N steps (default 25) 20 ms apart, release
   at S type TEXT           keys for TEXT, 150 ms apart (\\n Enter, \\b Backspace)
   at S key VK              a virtual key (decimal or 0x…), e.g. 13 for Enter
+  at S winekey NAME        an X key (e.g. Escape) sent to Wine only: a Windows dialog the port
+                           does not have (the print dialog), so the port gets nothing
   at S close               the program is closed (Wine: Alt+F4; port: --quit), so the close page
                            (CLOSE.BDF) saves the player's data
   at S shot [mask X0 Y0 X1 Y1]   a screenshot (the rectangle left out of its comparison)
   mask X0 Y0 X1 Y1         a rectangle left out of every comparison
-  state none|NAME          the user data file to start from: none, or the one scenario NAME left
-                           under Wine (default: the copy in OUT/state)
+  state none|NAME|FILE.xxx the user data file to start from: none, the one scenario NAME left
+                           under Wine, or a prepared one in tools/wine/scenarios (default: the
+                           copy in OUT/state)
   end S                    stop
 
 S is seconds after the page first shows. Under Wine that moment (Tv) is found by shooting the
@@ -87,6 +90,8 @@ def parse(name):
                 args = [line.split(None, 3)[3]]
             elif what == 'close':
                 args = []
+            elif what == 'winekey':  # an X key name, sent to Wine only (its dialogs)
+                args = args[:1]
             elif what in ('move', 'click', 'drag', 'key'):
                 args = [int(a, 0) for a in args]
             elif what == 'shot' and args[:1] == ['mask']:
@@ -109,7 +114,7 @@ def names(args):
         if n in out:
             return
         st = parse(n)['state']
-        if st and st != 'none' and st in nl:
+        if st and st != 'none' and not st.endswith('.xxx') and st in nl:
             add(st)
         out.append(n)
     for n in nl:
@@ -119,9 +124,12 @@ def names(args):
 
 def start_state(out, sc):
     """The save file a scenario starts from: OUT/state (default), none, or the one the scenario
-    named by `state NAME` left under Wine."""
+    named by `state NAME` left under Wine, or a prepared file (`state FILE.xxx`, in the scenarios
+    directory)."""
     if sc['state'] == 'none':
         return None
+    if sc['state'] and sc['state'].endswith('.xxx'):
+        return os.path.join(SCN, sc['state'])
     if sc['state']:
         return os.path.join(out, 'wine', sc['state'], SAVE)
     return os.path.join(out, 'state', SAVE)
@@ -167,8 +175,11 @@ def xdo(step):
         return cmd
     if what == 'close':
         return ['key', 'alt+F4']
+    if what == 'winekey':
+        return ['key', a[0]]
     if what == 'key':
-        return ['key', {13: 'Return', 8: 'BackSpace', 27: 'Escape', 32: 'space'}.get(a[0], hex(a[0]))]
+        return ['key', {13: 'Return', 8: 'BackSpace', 27: 'Escape', 32: 'space', 35: 'End', 36: 'Home',
+                        37: 'Left', 38: 'Up', 39: 'Right', 40: 'Down', 46: 'Delete', 9: 'Tab'}.get(a[0], hex(a[0]))]
     raise ValueError(what)
 
 
@@ -191,9 +202,14 @@ def wine_one(out, sc, env):
     put_state(start_state(out, sc), INSTALL)
     pagepass.patch_prj(sc['page'])
     open(os.path.join(d, 'launch'), 'w').write('%d\n' % int(time.time()))
+    trace = os.environ.get('SCN_TRACE')  # e.g. +timestamp,+dsound: Wine's log to OUT/wine/NAME/trace.log
+    tf = open(os.path.join(d, 'trace.log'), 'w') if trace else None
     p = subprocess.Popen(['wine', 'explorer', '/desktop=wsm,640x480', 'C:\\WSMatem\\WSMatem.exe'],
-                         cwd=INSTALL, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                         cwd=INSTALL, env=dict(env, WINEDEBUG=trace) if trace else env,
+                         stdout=subprocess.DEVNULL, stderr=tf or subprocess.DEVNULL)
     t0 = time.monotonic()
+    if trace:  # the trace's timestamps are Wine's own clock: note ours beside it
+        open(os.path.join(d, 'trace-t0'), 'w').write('%.3f\n' % time.time())
     log = []
     try:
         # Wine centres the pointer when its desktop opens: park it before the page is up

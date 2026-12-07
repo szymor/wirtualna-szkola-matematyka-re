@@ -1,0 +1,35 @@
+# 14_A_1_1 (city 10): division with balls and masked typing (no Random: 12:4=3 first). One ball
+# dropped off the plates (wrong-answer video, it flies back), then 3 balls on each of the 4
+# plates (the edit box takes the focus), a wrong number of the mask's length (wrong-answer
+# video), erased, then 12, 4 and 3, each checked against its mask (TextEqalMask), and the next
+# problem.
+page 14_A_1_1.BDF
+at 44 shot
+at 45 drag 110 388 560 200      # off the plates: wrong
+at 46.5 shot
+at 48.0 drag 318 374 85 268
+at 49.5 drag 253 368 220 260
+at 51.0 drag 181 368 340 260
+at 52.5 drag 146 378 460 268
+at 54.0 drag 110 388 85 268
+at 55.5 drag 286 380 220 260
+at 56.5 shot
+at 57.0 drag 218 375 340 260
+at 58.5 drag 166 398 460 268
+at 60.0 drag 246 388 85 268
+at 61.5 drag 196 388 220 260
+at 63.0 drag 305 401 340 260
+at 64.5 drag 226 408 460 268
+at 66.5 shot
+at 67.5 type 13                  # wrong: the mask's length
+at 69.0 shot
+at 72.0 type \b\b
+at 73.0 type 12
+at 74.0 shot
+at 75.0 type 4
+at 76.0 shot
+at 77.0 type 3
+at 78.0 shot
+at 81.0 shot
+at 85.0 shot
+end 86.0

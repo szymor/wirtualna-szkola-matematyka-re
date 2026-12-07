@@ -19,6 +19,7 @@ typedef struct {
     uint32_t freq;       /* 0 = the data's own rate */
     double pos;          /* in source frames */
     uint64_t end_at;     /* engine time when a non-looping voice ran out (0 = not yet) */
+    uint64_t start;      /* output frame before which the voice is silent (mixer_delay) */
     uint32_t serial;
 } Voice;
 
@@ -33,6 +34,9 @@ uint32_t mixer_play(Mixer *m, const int16_t *pcm, uint32_t frames, int channels,
 void mixer_stop(Mixer *m, uint32_t h);
 void mixer_stop_all(Mixer *m);
 void mixer_rewind(Mixer *m, uint32_t h);
+/* The voice starts no earlier than engine time `ms` (a sound started by a script statement that
+ * the original runs after a blocking fade). A time already rendered changes nothing. */
+void mixer_delay(Mixer *m, uint32_t h, uint64_t ms);
 void mixer_set(Mixer *m, uint32_t h, int32_t volume, int32_t pan, uint32_t freq);
 /* Playing as far as the engine clock `now_ms` is concerned. */
 int mixer_playing(const Mixer *m, uint32_t h, uint64_t now_ms);

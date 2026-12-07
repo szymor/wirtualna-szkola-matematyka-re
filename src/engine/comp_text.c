@@ -94,7 +94,7 @@ static void tx_draw(Engine *e, Comp *c, uint8_t *frame, int level) /* [0x1000672
 {
     (void)e;
     TextState *st = c->st;
-    static const int32_t clip[4] = {0, 0, FRAME_W, FRAME_H};
+    const int32_t clip[4] = {0, 0, FRAME_W, FRAME_H};
     for (int i = 0; i < st->n; i++) {
         Item *it = &st->it[i];
         if (it->level != level || !it->vis)

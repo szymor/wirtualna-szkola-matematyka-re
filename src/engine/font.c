@@ -200,7 +200,8 @@ int fontctl_select(FontCtl *f, int slot, uint8_t *bits, int mode, uint8_t ca, ui
         f->mode = 4;
         f->ca = (uint8_t)s->ink;
     }
-    intersect(f->clip, f->org, f->surf);
+    const int32_t surf[4] = {0, 0, FRAME_W, FRAME_H}; /* the surface: the frame being drawn */
+    intersect(f->clip, f->org, surf);
     return 0;
 }
 
@@ -211,7 +212,9 @@ static void blit_glyph(const FontCtl *f, uint8_t *bits, const int32_t r[4], cons
                        const int32_t in[4], uint8_t key, int mode, uint8_t ca, uint8_t cb)
 {
     int32_t l[4];
-    if (!intersect(l, in, f->surf))
+    const int32_t surf[4] = {0, 0, FRAME_W, FRAME_H};
+    (void)f;
+    if (!intersect(l, in, surf))
         return;
     int w = l[2] - l[0], h = l[3] - l[1];
     int gw = (int)(((uint32_t)(uint16_t)r[2] - (uint32_t)r[0] + 3) & ~3u), gh = r[3] - r[1];
@@ -292,7 +295,9 @@ int fontctl_measure(FontCtl *f, const char *text, int slot, int32_t *w, int32_t 
 static void fill_rect(const FontCtl *f, uint8_t *bits, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint8_t c)
 {
     int32_t a[4] = {x0, y0, x1, y1}, r[4];
-    if (!intersect(r, a, f->surf))
+    const int32_t surf[4] = {0, 0, FRAME_W, FRAME_H};
+    (void)f;
+    if (!intersect(r, a, surf))
         return;
     for (int32_t y = r[1]; y < r[3]; y++)
         memset(bits + (size_t)y * FRAME_W + (size_t)r[0], c, (size_t)(r[2] - r[0]));

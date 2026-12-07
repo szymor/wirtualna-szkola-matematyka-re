@@ -125,7 +125,20 @@ name, +0x40/+0x44 initial position.
 - Activate [0x10002230]: visible = initial; rectangle moved to the initial position (size kept).
 - Draw [0x10002010]: visible items of the level, transparent colour only if flagged.
 - `ShowBitmap(i)` / `HideBitmap(i)` [0x10002bb0, 0x10002c20]; `MoveTo(i, x, y)` [0x100026c0]
-  (keeps the size). `GetPixel`, `EnableDrag`, `DisableDrag` and dragging: not done yet.
+  (keeps the size). `GetPixel`, `EnableDrag`, `DisableDrag` and dragging: not done yet (unused).
+- Mouse (vtable at 0x10009210): item flags +0x24 draggable, **+0x28 takes clicks**, **+0x2c hover
+  events**, **+0x30 pixel test** (with the transparent flag: the transparent colour is not hit; rows
+  bottom-up, the row length from the rectangle). Hover [0x100027e0]: the last visible item of the
+  level with +0x28 and +0x2c that is hit; a new one releases the host's hover (+0x38) and gets
+  **`MouseMoveIn(index)`**; leave [0x10002940] → **`MouseMoveOut(index)`**. Button down
+  [0x100024e0]: the last visible item of the level with +0x28 that is hit gets
+  **`MouseClickOnDown(index)`** — `bitmapID` is the item's index. In player mode the DLL writes its
+  "handled" 1 into the point's x instead of the flag: the host (0x40d8b0, one POINT for every
+  component) goes on routing the click, **at x = 1**, to the components after it, and since no
+  component took it, no button up comes back: **`MouseClickOnUp` is never fired** [0x10002650 is
+  only reached through the host's pressed component, 0x40da50]. Used by 13 pages (the museum's
+  exhibits on PAGE13, PAGE5, tasks 14_1_*, 14_5_5/6, 14_A_4); before, the port had no BitmapHolder
+  input at all (the museum scenario found it).
 
 On `PAGE3` the item `maska` (depth 1, transparent colour 180) lies over the portrait sprite
 (depth 0): this is the eye-shaped clipping of the face.
@@ -169,6 +182,12 @@ raw samples (PCM or MS-ADPCM) with a `WAVEFORMATEX`.
 - `PlayDSoundEx(i, volume, pan, freq)` [0x10003190]: play, then `SetFrequency`, `SetPan`,
   `SetVolume`; `SetPlayDSoundParameters` [0x10003240] the same on a playing sound only. Values out
   of range (volume −10000…0 hundredths of dB, pan −10000…10000, frequency 100…100000 Hz) become 0.
+- Checked against Wine's DirectSound trace (`tools/wine/sound_events.py`, 4 scenarios): every
+  start of a sample, of a streamed sample and of a TransparentVideo soundtrack, in order and size
+  (154 of 155; the other is a race between a sound's end and the 100 ms release tick, whose phase
+  drifts with Wine's 1.3 % slow timers). Wine sizes MS-ADPCM buffers by its own ACM
+  (`acmStreamSize`): 15 samples more than the blocks hold (133 614 against 133 584 bytes on
+  PAGE13); the port keeps the format's count.
 - `ReleaseDirectSound()` / `CreateDirectSound()` close and reopen the device (PAGE1 releases it
   for the movie); sounds do not play while it is closed **[guess for what happens to playing
   buffers]**.
@@ -202,8 +221,10 @@ Per video (record +0x4e8…+0x564 at run time): depth +0x554 (initially +0x510),
 ## CVarStorage **[WSMatem.exe 0x42bf90…0x42c9f0]**
 
 The user data file (`storage.OpenStorage("xxx.xxx")` on PAGE3), read whole into memory and
-written back whole by `CloseStorage` (and, in the port, when the variable is freed **[guess: the
-destructor closes]**). Sections are `[SectionOpen]<name>` … records … `[SectionClose]`; a record
+written back whole by `CloseStorage` (or a new `OpenStorage` on the same variable) only: no
+destructor writes it [the only callers of 0x42c0d0], so a store left open loses its changes
+(PAGE3 opens one and appends an empty login section; unless the page closes, nothing is written —
+the `cursor_rate` scenario showed the port writing it). Sections are `[SectionOpen]<name>` … records … `[SectionClose]`; a record
 is `u32` name length, name, `u32` size of the rest, `u32` type (script type number), `u32` count
 (0 = scalar), data (4 bytes per number, `u32` length + bytes per string, 4 × `u32` per rectangle).
 - `OpenSection(name)` compares only `strlen(name)` bytes after the marker (a **prefix match**:

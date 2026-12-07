@@ -29,6 +29,9 @@ typedef struct {
      * first, free fallbacks after; decision D6). */
     const char *const *font_dirs;
     int nfont_dirs;
+    /* PrintBuffer: the picture the original sends to the printer (port: saved as a PNG), packed
+     * RGB, `w` x `h`. NULL = nothing happens. */
+    void (*print)(void *ud, const uint8_t *rgb, int w, int h);
 } EngineHost;
 
 enum { EM_MOVE, EM_LDOWN, EM_LUP, EM_LDBLCLK, EM_RDOWN, EM_RUP };

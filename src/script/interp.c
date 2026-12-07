@@ -1662,12 +1662,13 @@ static int builtin_stmt(Interp *in, size_t *p, size_t len)
         nargs = 1;
         break;
     }
-    case 1:   /* Random(a, b) */
-    case 2: { /* FadeScreen(a, b[, c]) */
+    case 1:    /* Random(a, b) */
+    case 2:    /* FadeScreen(a, b[, c]) */
+    case 17: { /* PrintBuffer(width[, height]): up to two numbers [0x4121e0] */
         if (!paren(in, p, &close))
             return -1;
         nargs = int_args(in, p, close, args, 3);
-        if (nargs < 0 || (b == 1 && nargs != 2) || (b == 2 && (nargs < 2 || nargs > 3))) {
+        if (nargs < 0 || (b == 1 && nargs != 2) || (b == 2 && (nargs < 2 || nargs > 3)) || (b == 17 && nargs > 2)) {
             for (int i = 0; i < (nargs > 0 ? nargs : 0); i++)
                 value_free(&args[i]);
             set_err(in, " Function argument error");

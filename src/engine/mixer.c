@@ -38,6 +38,13 @@ void mixer_stop(Mixer *m, uint32_t h)
         memset(v, 0, sizeof *v);
 }
 
+void mixer_delay(Mixer *m, uint32_t h, uint64_t ms)
+{
+    Voice *v = get(m, h);
+    if (v)
+        v->start = ms * MIXER_RATE / 1000;
+}
+
 void mixer_stop_all(Mixer *m)
 {
     for (int i = 0; i < MIXER_VOICES; i++)
@@ -98,6 +105,8 @@ size_t mixer_render(Mixer *m, uint64_t until_ms, int16_t *out, size_t cap)
             double gr = g * (v->pan < 0 ? gain_db100(v->pan) : 1.0);
             double step = (double)(v->freq ? v->freq : (uint32_t)v->rate) / MIXER_RATE;
             for (size_t f = 0; f < k; f++) {
+                if (m->cursor + done + f < v->start)
+                    continue;
                 if (v->pos >= v->frames) {
                     if (v->loop) {
                         v->pos -= v->frames;

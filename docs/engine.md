@@ -37,8 +37,11 @@ moved.
   Then, for the script timer, `OnTimer` (re-entry guard; a failing `OnTimer` kills the timer); then
   the animated cursor advances one frame.
 - So `LoadPage` takes effect up to 100 ms after the handler (the next housekeeping tick).
-- Win95 timer granularity (≈55 ms) is not modelled; the port fires at the exact periods
-  **[decision pending, PORTING_PLAN.md M5]**.
+- Timer granularity, **decision (2026-12-07)**: the port fires at the exact periods. Windows 95
+  rounds a timer up to its 55 ms tick (100 ms → 110 ms, 1000 ms → 1044 ms) and NT to 15.6 ms; the
+  only oracle, Wine, fires at the requested period (measured: the housekeeping timer every
+  ≈101.3 ms, `tools/wine/cursor_rate.py`), and modelling the 95 rounding would make every script
+  timer drift against it. Revisit if an oracle with the real Windows 95 becomes available.
 
 ## Page change **[code 0x407c10, 0x4078b0]**
 
@@ -67,13 +70,21 @@ Wine run, without the close page.
   calibrated with `GetTickCount` (after 10 steps, ≤ 256, ≥ 2), so intermediate frames depend on the
   machine; the end states are exact. After a fade-out the screen stays black until a fade-in; a
   fade-out while already faded out does nothing.
-- kinds 2–5: random block dissolves, also blocking, using `rand()` (2 calls per block), which moves
-  the `Random()` sequence.
-- Port: a fade is an animation over `ms` milliseconds during which, as in the original, no timer
-  and no input is handled — input is queued and replayed afterwards, and each timer that fell due
-  fires once (Windows coalesces `WM_TIMER`). **Deviation**: the rest of the calling handler has
-  already run when the fade starts (the original runs it after the fade); this only shows if those
-  statements draw. Dissolves are drawn at once, keeping their `rand()` calls.
+- The palette fade first composes the page (0x40c950) and animates the palette over that picture;
+  nothing is repainted inside the loop, and the statements after `FadeScreen` in the handler run
+  after it (a fade-in composes once more at its end). On the planet-landing pages (`PAGE8M*`) a
+  fade-in is followed by `ShowBitmap(0)` and the landing video: both come after the fade.
+- kinds 2–5: random block dissolves [0x40e890], also blocking but without any wait: the page is
+  composed, `rand()` picks the blocks (2 calls per block, which moves the `Random()` sequence) and
+  they are blitted at once.
+- Port: the frame composed at the call is kept and shown, faded by the real time; the engine's
+  clock moves to the fade's end at once, so what the handler starts afterwards (a timer, a video,
+  a sound: the mixer holds a voice until its start time) starts after the fade, as in the
+  original. During the fade no timer and no input is handled — input is queued and replayed
+  afterwards, and each timer that fell due fires once (Windows coalesces `WM_TIMER`). Dissolves are
+  drawn at once, keeping their `rand()` calls. The fade's real length is the original's `ms`;
+  under Wine the calibrated loop ran shorter (a 1000 ms fade-out was 84 % done after 0.5 s), so
+  pages that follow a fade open earlier there.
 - **[guess]** A fade-in goes to the current page's palette. The original keeps the palette saved
   at the fade-out (view +0x68) and fades back to it; whether opening a page in between replaces it
   is not traced (pages have different palettes: 8 or more distinct ones). Check with the Wine
@@ -84,7 +95,25 @@ Wine run, without the close page.
 `SetCursor(i)` with a valid index draws cursor `i` of the loaded group (hot spot from the cursor
 record) in software and hides the system cursor; a negative index shows the system cursor again
 (−2: not; −3: no `ClipCursor(NULL)`). Closing the group drops the cursors. Frame order of the strip
-and row direction follow the sprites **[guess]**.
+and row direction follow the sprites **[guess]**. An animated cursor advances one frame on every
+`WM_TIMER` (housekeeping and script timer, §Timers): on PAGE3 (housekeeping only) 41 shots of
+the resting pointer under Wine, 0.11 s apart, each matched a port frame in order; the rate agrees
+to Wine's own timer lag (1.3 %, `tools/wine/scenarios/cursor_rate.scn`, `cursor_rate.py`).
+
+## Printing **[code 0x4121e0, 0x40c5b0, 0x40f5b0]**
+
+`PrintBuffer(width, height)` (only on the diploma page, `WYDRUK.BDF`: `PrintBuffer(595,842)`)
+stores the size in the view (+0xc0, +0xc4; −1 when not given) and calls MFC's
+`CView::OnFilePrint`: the print dialog, then the view's print routine, which builds an 8-bit DIB of
+that size (a value ≤ 0: the page's own), with the page's colours, composes the background and every
+component into it at their page positions (no pointer) and sends it to the printer. On the diploma
+page that is the whole A4 diploma (595 × 842) although the screen shows 480 rows; the script shows
+the diploma's bitmaps and texts just for the print (`DisableScreen`, show, `PrintBuffer`, hide,
+`EnableScreen`). Port: the same picture is composed (components clip to the print's height for the
+time) and saved as a PNG in the user data folder (`wydruk-YYYYMMDD-HHMMSS.png`) with a message box
+naming the file — the stand-in for the print dialog (port addition); headless runs write
+`OUT/print-<ms>.png`. Under Wine the original opens the real print dialog (`print_diploma` closes it
+with Escape).
 
 ## Movies (VideoHolder) **[VideoHolder.dll: 0x10003c70, 0x10003b90, 0x10003470]**
 

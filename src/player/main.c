@@ -28,6 +28,7 @@
 #include <SDL3/SDL_main.h>
 
 #include "engine/engine.h"
+#include "player/png.h"
 #include "util/cp1250.h"
 #include "vfs/vfs.h"
 
@@ -46,7 +47,49 @@ typedef struct {
     SDL_AudioSpec spec;
     uint8_t rgb[ENGINE_W * ENGINE_H * 3];
     int sys_cursor;
+    char pref[512]; /* user data folder: CVarStorage files, printed diplomas */
 } App;
+
+/* PrintBuffer: the original prints (the print dialog, then the page); the port saves the same
+ * picture as a PNG in the user data folder and says where (port addition, decision recorded in
+ * docs/engine.md §Printing). */
+static void on_print(void *ud, const uint8_t *rgb, int w, int h)
+{
+    App *a = ud;
+    char path[640];
+    time_t t = time(NULL);
+    struct tm *tm = localtime(&t);
+    snprintf(path, sizeof path, "%swydruk-%04d%02d%02d-%02d%02d%02d.png", a->pref, tm->tm_year + 1900, tm->tm_mon + 1,
+             tm->tm_mday, tm->tm_hour, tm->tm_min, tm->tm_sec);
+    char msg[700];
+    if (png_write(path, rgb, w, h) == 0)
+        snprintf(msg, sizeof msg, "Dyplom zapisano w pliku:\n%s", path);
+    else
+        snprintf(msg, sizeof msg, "Nie można zapisać pliku:\n%s", path);
+    SDL_Log("%s", msg);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Wydruk", msg, a->win);
+}
+
+/* Headless: DIR/print-<ms>.png. */
+static const char *print_dir;
+static uint64_t print_now;
+
+/* Headless log lines carry the virtual time (sound starts are compared with Wine's trace). */
+static void on_log_headless(void *ud, const char *msg)
+{
+    (void)ud;
+    fprintf(stderr, "%8.3f %s\n", (double)print_now / 1000, msg);
+}
+
+static void on_print_headless(void *ud, const uint8_t *rgb, int w, int h)
+{
+    (void)ud;
+    char path[600];
+    snprintf(path, sizeof path, "%s/print-%06lums.png", print_dir, (unsigned long)print_now);
+    if (png_write(path, rgb, w, h) != 0)
+        fprintf(stderr, "wsm: cannot write %s\n", path);
+    printf("%6.2fs print %s %dx%d\n", (double)print_now / 1000, path, w, h);
+}
 
 static void on_log(void *ud, const char *msg)
 {
@@ -366,7 +409,8 @@ static int headless(int argc, char **argv)
         snprintf(savedir, sizeof savedir, "%s/", save);
     FontDirs fd;
     font_dirs(&fd, fonts, NULL);
-    EngineHost host = {&wav, wav_audio, NULL, on_log, NULL, save ? savedir : NULL, fd.ptr, fd.n};
+    EngineHost host = {&wav, wav_audio, NULL, on_log_headless, NULL, save ? savedir : NULL, fd.ptr, fd.n, on_print_headless};
+    print_dir = out;
     Engine *e = engine_new(v, &host, seed, err, sizeof err);
     static uint8_t rgb[ENGINE_W * ENGINE_H * 3];
     int rc = 0;
@@ -380,6 +424,7 @@ static int headless(int argc, char **argv)
     else if (!rc && mx >= 0)
         engine_mouse(e, EM_MOVE, mx, my, 0); /* where the pointer rests (Wine: screen centre) */
     for (uint64_t t = 0; !rc && t <= (uint64_t)(until * 1000); t += 10) {
+        print_now = t;
         for (int c = 0; c < nclicks; c++) {
             uint64_t at = (uint64_t)(clicks[c][0] * 1000);
             int x = (int)clicks[c][1], y = (int)clicks[c][2];
@@ -499,7 +544,8 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
     char *pref = SDL_GetPrefPath("YDP", "WSMatem"); /* user data (CVarStorage files) */
     FontDirs fd;
     font_dirs(&fd, fonts, pref);
-    EngineHost host = {a, on_audio, on_audio_clear, on_log, NULL, pref, fd.ptr, fd.n};
+    snprintf(a->pref, sizeof a->pref, "%s", pref ? pref : "");
+    EngineHost host = {a, on_audio, on_audio_clear, on_log, NULL, pref, fd.ptr, fd.n, on_print};
     /* srand(time(NULL)) as the original's script object does [WSMatem.exe 0x40fd45] */
     a->eng = engine_new(a->vfs, &host, (uint32_t)time(NULL), err, sizeof err);
     if (!a->eng) {

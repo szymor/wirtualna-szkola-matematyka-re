@@ -1,0 +1,18 @@
+# The museum: from a prepared user data file with everything done (all_done.xxx, so every find is
+# on the shelves), Ala logs in, PAGE5 turns twice to the museum door, its video and fade lead to
+# PAGE13 (the shelves, from panoramElements); a click on the mobile phone opens its read-aloud
+# page (PAGE15E1, SynchroText) at that exhibit.
+state all_done.xxx
+page PAGE3.BDF
+at 12 type \n
+at 31 click 636 300             # turn right: the exits
+at 36 click 636 300             # turn right: the museum
+at 39 shot
+at 41 click 420 220             # the museum door
+at 50 shot
+at 56 shot
+at 58 click 160 228             # the mobile phone
+at 64 shot
+at 72 shot
+at 80 shot
+end 81

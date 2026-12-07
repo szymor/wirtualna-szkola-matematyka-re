@@ -1,0 +1,48 @@
+# The animated pointer's rate: on PAGE3 (the ball cursor, SetCursor(0)) the pointer rests in an
+# empty spot and is shot every 0.1 s for 4 s. Checked by tools/wine/cursor_rate.py (the frame
+# phase against the port's frames at 10 ms steps must not drift); the scenario comparison itself
+# only checks that each shot occurs.
+page PAGE3.BDF
+at 8 move 330 330
+at 10.0 shot
+at 10.1 shot
+at 10.2 shot
+at 10.3 shot
+at 10.4 shot
+at 10.5 shot
+at 10.6 shot
+at 10.7 shot
+at 10.8 shot
+at 10.9 shot
+at 11.0 shot
+at 11.1 shot
+at 11.2 shot
+at 11.3 shot
+at 11.4 shot
+at 11.5 shot
+at 11.6 shot
+at 11.7 shot
+at 11.8 shot
+at 11.9 shot
+at 12.0 shot
+at 12.1 shot
+at 12.2 shot
+at 12.3 shot
+at 12.4 shot
+at 12.5 shot
+at 12.6 shot
+at 12.7 shot
+at 12.8 shot
+at 12.9 shot
+at 13.0 shot
+at 13.1 shot
+at 13.2 shot
+at 13.3 shot
+at 13.4 shot
+at 13.5 shot
+at 13.6 shot
+at 13.7 shot
+at 13.8 shot
+at 13.9 shot
+at 14.0 shot
+end 15

@@ -18,6 +18,9 @@ typedef struct {
 
 int store_open(Store *s, const char *dir, const char *name);
 void store_close(Store *s);
+/* Forgets the data without writing it (the variable going away: the original has no destructor
+ * that closes; only CloseStorage and a new OpenStorage write) [callers of 0x42c0d0]. */
+void store_discard(Store *s);
 void store_empty(Store *s);
 void store_section(Store *s, const char *name);
 void store_close_section(Store *s);

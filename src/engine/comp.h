@@ -12,7 +12,10 @@
 #include <stdint.h>
 
 #define FRAME_W ENGINE_W
-#define FRAME_H ENGINE_H
+/* The height components clip to: ENGINE_H, or taller while PrintBuffer composes its picture
+ * (the original's print DIB, e.g. 842 rows on the diploma page). The stride stays FRAME_W. */
+extern int engine_frame_h;
+#define FRAME_H engine_frame_h
 
 typedef struct Comp Comp;
 
@@ -55,6 +58,11 @@ void engine_fire(Engine *e, const Comp *c, const char *event, const int32_t *arg
 uint32_t engine_now(const Engine *e);
 /* Host callback +0x38: the hovered component leaves its item (MouseMoveOut) [WSMatem 0x40d3e0]. */
 void engine_release_hover(Engine *e);
+/* The host passes one POINT to every component's button down [WSMatem 0x40d8b0]: a component
+ * that writes into it changes the point for the components routed after it (BitmapHolder). */
+void engine_set_click_x(Engine *e, int x);
+/* A line in the host's log. */
+void engine_logf(Engine *e, const char *fmt, ...);
 /* Host callback +0x10: asks every component, the group's first [WSMatem 0x40cfb0]. */
 int engine_hit_rect(Engine *e, const int32_t r[4], int depth);
 void engine_log(Engine *e, const char *fmt, ...);

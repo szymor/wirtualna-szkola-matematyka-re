@@ -489,7 +489,7 @@ static void survey_page(Vfs *v, const char *page, unsigned secs, char *out, size
     SurveyLog lg;
     memset(&lg, 0, sizeof lg);
     const char *dirs[] = {"/usr/share/fonts/TTF", "/usr/share/fonts/liberation"};
-    EngineHost host = {&lg, NULL, NULL, survey_log, NULL, NULL, dirs, 2};
+    EngineHost host = {&lg, NULL, NULL, survey_log, NULL, NULL, dirs, 2, NULL};
     char err[256];
     Engine *e = engine_new(v, &host, 1, err, sizeof err);
     size_t k = 0;

@@ -78,6 +78,9 @@ static void start_audio(Engine *e, TVState *st, const TVid *t)
     }
     st->audio = (int16_t *)b.buf;
     st->voice = mixer_play(engine_mixer(e), st->audio, (uint32_t)(b.len / (2u * (uint32_t)ch)), ch, rate, 0);
+    mixer_delay(engine_mixer(e), st->voice, engine_now(e)); /* after a fade: engine.md §Fades */
+    engine_logf(e, "sound start video %zu bytes %u ms", b.len,
+                (unsigned)((uint64_t)b.len / (2u * (unsigned)ch) * 1000u / (unsigned)rate));
 }
 
 static void close_playback(Engine *e, TVState *st)

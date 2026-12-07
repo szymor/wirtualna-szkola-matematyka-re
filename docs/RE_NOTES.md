@@ -245,6 +245,32 @@ desk → computer → town 6 → stop 1, the comparison task solved, 14_6_1_2, c
   file (the original's length arithmetic, components.md §CVarStorage).
 - The names PAGE3 shows from the file are drawn with run-time glyphs like typed text (R5): masked.
 
+### Printing, more scenarios, pointer, timers, sound, fades (2026-12-07)
+
+- **Printing** (engine.md §Printing): `PrintBuffer(595,842)` prints the whole A4 diploma (the
+  decompiler hid the second argument: the disassembly at 0x412429/0x412491 passes it). The port
+  saves the same 595 × 842 picture as a PNG. Under Wine the print dialog opens with the machine's
+  printer: the scenario closes it with Escape (a Wine-only key), never OK.
+- **Scenarios** (18 now, all identical to Wine in screens and user data): `print_diploma`,
+  `mask_solve` (balls on plates, masked typing), `stone_click` (sprite clicks), `exit_game` (the
+  room's exit: no, then yes, KONIEC, `Exit()`), `museum` (PAGE13 and an exhibit's read-aloud page),
+  `faces_rename` (portrait arrows, a renamed player's section deleted), `cursor_rate`. A prepared
+  user data file with everything done (`all_done.xxx`) opens the diploma and the full museum.
+- **Found**: BitmapHolder had no mouse input in the port (components.md §BitmapHolder, with the
+  DLL's x = 1 quirk); the fade order (below); a `CVarStorage` left open is not written when it goes
+  away (the port wrote it: the guessed destructor does not exist, components.md §CVarStorage).
+- **Pointer rate**: the animated cursor matches Wine frame for frame; Wine's 100 ms timer runs at
+  ≈101.3 ms. **Timer granularity**: decided not to model Windows 95's 55 ms ticks (engine.md
+  §Timers).
+- **Sound**: Wine's audio cannot be captured at its real pace without a virtual sink in the
+  desktop's sound server (an ALSA null device has no clock: DirectSound drained 3.5× too fast, which
+  would change the game). Instead the sound starts are compared with Wine's DirectSound trace
+  (`SCN_TRACE=+timestamp,+dsound`, `tools/wine/sound_events.py`): 154 of 155 starts match in order,
+  kind and size (components.md §Sounds). Note: the oracle runs play through the desktop's sound.
+- **Fades**: the palette fade composes the page at the call and blocks the handler; the port now
+  keeps that frame and moves its clock to the fade's end, so the statements after the fade (the
+  planet-landing video on `PAGE8M*`, sounds, timers) start after it (engine.md §Fades).
+
 ## Viewer check against the original (M1, M2)
 
 `build/wsm-view --shot out.bmp YDP_WS_MAT.iso PAGE3.BDF` compared with the Wine screenshot of the

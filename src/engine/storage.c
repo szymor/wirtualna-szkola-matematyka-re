@@ -58,6 +58,14 @@ void store_close(Store *s) /* [0x42c0d0]: written back whole */
     s->open = 0;
 }
 
+void store_discard(Store *s)
+{
+    free(s->buf);
+    s->buf = NULL;
+    s->len = s->cap = s->cursor = 0;
+    s->open = 0;
+}
+
 int store_open(Store *s, const char *dir, const char *name) /* [0x42bf90] */
 {
     store_close(s);

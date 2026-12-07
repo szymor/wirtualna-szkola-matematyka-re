@@ -1,0 +1,20 @@
+# PAGE3's portrait arrows and a renamed player: from the file save_relogin left (Ala, Ola), the
+# right arrow twice (another face for the first slot), "Ala" overwritten with "Ewa" (End, three
+# Backspaces) and Enter: PAGE3's OnClosePage deletes Ala's section (the name changed), opens Ewa's
+# and saves the faces; PAGE5, then the program is closed. The file both leave is compared.
+state save_relogin
+page PAGE3.BDF
+at 6 shot mask 200 216 240 276    # the names in the slots: run-time glyphs (R5)
+at 10 click 435 100             # the right arrow: the next face
+at 11 shot mask 200 216 240 276
+at 12 click 435 100             # again
+at 13 shot mask 200 216 240 276
+at 14 click 145 100             # the left arrow: back one
+at 15 shot mask 200 216 240 276
+at 16 key 35                    # End
+at 17 type \b\b\bEwa
+at 19 shot mask 200 216 240 276
+at 20 type \n
+at 38 shot
+at 40 close
+end 44

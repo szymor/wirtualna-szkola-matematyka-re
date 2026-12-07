@@ -14,12 +14,17 @@ typedef struct {
     const BdfBitmap *b;
     int32_t r[4]; /* +0x08 */
     int32_t depth;
-    int visible;
+    int visible;  /* +0x20 */
+    int mouse;    /* +0x28 takes clicks */
+    int hover;    /* +0x2c hover events */
+    int ptest;    /* +0x30 the transparent colour is not hit */
 } Item;
 
 typedef struct {
     Item *it;
     int n;
+    int hovered; /* +0x1ec */
+    int pressed; /* +0x1f0 */
 } BitmapState;
 
 /* Activate [code 0x10002230]: visible = initial, rectangle moved to the initial position. */
@@ -37,7 +42,92 @@ static void bm_activate(Engine *e, Comp *c)
         t->r[2] = t->r[0] + w;
         t->r[3] = t->r[1] + hh;
         t->depth = ri32(h + 0x18);
+        t->mouse = ri32(h + 0x28);
+        t->hover = ri32(h + 0x2c);
+        t->ptest = ri32(h + 0x30);
     }
+    st->hovered = st->pressed = -1;
+}
+
+/* Hit test of the hover and the button down: the rectangle (PtInRect: right and bottom
+ * excluded), then, with +0x30 and a transparent colour, the pixel under the point (rows
+ * bottom-up, the row length from the rectangle) must not be that colour. */
+static int hit(const Item *t, int x, int y)
+{
+    if (x < t->r[0] || x >= t->r[2] || y < t->r[1] || y >= t->r[3])
+        return 0;
+    const uint8_t *h = t->b->header;
+    if (t->ptest && ri32(h + 0x00)) {
+        int32_t stride = (((t->r[2] & 0xffff) - t->r[0]) + 3) & ~3;
+        int32_t row = (t->r[3] - t->r[1]) - (y - t->r[1]) - 1;
+        if (t->b->pixels[(size_t)row * (size_t)stride + (size_t)(x - t->r[0])] == (uint8_t)ri32(h + 0x04))
+            return 0;
+    }
+    return 1;
+}
+
+/* Button down [code 0x100024e0]: the last item of the level that is visible, takes clicks and is
+ * hit gets MouseClickOnDown(index). In player mode the DLL writes its "handled" 1 into the point's
+ * x instead of the flag, so the host goes on routing the click, at x = 1, to the components after
+ * it, and no button up ever comes back (MouseClickOnUp is never fired). */
+static int bm_button_down(Engine *e, Comp *c, int x, int y, int level)
+{
+    BitmapState *st = c->st;
+    for (int i = st->n - 1; i >= 0; i--) {
+        const Item *t = &st->it[i];
+        if (t->depth != level || !t->visible || !t->mouse || !hit(t, x, y))
+            continue;
+        int32_t a = i;
+        engine_fire(e, c, "MouseClickOnDown", &a, 1);
+        st->pressed = i;
+        engine_set_click_x(e, 1);
+        return 0;
+    }
+    return 0;
+}
+
+/* Button up [code 0x10002650]: MouseClickOnUp(pressed) (only if the host calls it: see above). */
+static void bm_button_up(Engine *e, Comp *c, int x, int y)
+{
+    (void)x, (void)y;
+    BitmapState *st = c->st;
+    if (st->pressed >= 0) {
+        int32_t a = st->pressed;
+        st->pressed = -1;
+        engine_fire(e, c, "MouseClickOnUp", &a, 1);
+    }
+}
+
+/* Mouse move [code 0x100027e0]: the last item of the level that is visible, takes clicks, has
+ * hover events and is hit; a new one releases the host's hover (+0x38) and gets MouseMoveIn. */
+static int bm_mouse_move(Engine *e, Comp *c, int x, int y, int level)
+{
+    BitmapState *st = c->st;
+    for (int i = st->n - 1; i >= 0; i--) {
+        const Item *t = &st->it[i];
+        if (!t->mouse || !t->hover || !t->visible || t->depth != level || !hit(t, x, y))
+            continue;
+        if (i != st->hovered) {
+            engine_release_hover(e);
+            st->hovered = i;
+            int32_t a = i;
+            engine_fire(e, c, "MouseMoveIn", &a, 1);
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* Mouse leave [code 0x10002940]: MouseMoveOut(hovered). */
+static void bm_mouse_leave(Engine *e, Comp *c)
+{
+    BitmapState *st = c->st;
+    if (st->hovered >= 0) {
+        int32_t a = st->hovered;
+        st->hovered = -1;
+        engine_fire(e, c, "MouseMoveOut", &a, 1);
+    }
+    st->hovered = -1;
 }
 
 static void bm_depth_range(const Comp *c, int *lo, int *hi)
@@ -106,8 +196,9 @@ static void bm_free(Comp *c)
     c->st = NULL;
 }
 
-const CompOps bitmap_ops = {bm_activate, bm_depth_range, bm_draw, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-                            bm_call, bm_free, NULL, NULL};
+const CompOps bitmap_ops = {bm_activate,    bm_depth_range, bm_draw,      NULL, bm_mouse_move, bm_mouse_leave,
+                            bm_button_down, bm_button_up,   NULL,         NULL, bm_call,       bm_free,
+                            NULL,           NULL};
 
 int bitmap_create(Comp *c)
 {

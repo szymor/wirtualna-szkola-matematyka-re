@@ -230,8 +230,9 @@ Spec: [components.md](components.md).
    dragging, typing and clicking, wrong answers, help, the robot, the vehicle, the menu) identical
    to Wine at every shot (RE_NOTES §Named screens).
 - All component classes, groups, sprites with drag/drop and `InPlace`, transparent videos, timers
-  (`SetTimer` — reproduce effective Win95 timer granularity, decision recorded), `Random` (MSVCRT `rand()`
-  LCG, seeded with `time(NULL)` — done), DirectSound playback/mixing, panoramas, `WYDRUK` (printing → save PNG),
+  (`SetTimer` — exact periods, Win95 granularity not modelled: decided, engine.md §Timers), `Random` (MSVCRT `rand()`
+  LCG, seeded with `time(NULL)` — done), DirectSound playback/mixing (sound starts checked against Wine's
+  trace — done), panoramas, `WYDRUK` (printing → save PNG — done),
   user state (scores/`taskPoints` in `xxx.xxx` under `SDL_GetPrefPath()`, saved on close by `CLOSE.BDF` —
   done, byte-identical to Wine; `WSMatem.INI` holds only the font and debug windows: not needed).
 - Self-test: open every page through the engine.
@@ -240,7 +241,8 @@ Spec: [components.md](components.md).
 - ✅ `EditBox` (typing, focus, caret, mask, clicks, hover, letter dragging; movable segments and
   the on-screen keyboard still open, unused on the disc), FontControl, runtime glyphs (D6), `WM_CHAR`.
 - ✅ `Text_Holder`, with the mouse scroll zones (synchronised reading still open; unused).
-- Cursors: from GRP bitmaps (`Kursor…`) selected by `SetCursor(n)` — drawn into the frame (§6 cursors).
+- ✅ Cursors: from GRP bitmaps selected by `SetCursor(n)`, drawn into the frame; animation rate
+  matches Wine (engine.md §Cursor).
 
 ### M7 — Polish and packaging
 - Settings, port additions clearly marked (fullscreen toggle, scaling).
@@ -255,8 +257,9 @@ Spec: [components.md](components.md).
   Wine, seed search, per-region phase matching; `check.sh` step 17 with `WSM_PAGEPASS=1`).
 - ✅ Named screens with input: `tools/wine/scenario.py wine|port|report|preview` and
   `tools/wine/scenarios/*.scn` (clicks, drags, typing; Wine's actions replayed at their real times;
-  `check.sh` step 18; `state`/`close` and the user data file compared byte for byte). More scenarios as needed: one per task kind is not yet reached (the masked
-  `TextEqalMask` tasks, sprite-click answers, the museum and the exit dialog on PAGE5).
+  `check.sh` step 18; `state`/`close` and the user data file compared byte for byte): 18 scenarios.
+  Also `cursor_rate.py` (pointer animation rate) and `sound_events.py` (sound starts against Wine's
+  DirectSound trace).
 
 ## 4. Dropped on purpose
 `START.EXE` launcher and INI lookup, InstallShield setup/uninstall, DirectX installer, the `DirS.exe`
@@ -287,8 +290,9 @@ decision recorded).
    Named screens with input (2026-12-07): 8 scenarios identical to Wine at every shot. User data
    across a session (2026-12-07): closing the program now runs `CLOSE.BDF` (saves progress), and
    `SaveVar`'s 8-byte quirk is reproduced; 11 scenarios identical in screens and in the file.
-   Next: `WYDRUK` (printing → PNG), more scenarios where a kind is not covered yet (M8), cursors
-   (M6), packaging (M7).
+   Printing (the A4 diploma → PNG), BitmapHolder input, the blocking fade's order, 7 more scenarios
+   (18, identical), pointer rate and sound starts against Wine, timer granularity decided
+   (2026-12-07). Next: packaging (M7).
 2. libavcodec: vendor a minimal LGPL build (Indeo 3 decoder only; the AVI reader is our own) at
    packaging (M7); until then the system library is used.
 3. Write `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox); early MinGW cross build.

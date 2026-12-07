@@ -124,8 +124,12 @@ static int play(Engine *e, Comp *c, int i)
     Snd *s = &st->s[i];
     Mixer *m = engine_mixer(e);
     if (s->voice) {
-        if (mixer_playing(m, s->voice, engine_now(e)))
+        if (mixer_playing(m, s->voice, engine_now(e))) {
             mixer_rewind(m, s->voice);
+            mixer_delay(m, s->voice, engine_now(e));
+            engine_logf(e, "sound start %d %u bytes%s (rewound)", i, s->frames * (uint32_t)s->channels * 2u,
+                        s->loop ? " loop" : "");
+        }
         return 1;
     }
     if (!s->pcm || !s->frames)
@@ -133,6 +137,8 @@ static int play(Engine *e, Comp *c, int i)
     s->voice = mixer_play(m, s->pcm, s->frames, s->channels, s->rate, s->loop);
     if (!s->voice)
         return 0;
+    mixer_delay(m, s->voice, engine_now(e)); /* after a fade the handler is on: engine.md §Fades */
+    engine_logf(e, "sound start %d %u bytes%s", i, s->frames * (uint32_t)s->channels * 2u, s->loop ? " loop" : "");
     if (st->count++ == 0)
         st->timer_next = (uint64_t)engine_now(e) + 100;
     return 1;

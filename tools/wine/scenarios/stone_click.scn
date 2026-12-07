@@ -1,0 +1,21 @@
+# 14_2_1_1 (city 2): the round stones clicked into the cart (Sprite_Holder clicks; kamienie[] in
+# the script marks the seven round ones). A pyramid first (wrong-answer video), then the seven,
+# each flying into the cart (GotoXY, InPlace), the applause and the next task, 14_2_1_2.
+page 14_2_1_1.BDF
+at 30 shot
+at 31 click 300 183             # the yellow pyramid: wrong
+at 32 shot
+at 36 shot
+at 40 click 242 212             # round: green
+at 42 click 375 162             # gold
+at 44 click 300 285             # blue
+at 44.5 shot
+at 46 click 460 224             # small purple
+at 48 click 360 238             # small green
+at 50 click 432 283             # purple
+at 52 click 603 224             # orange: the last
+at 53 shot
+at 56 shot
+at 62 shot
+at 70 shot
+end 72

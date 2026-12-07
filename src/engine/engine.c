@@ -114,6 +114,11 @@ struct Engine {
     int16_t audio_buf[2 * 8192];
     int finished;
     int quit_done; /* engine_quit ran (the original: DAT_0043afdc) */
+    int route_x;   /* the POINT the button-down pass hands from component to component */
+    /* A palette fade blocks the original's handler: the clock (now) moves to the fade's end at
+     * once, the screen shows the frame composed at the call, faded by the real time. */
+    uint64_t real_now;
+    uint8_t fade_frame[W * H];
     char err[320];
     EngineStats st;
     char unimpl[32][48];
@@ -580,6 +585,46 @@ static void open_page(Engine *e, const char *name)
 
 /* ------------------------------------------------------------------ script host -------------- */
 
+static void compose_into(Engine *e, uint8_t *frame, int fh);
+
+/* PrintBuffer(width, height) [code 0x4121e0]: view +0xc0 = width, +0xc4 = height (-1 when not
+ * given), then CView::OnFilePrint (the print dialog) and the view's print routine [0x40f5b0]: an
+ * 8-bit DIB of that size (a value <= 0: the page's own), the page's colours, the background and
+ * every component drawn into it at their page positions (no pointer), sent to the printer. On the
+ * diploma page, 595 x 842: the A4 diploma bitmap whole, though the screen shows 480 rows. Port:
+ * the same picture to the host (saved as a PNG). */
+static void print_buffer(Engine *e, int32_t width, int32_t height)
+{
+    if (!e->host.print || !e->have_page)
+        return;
+    int w = width > 0 ? width : e->page.width, h = height > 0 ? height : e->page.height;
+    if (w > W)
+        w = W; /* the port's components draw with the frame's stride (640) */
+    if (w <= 0 || h <= 0 || h > 4096)
+        return;
+    uint8_t *rgb = malloc((size_t)w * (size_t)h * 3), *buf = malloc((size_t)W * (size_t)h);
+    if (!rgb || !buf) {
+        free(rgb);
+        free(buf);
+        return;
+    }
+    engine_frame_h = h; /* components clip to the print picture's height */
+    compose_into(e, buf, h);
+    engine_frame_h = ENGINE_H;
+    const uint8_t *pal = e->page.palette;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t i = buf[y * W + x], *o = rgb + ((size_t)y * (size_t)w + (size_t)x) * 3;
+            o[0] = pal ? pal[i * 4 + 0] : 0;
+            o[1] = pal ? pal[i * 4 + 1] : 0;
+            o[2] = pal ? pal[i * 4 + 2] : 0;
+        }
+    elog(e, "PrintBuffer: %d x %d", w, h);
+    e->host.print(e->host.ud, rgb, w, h);
+    free(rgb);
+    free(buf);
+}
+
 static void note_unimplemented(Engine *e, const char *comp, const char *method)
 {
     char key[48];
@@ -593,14 +638,24 @@ static void note_unimplemented(Engine *e, const char *comp, const char *method)
     elog(e, "not implemented yet: %s", key);
 }
 
+static void compose(Engine *e);
+
+/* FadeScreen(0|1, ms) [code 0x40e230]: the page is composed at the call and the palette animated
+ * over it in a blocking loop; the statements after it in the handler run after the loop. The port
+ * keeps that frame, moves the clock to the fade's end (so what the handler starts afterwards, a
+ * timer, a video, a sound, starts there) and shows the kept frame faded by the real time. */
 static void fade_begin(Engine *e, int kind, int32_t ms)
 {
     if (kind == 0 && e->faded_out)
         return; /* already faded out [code 0x40e230] */
+    compose(e);
+    memcpy(e->fade_frame, e->frame, sizeof e->fade_frame);
     e->fade_active = 1;
     e->fade_kind = kind;
     e->fade_start = e->now;
     e->fade_ms = ms > 0 ? (uint32_t)ms : 0;
+    e->real_now = e->now;
+    e->now += e->fade_ms;
 }
 
 static int host_rand(void *ud);
@@ -672,8 +727,11 @@ static int host_builtin(void *ud, int index, Value *args, int nargs, Value *ret,
     case 15: /* CloseGroup: on the next timer tick */
         e->close_group_pending = 1;
         return 1;
+    case 17: /* PrintBuffer(width[, height]) */
+        print_buffer(e, nargs > 0 ? value_int(&args[0]) : 0, nargs > 1 ? value_int(&args[1]) : 0);
+        return 1;
     default: /* Random (computed by the interpreter), CreateDirectSound, ReleaseDirectSound,
-              * ShowBuffer, Debug, SetDisplayMode, PrintBuffer */
+              * ShowBuffer, Debug, SetDisplayMode */
         return 1;
     }
 }
@@ -720,9 +778,9 @@ static int host_storage(void *ud, int method, Var *obj, const char *name, Var *v
             free_slot = &e->stores[i];
     }
     *ret = 0;
-    if (method == -1) { /* the variable goes away: its file is written back [guess: the destructor closes] */
+    if (method == -1) { /* the variable goes away: nothing is written (no destructor closes) */
         if (s) {
-            store_close(s);
+            store_discard(s);
             memset(s, 0, sizeof *s);
         }
         return 1;
@@ -794,14 +852,8 @@ static void replay_input(Engine *e);
 static void tick_comps(Engine *e);
 static Comp *route(Engine *e, int x, int y, int click);
 
-void engine_update(Engine *e, uint64_t now)
+static void render_audio(Engine *e, uint64_t now)
 {
-    if (now < e->now)
-        now = e->now;
-    e->now = now;
-    if (e->finished)
-        return;
-    movie_update(e);
     /* mixed sound up to 60 ms ahead of the clock (the device plays it after its own latency) */
     for (;;) {
         size_t n = mixer_render(&e->mixer, now + 60, e->audio_buf, 8192);
@@ -810,9 +862,25 @@ void engine_update(Engine *e, uint64_t now)
         if (e->host.audio)
             e->host.audio(e->host.ud, e->audio_buf, n, MIXER_RATE, 2);
     }
+}
+
+void engine_update(Engine *e, uint64_t now)
+{
+    if (e->finished)
+        return;
     if (e->fade_active) {
-        if (now - e->fade_start < e->fade_ms)
+        if (now > e->real_now)
+            e->real_now = now;
+        render_audio(e, e->real_now); /* sounds started before the fade play on */
+        if (e->real_now - e->fade_start < e->fade_ms)
             return; /* the original is inside its fade loop: no messages */
+    }
+    if (now < e->now)
+        now = e->now;
+    e->now = now;
+    movie_update(e);
+    render_audio(e, now);
+    if (e->fade_active) {
         e->fade_active = 0;
         e->faded_out = e->fade_kind == 0;
         /* timers that fell due meanwhile deliver one WM_TIMER each (Windows coalesces them) */
@@ -1060,11 +1128,13 @@ void engine_char(Engine *e, uint8_t ch, uint64_t now)
 
 /* ------------------------------------------------------------------ rendering ---------------- */
 
+int engine_frame_h = ENGINE_H;
+
 void blit8(uint8_t *dst, int dx, int dy, const uint8_t *src, int sx, int w, int h, int stride, int key)
 {
     for (int y = 0; y < h; y++) {
         int ty = dy + y;
-        if (ty < 0 || ty >= H)
+        if (ty < 0 || ty >= FRAME_H)
             continue;
         const uint8_t *row = src + (size_t)(h - 1 - y) * (size_t)stride + sx;
         for (int x = 0; x < w; x++) {
@@ -1103,18 +1173,18 @@ static int level_range(Engine *e, int *lo, int *hi)
 
 /* View draw [code 0x40c950]: background, then each depth level with the group's components
  * first and the page's after them (so page components lie on top within a level). */
-static void compose(Engine *e)
+static void compose_into(Engine *e, uint8_t *frame, int fh)
 {
-    memset(e->frame, 0, sizeof e->frame);
+    memset(frame, 0, (size_t)W * (size_t)fh);
     if (!e->have_page)
         return;
     const BdfPage *p = &e->page;
     if (p->has_dib && p->dib.bpp == 8 && p->dib.compression == 0) {
         int h = p->dib.height < 0 ? -p->dib.height : p->dib.height;
         int stride = ((p->dib.width * 8 + 31) >> 3) & ~3;
-        for (int y = 0; y < h && y < H; y++) {
+        for (int y = 0; y < h && y < fh; y++) {
             const uint8_t *row = p->dib.bits + (size_t)(p->dib.height > 0 ? h - 1 - y : y) * (size_t)stride;
-            memcpy(e->frame + (size_t)y * W, row, (size_t)(p->dib.width < W ? p->dib.width : W));
+            memcpy(frame + (size_t)y * W, row, (size_t)(p->dib.width < W ? p->dib.width : W));
         }
     }
     int lo, hi;
@@ -1123,11 +1193,16 @@ static void compose(Engine *e)
     for (int level = lo; level <= hi; level++) {
         for (size_t i = 0; i < e->ngc; i++)
             if (e->gcomps[i].ops && e->gcomps[i].ops->draw)
-                e->gcomps[i].ops->draw(e, &e->gcomps[i], e->frame, level);
+                e->gcomps[i].ops->draw(e, &e->gcomps[i], frame, level);
         for (size_t i = 0; i < e->npc; i++)
             if (e->pcomps[i].ops && e->pcomps[i].ops->draw)
-                e->pcomps[i].ops->draw(e, &e->pcomps[i], e->frame, level);
+                e->pcomps[i].ops->draw(e, &e->pcomps[i], frame, level);
     }
+}
+
+static void compose(Engine *e)
+{
+    compose_into(e, e->frame, H);
 }
 
 /* Component tick from the idle loop [code 0x40550d]: page components, then the group's. */
@@ -1147,6 +1222,7 @@ static void tick_comps(Engine *e)
 /* click: 0 hover (+0x54), 1 button down (+0x48), 2 double click (+0x50) */
 static Comp *route(Engine *e, int x, int y, int click)
 {
+    e->route_x = x;
     int lo, hi;
     if (!level_range(e, &lo, &hi))
         return NULL;
@@ -1158,6 +1234,8 @@ static Comp *route(Engine *e, int x, int y, int click)
                 Comp *c = &lists[g][i];
                 if (!c->ops)
                     continue;
+                if (click == 1)
+                    x = e->route_x; /* a component before may have written into the point */
                 int took = click == 1   ? c->ops->button_down && c->ops->button_down(e, c, x, y, level)
                            : click == 2 ? c->ops->dblclk && c->ops->dblclk(e, c, x, y, level)
                                         : c->ops->mouse_move && c->ops->mouse_move(e, c, x, y, level);
@@ -1196,7 +1274,9 @@ static void draw_cursor(Engine *e, uint8_t *f, uint8_t *border, int ox, int oy)
 void engine_render(Engine *e, uint8_t *rgb, int pitch)
 {
     static uint8_t f[W * H], border[W * H];
-    if (e->screen_enabled || !e->have_frozen) {
+    if (e->fade_active) {
+        memcpy(f, e->fade_frame, sizeof f); /* the frame composed when the fade began */
+    } else if (e->screen_enabled || !e->have_frozen) {
         compose(e);
         memcpy(f, e->frame, sizeof f);
     } else {
@@ -1225,7 +1305,7 @@ void engine_render(Engine *e, uint8_t *rgb, int pitch)
     const uint8_t *pal = e->have_page && e->page.palette ? e->page.palette : NULL;
     uint32_t num = 256, den = 256;
     if (e->fade_active) {
-        uint64_t t = e->now - e->fade_start;
+        uint64_t t = e->real_now - e->fade_start;
         uint32_t k = e->fade_ms ? (uint32_t)(t * 256 / e->fade_ms) : 256;
         if (k > 256)
             k = 256;
@@ -1404,9 +1484,9 @@ void engine_free(Engine *e)
     movie_stop(e);
     free_group(e);
     free_comps(e, e->pcomps, &e->npc);
-    interp_free(e->in); /* frees the variables: storage files are written back */
+    interp_free(e->in); /* frees the variables: an unclosed storage file is not written */
     for (size_t i = 0; i < sizeof e->stores / sizeof e->stores[0]; i++)
-        store_close(&e->stores[i]);
+        store_discard(&e->stores[i]);
     if (e->have_pre)
         precompile_free(&e->pre);
     if (e->have_page) {
@@ -1423,6 +1503,18 @@ void engine_free(Engine *e)
 
 int engine_system_cursor(const Engine *e) { return e->cursor < 0 && e->cursor != -2; }
 int engine_finished(const Engine *e) { return e->finished; }
+
+void engine_set_click_x(Engine *e, int x) { e->route_x = x; }
+
+void engine_logf(Engine *e, const char *fmt, ...)
+{
+    char buf[512];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    elog(e, "%s", buf);
+}
 
 /* CMainDoc::OnCloseDocument [code 0x4091e0], reached by closing the window and by Exit() (which
  * posts WM_CLOSE): OnClosePage of the current page [0x410960], then, once and in player mode, the

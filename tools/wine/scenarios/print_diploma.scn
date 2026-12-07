@@ -1,0 +1,22 @@
+# Printing (WYDRUK). From a prepared user data file in which Ala has solved every task
+# (all_done.xxx: save_new_user's file with all 200 taskPoints and all 45 panoramElements set): she logs in, opens the score
+# board (PAGE5B, all ten towns done, five badges), clicks the active badge (the diploma page) and
+# the green tick: PrintBuffer(595,842). The original opens the print dialog (closed with Escape,
+# never OK: Wine would print on the machine's printer); the port saves the printed picture as a
+# PNG instead (headless: OUT/print-*.png). The screens after the dialog are compared.
+state all_done.xxx
+page PAGE3.BDF
+at 12 type \n
+at 30 shot
+at 31 click 560 260             # the score board
+at 34 shot
+at 36 click 544 424             # the active badge: the diploma page
+at 38 shot
+at 44 shot
+at 46 click 270 380             # the green tick: print
+at 49 winekey Escape            # Wine: the print dialog cancelled
+at 51 shot
+at 54 shot
+at 55 click 368 380             # the red button: back to the score board
+at 58 shot
+end 60
