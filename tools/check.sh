@@ -259,4 +259,16 @@ PY
 else
     echo "   skipped (no build/wsm or no Wine screenshots shots/page7-*.png; see docs/components.md §TextHolder)"
 fi
+echo "17. Engine: page pass: every page opened cold, against Wine shots (tools/wine/pagepass.py, ~15 min)"
+if [ -x "$root/build/wsm" ] && [ -d "$root/shots/pagepass/wine" ] && [ -n "${WSM_PAGEPASS:-}" ]; then
+    python3 -I "$root/tools/wine/pagepass.py" port "$root/shots/pagepass" > /dev/null 2>&1 || true
+    python3 -I "$root/tools/wine/pagepass.py" report "$root/shots/pagepass" > "$tmp/pp.out"
+    if tail -1 "$tmp/pp.out" | awk '{ n = $1; ok = $3; v = $8; exit !(ok + v == n) }'; then
+        echo "   ok ($(tail -1 "$tmp/pp.out"))"
+    else
+        grep -v -e ' 0       0       0       0  $' -e 'video page' "$tmp/pp.out" | head -20; fail=1
+    fi
+else
+    echo "   skipped (set WSM_PAGEPASS=1; needs the Wine shots shots/pagepass/wine from tools/wine/pagepass.py wine)"
+fi
 [ $fail = 0 ] && echo "ALL OK" || { echo "FAILURES"; exit 1; }

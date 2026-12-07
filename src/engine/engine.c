@@ -996,9 +996,26 @@ static void enqueue(Engine *e, Input in)
         e->queue[e->nqueue++] = in;
 }
 
+/* Where the page lies in the window: MFC's scroll view centres a document smaller than the client
+ * area (Wine: the 638x478 pages 14_3_4_* are drawn at (1,1) with black borders; doc+0x108..0x114
+ * is the header rectangle as stored [code 0x406c2b]). */
+static void doc_offset(const Engine *e, int *ox, int *oy)
+{
+    *ox = *oy = 0;
+    if (!e->have_page)
+        return;
+    if (e->page.width > 0 && e->page.width < W)
+        *ox = (W - e->page.width) / 2;
+    if (e->page.height > 0 && e->page.height < H)
+        *oy = (H - e->page.height) / 2;
+}
+
 void engine_mouse(Engine *e, int kind, int x, int y, uint64_t now)
 {
     engine_update(e, now);
+    int ox, oy;
+    doc_offset(e, &ox, &oy);
+    x -= ox, y -= oy; /* window to page coordinates */
     if (e->finished)
         return;
     if (e->fade_active) {
@@ -1007,6 +1024,13 @@ void engine_mouse(Engine *e, int kind, int x, int y, uint64_t now)
         return;
     }
     do_mouse(e, kind, x, y);
+}
+
+void engine_pointer_at(Engine *e, int x, int y)
+{
+    int ox, oy;
+    doc_offset(e, &ox, &oy);
+    e->mx = x - ox, e->my = y - oy;
 }
 
 void engine_key(Engine *e, int down, uint32_t vk, uint64_t now)
@@ -1145,7 +1169,7 @@ static Comp *route(Engine *e, int x, int y, int click)
     return NULL;
 }
 
-static void draw_cursor(Engine *e, uint8_t *f)
+static void draw_cursor(Engine *e, uint8_t *f, uint8_t *border, int ox, int oy)
 {
     if (e->cursor < 0 || !e->have_grp || (size_t)e->cursor >= e->grp.ncursors)
         return;
@@ -1154,28 +1178,47 @@ static void draw_cursor(Engine *e, uint8_t *f)
     uint32_t fr = c->frames ? e->cursor_frame % c->frames : 0;
     /* frames side by side; rows bottom-up like the other strips [guess, as sprites] */
     for (uint32_t y = 0; y < c->height; y++) {
-        int ty = e->my - (int)c->hot_y + (int)y;
+        int ty = e->my + oy - (int)c->hot_y + (int)y;
         if (ty < 0 || ty >= H)
             continue;
         const uint8_t *row = c->pixels + (size_t)(c->height - 1 - y) * (size_t)stride + fr * c->frame_w;
         for (uint32_t x = 0; x < c->frame_w; x++) {
-            int tx = e->mx - (int)c->hot_x + (int)x;
-            if (tx >= 0 && tx < W && row[x] != (uint8_t)c->key)
+            int tx = e->mx + ox - (int)c->hot_x + (int)x;
+            if (tx >= 0 && tx < W && row[x] != (uint8_t)c->key) {
                 f[ty * W + tx] = row[x];
+                border[ty * W + tx] = 0;
+            }
         }
     }
 }
 
 void engine_render(Engine *e, uint8_t *rgb, int pitch)
 {
-    static uint8_t f[W * H];
+    static uint8_t f[W * H], border[W * H];
     if (e->screen_enabled || !e->have_frozen) {
         compose(e);
         memcpy(f, e->frame, sizeof f);
     } else {
         memcpy(f, e->frozen, sizeof f);
     }
-    draw_cursor(e, f);
+    /* a page smaller than the window: its own size, centred, black around it (the window's
+     * background, not a palette entry) */
+    int ox, oy;
+    doc_offset(e, &ox, &oy);
+    memset(border, 0, sizeof border);
+    if (ox || oy) {
+        int dw = W - 2 * ox, dh = H - 2 * oy;
+        if (e->page.width < dw)
+            dw = e->page.width;
+        if (e->page.height < dh)
+            dh = e->page.height;
+        memset(border, 1, sizeof border);
+        for (int y = dh - 1; y >= 0; y--) {
+            memmove(f + (size_t)(y + oy) * W + ox, f + (size_t)y * W, (size_t)dw);
+            memset(border + (size_t)(y + oy) * W + ox, 0, (size_t)dw);
+        }
+    }
+    draw_cursor(e, f, border, ox, oy);
     /* palette with the fade factor (the original animates the palette; intermediate steps
      * depend on machine speed, the end states are exact) */
     const uint8_t *pal = e->have_page && e->page.palette ? e->page.palette : NULL;
@@ -1196,7 +1239,7 @@ void engine_render(Engine *e, uint8_t *rgb, int pitch)
         uint8_t *o = rgb + (size_t)y * (size_t)pitch;
         for (int x = 0; x < W; x++, o += 3) {
             uint8_t i = f[y * W + x];
-            if (pal) {
+            if (pal && !border[y * W + x]) {
                 o[0] = (uint8_t)(pal[i * 4 + 0] * num / den);
                 o[1] = (uint8_t)(pal[i * 4 + 1] * num / den);
                 o[2] = (uint8_t)(pal[i * 4 + 2] * num / den);

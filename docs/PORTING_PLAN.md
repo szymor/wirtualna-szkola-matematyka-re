@@ -222,11 +222,14 @@ Spec: [components.md](components.md).
    arithmetic (transparent walls and panel objects, animated objects, sky), walking, turning,
    `Crash`/`HotPoint`; identical to Wine on all ten opening views, walking and turning
    (`check.sh` step 15).
-9. Next: a page-by-page oracle pass (the oracle can start at any page: `WSM_FIRST_PAGE`;
-   `WSM_XDO` clicks and drags, `wsm --drag`, `wsm --move`).
+9. ✅ Page-by-page oracle pass (`tools/wine/pagepass.py`, M8): every page opened cold, 241 of 250
+   identical to Wine at 3, 5, 8 and 12 s, the other 9 are movie pages (Wine shows them black).
+   Fixed: `Random()` seeding (`srand(time(NULL))`), centring of the 638×478 pages, hover only
+   after a mouse move (`--rest`), the EditBox caret clipped to its box (RE_NOTES §Page pass).
+   Next: named screens with clicks (tasks solved, wrong answers, navigation) on the same driver.
 - All component classes, groups, sprites with drag/drop and `InPlace`, transparent videos, timers
   (`SetTimer` — reproduce effective Win95 timer granularity, decision recorded), `Random` (MSVCRT `rand()`
-  LCG; find seeding in EXE), DirectSound playback/mixing, panoramas, `WYDRUK` (printing → save PNG),
+  LCG, seeded with `time(NULL)` — done), DirectSound playback/mixing, panoramas, `WYDRUK` (printing → save PNG),
   user state (`WSMatem.ini`, scores/`taskPoints`) under `SDL_GetPrefPath()`.
 - Self-test: open every page through the engine.
 
@@ -245,8 +248,9 @@ Spec: [components.md](components.md).
 - ✅ Page survey: `wsm-tool survey` opens all 250 pages in the engine (each in its own process) and
   runs them on the virtual clock: errors, crashes, classes and methods not ported (`check.sh`
   step 11); `wsm --headless --goto PAGE`.
-- Named screens list, driver script (click/wait-for-screen/shot), client-area comparison against
-  Wine with masks.
+- ✅ Page pass: `tools/wine/pagepass.py wine|port|report` (opening screens of every page against
+  Wine, seed search, per-region phase matching; `check.sh` step 17 with `WSM_PAGEPASS=1`).
+- Named screens with input (clicks, drags, typing) on the same driver.
 
 ## 4. Dropped on purpose
 `START.EXE` launcher and INI lookup, InstallShield setup/uninstall, DirectX installer, the `DirS.exe`
@@ -273,6 +277,8 @@ decision recorded).
    other pages lead to) and EditBox letter dragging (the five `14_7_*` pages, where a hotspot
    takes the presses) done (2026-12-07): every component class on the disc now has a runtime. The survey sees what pages do when opened and in
    15 s of timers; methods called only from event handlers show up as those classes are ported.
+   Page pass against Wine (2026-12-07): 241 of 250 opening screens identical, the rest movies.
+   Next: named screens with input (solving tasks, wrong answers, navigation between pages).
 2. libavcodec: vendor a minimal LGPL build (Indeo 3 decoder only; the AVI reader is our own) at
    packaging (M7); until then the system library is used.
 3. Write `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox); early MinGW cross build.

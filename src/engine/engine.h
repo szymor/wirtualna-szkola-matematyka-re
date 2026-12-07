@@ -47,6 +47,9 @@ int engine_start_at(Engine *e, uint64_t now_ms, const char *page);
 void engine_update(Engine *e, uint64_t now_ms);
 /* Mouse in page coordinates (EM_*); keys as Windows virtual-key codes. */
 void engine_mouse(Engine *e, int kind, int x, int y, uint64_t now_ms);
+/* Where the pointer rests, without a mouse event (window coordinates): the original only learns of
+ * the pointer from WM_MOUSEMOVE, so nothing hovers until it moves. */
+void engine_pointer_at(Engine *e, int x, int y);
 void engine_key(Engine *e, int down, uint32_t vk, uint64_t now_ms);
 /* WM_CHAR: a CP1250 character (also 8 Backspace, 9 Tab, 13 Enter, 27 Esc), sent after the key
  * down that produced it. */

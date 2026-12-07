@@ -11,8 +11,20 @@ Script-side rules (events, groups, built-ins) are in [script.md](script.md) §5e
 ## Start-up
 
 `START.PRJ` is read and its script run once (the globals); then its first page is opened like any
-page change. The script object's constructor calls `srand(time(0))` **[guess, see RE_NOTES]**; the
-port seeds its MSVCRT-compatible `rand()` from the clock (or `--seed` in headless runs).
+page change. The script object's constructor calls `srand(time(NULL))` **[code 0x40fd45]**, so
+`Random()` differs from run to run; the port seeds its MSVCRT-compatible `rand()` with `time(NULL)`
+as well (or `--seed` in headless runs). Confirmed on the page pass (M8): with the Unix time of
+Wine's start plus 0–2 s as the seed, the port picks the same random videos and tasks as the
+original.
+
+## Page rectangle and centring **[code 0x406c2b, 0x40c950; obs]**
+
+The page header's origin and size (doc+0x108..0x114, read as stored) clip the background blit. A
+page smaller than the window is centred, as MFC's scroll view does: the three 638×478 pages
+`14_3_4_*` appear at (1,1) with black borders under Wine, components and pointer included. The port
+draws in page coordinates, centres the frame at render time (borders black, not a palette entry)
+and converts mouse positions to page coordinates. A larger page (`14_9_2_3`, 641 wide) is not
+moved.
 
 ## Timers **[code 0x40c17b, 0x40eb30, 0x40ccc0]**
 
@@ -88,7 +100,10 @@ remembered key, so a typed letter's release fires no second `OnKeyDown`. The fro
 text input as CP1250 characters and adds the characters Windows makes for Backspace, Tab, Enter and
 Esc. Headless: `--goto PAGE` starts at a page after `START.PRJ` (port addition), `--drag S
 "X,Y X,Y…"` (press, moves 20 ms apart, release), `--type S TEXT` (key down, character, key up per letter, 150 ms apart; `\n` Enter,
-`\b` Backspace), `--key S VK` and `--move S X Y` (the pointer moves, no button).
+`\b` Backspace), `--key S VK` and `--move S X Y` (the pointer moves, no button). `--mouse X Y`
+moves the pointer there when the page opens; `--rest X Y` only puts it there (the original learns of
+the pointer from `WM_MOUSEMOVE` alone, so nothing hovers until it moves, as on the Wine pass where
+the pointer is parked before the page is up).
 
 ## Status (M4, 2026-11-30)
 
@@ -99,6 +114,6 @@ Esc. Headless: `--goto PAGE` starts at a page after `START.PRJ` (port addition),
   component framework, SpriteHolder and BitmapHolder (M5, [components.md](components.md)) and the
   pointer where Wine's rests (screen centre, `--mouse 400 300`) the frame is **identical**; at other
   times only the cursor's animation phase and the edit box caret (M6) differ (`check.sh` step 8).
-- Open: the fade-in palette after a page change, the doc+0x108 rectangle, timer granularity,
+- Open: the fade-in palette after a page change, timer granularity,
   `MessageBox` display (0x417350), `EnableScreen`/`DisableScreen`/`ShowBuffer` (the port freezes the
   picture while disabled **[guess]**).

@@ -191,6 +191,21 @@ the 640×480 top-left of the desktop, no window frame. This matches the `PAGE1` 
 | W2 | Intro videos play (their end events fire) but are not visible; `VideoHolder`'s "Video parent Wnd" is 1×1 | Not investigated yet. Clicks during the video are not delivered, so "click to skip" can't be tested in Wine |
 | W3 | On an 8-bit (PseudoColor) Xvfb screen the program stalls before loading any component | Harness uses a 24-bit screen; Wine emulates the palette. Palette fades (`AnimatePalette`) under emulation still to be checked |
 | W4 | The title expects a 640×480 desktop (full-screen borderless window) | `run.sh` uses a 640×480 Wine virtual desktop |
+| W5 | Wine centres the pointer when its desktop opens; occasionally a run shows only the empty desktop (one page in 251) | `pagepass.py` parks the pointer again after launch and the report flags one-colour shots for a retake |
+
+## Page pass (M8, 2026-12-07) — `tools/wine/pagepass.py`
+
+Every page opened cold in Wine (`WSM_FIRST_PAGE`) and in the port, shots at 3, 5, 8 and 12 s, each
+compared with the port's frames (every 50 ms) within −3…+4 s, then each region still differing on
+its own (independent animations start in a phase set by Wine's loading time). Result: **241 of 250
+pages identical at every shot**; the other 9 are movie pages (W1), and `PAGE7A.BDF` is not a page.
+Found and fixed on the way:
+- `Random()`: the original seeds `rand()` with `time(NULL)` [0x40fd45]; seeding the port with Wine's
+  launch time + 0–2 s reproduces its random videos and tasks (about 180 task pages differed before).
+  The interactive player now seeds with `time(NULL)` too.
+- Pages smaller than the window (the 638×478 `14_3_4_*`) are centred, borders black (engine.md).
+- A pointer that rests without moving hovers nothing: `--rest` (PAGE13's edge hotspot).
+- The EditBox caret is clipped to its box (`14_9_3_2`, components.md).
 
 ## Viewer check against the original (M1, M2)
 

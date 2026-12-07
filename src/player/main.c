@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  *   wsm [--fonts DIR] DISC       play; DISC = .iso image or extracted disc directory
- *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y]
+ *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--rest X Y] [--click S X Y]
  *       [--drag S "X,Y X,Y…"] [--type S TEXT] [--key S VK] [--move S X Y] [--wav FILE] [--save DIR] [--fonts DIR]
  *       [--goto PAGE]...
  *                                run on a virtual clock without window or sound and save the
@@ -31,6 +31,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 typedef struct {
     Vfs *vfs;
@@ -236,7 +237,7 @@ static int headless(int argc, char **argv)
     const char *disc = NULL, *out = NULL;
     double until = 120, every = 2;
     uint32_t seed = 1;
-    int mx = -1, my = -1;
+    int mx = -1, my = -1, rest = 0;
     WavOut wav = {NULL, 0, 0, 0};
     const char *save = NULL;
     double clicks[32][3];
@@ -264,6 +265,11 @@ static int headless(int argc, char **argv)
         } else if (strcmp(argv[i], "--mouse") == 0 && i + 2 < argc) {
             mx = atoi(argv[i + 1]);
             my = atoi(argv[i + 2]);
+            i += 2;
+        } else if (strcmp(argv[i], "--rest") == 0 && i + 2 < argc) {
+            mx = atoi(argv[i + 1]);
+            my = atoi(argv[i + 2]);
+            rest = 1;
             i += 2;
         } else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc)
             seed = (uint32_t)strtoul(argv[++i], NULL, 0);
@@ -333,7 +339,7 @@ static int headless(int argc, char **argv)
         }
     }
     if (!disc || !out) {
-        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--click S X Y] [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR] [--goto PAGE]...\n");
+        fprintf(stderr, "usage: wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--rest X Y] [--click S X Y] [--type S TEXT] [--key S VK] [--wav FILE] [--save DIR] [--fonts DIR] [--goto PAGE]...\n");
         return 2;
     }
     char err[256];
@@ -356,7 +362,9 @@ static int headless(int argc, char **argv)
         rc = 1;
     }
     uint64_t next_shot = (uint64_t)(every * 1000);
-    if (!rc && mx >= 0)
+    if (!rc && mx >= 0 && rest)
+        engine_pointer_at(e, mx, my); /* there, but not moved since the page opened */
+    else if (!rc && mx >= 0)
         engine_mouse(e, EM_MOVE, mx, my, 0); /* where the pointer rests (Wine: screen centre) */
     for (uint64_t t = 0; !rc && t <= (uint64_t)(until * 1000); t += 10) {
         for (int c = 0; c < nclicks; c++) {
@@ -467,7 +475,8 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
     FontDirs fd;
     font_dirs(&fd, fonts, pref);
     EngineHost host = {a, on_audio, on_audio_clear, on_log, NULL, pref, fd.ptr, fd.n};
-    a->eng = engine_new(a->vfs, &host, (uint32_t)SDL_GetTicks() ^ 0x5eed, err, sizeof err);
+    /* srand(time(NULL)) as the original's script object does [WSMatem.exe 0x40fd45] */
+    a->eng = engine_new(a->vfs, &host, (uint32_t)time(NULL), err, sizeof err);
     if (!a->eng) {
         SDL_Log("%s", err);
         return SDL_APP_FAILURE;

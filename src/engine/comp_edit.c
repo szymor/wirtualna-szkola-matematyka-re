@@ -692,10 +692,14 @@ static void eb_draw(Engine *e, Comp *c, uint8_t *frame, int level)
         return;
     /* the caret [0x10003110], on every level's pass */
     if (st->focus >= 0 && st->blink && st->edit1 < 0 && !st->dragging) {
-        int32_t I[4];
-        if (isect(I, clip, st->caret))
-            for (int y = I[1]; y < I[3]; y++)
-                fill_row(frame, y, I[0], I[2], st->caret_col);
+        /* clipped to its box as well [obs: 14_9_3_2, a 50-pixel box with a 52-pixel line, shows
+         * the caret down to the box's bottom only; the DLL draws the whole rectangle, so the
+         * host's redraw of the invalidated caret is the likely clip] */
+        int32_t I[4], J[4];
+        const Box *fbox = st->focus_box >= 0 && st->focus_box < st->nbox ? st->box[st->focus_box] : NULL;
+        if (isect(I, clip, st->caret) && (!fbox || isect(J, I, fbox->r)))
+            for (int y = (fbox ? J : I)[1]; y < (fbox ? J : I)[3]; y++)
+                fill_row(frame, y, (fbox ? J : I)[0], (fbox ? J : I)[2], st->caret_col);
     }
     /* the dragged letter [0x100031ff -> 0x10002830], in the field's style at its rectangle */
     if (st->dragging && st->focus >= 0 && st->box[st->focus]) {

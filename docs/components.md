@@ -286,7 +286,10 @@ the requested editable field [0x10004430] becomes the edit buffer (+0x1f4, its p
 the rest +0x220), the **caret goes to the field's start**, 2 pixels wide, one pixel shorter than
 the line at both ends, scrolled into view (right edge − 10). `SetFocus(-1)` ends editing. The caret
 blinks every **200 ms** (window "EBTimer Wnd", `SetTimer(200)`) and is drawn after the boxes on
-every level's pass in the caret colour (data byte +0x3c).
+every level's pass in the caret colour (data byte +0x3c). The port clips it to its box as well
+**[obs]**: on `14_9_3_2` (a 50-pixel box, a 52-pixel line) Wine shows the caret down to the box's
+bottom only, although the DLL fills the whole rectangle [0x10003110]; the host's redraw of the
+invalidated caret rectangle (blink, +0x0c) is the likely clip.
 
 **Keys** [0x100062a0], only for the focused box's depth level: Backspace, Delete, Left, Right,
 Home, End, Tab (next editable field), Enter (`Enter(id)` — not marked handled), printable
