@@ -139,7 +139,9 @@ from the highest depth down, page components first; the taker gets the key up +0
 [0x40eec0] (`engine_char`) runs `OnKeyDown(char)` and the same component pass, then forgets the
 remembered key, so a typed letter's release fires no second `OnKeyDown`. The front end sends SDL
 text input as CP1250 characters and adds the characters Windows makes for Backspace, Tab, Enter and
-Esc. Headless: `--goto PAGE` starts at a page after `START.PRJ` (port addition), `--drag S
+Esc. Alt+Enter and F11 switch between the window and full screen (port addition; `--fullscreen`
+starts there): the 640×480 frame is scaled, letterboxed, and neither key nor its release reaches the
+page (only the Alt press itself does). Headless: `--goto PAGE` starts at a page after `START.PRJ` (port addition), `--drag S
 "X,Y X,Y…"` (press, moves 20 ms apart, release), `--type S TEXT` (key down, character, key up per letter, 150 ms apart; `\n` Enter,
 `\b` Backspace), `--key S VK` and `--move S X Y` (the pointer moves, no button). `--mouse X Y`
 moves the pointer there when the page opens; `--rest X Y` only puts it there (the original learns of

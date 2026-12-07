@@ -1,7 +1,10 @@
 /* wsm: the player (engine front end).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- *   wsm [--fonts DIR] DISC       play; DISC = .iso image or extracted disc directory
+ *   wsm [--fonts DIR] [--fullscreen] DISC
+ *                                play; DISC = .iso image or extracted disc directory; Alt+Enter
+ *                                or F11 switches between the window and full screen (port
+ *                                addition: the 640x480 picture is scaled, letterboxed)
  *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--rest X Y] [--click S X Y]
  *       [--drag S "X,Y X,Y…"] [--type S TEXT] [--key S VK] [--move S X Y] [--wav FILE] [--save DIR] [--fonts DIR]
  *       [--goto PAGE] [--only S0 S1] [--quit S]...
@@ -47,6 +50,7 @@ typedef struct {
     SDL_AudioSpec spec;
     uint8_t rgb[ENGINE_W * ENGINE_H * 3];
     int sys_cursor;
+    SDL_Keycode swallow; /* the key whose release the fullscreen toggle keeps from the engine */
     char pref[512]; /* user data folder: CVarStorage files, printed diplomas */
 } App;
 
@@ -501,16 +505,19 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
         return rc == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
     }
     const char *disc = NULL, *fonts = NULL;
+    int fullscreen = 0;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--fonts") == 0 && i + 1 < argc)
             fonts = argv[++i];
+        else if (strcmp(argv[i], "--fullscreen") == 0)
+            fullscreen = 1;
         else if (!disc)
             disc = argv[i];
         else
             disc = NULL, i = argc;
     }
     if (!disc) {
-        SDL_Log("usage: wsm [--fonts DIR] DISC | wsm --headless DISC --out DIR [--until S] [--every S] [--click S X Y]...");
+        SDL_Log("usage: wsm [--fonts DIR] [--fullscreen] DISC | wsm --headless DISC --out DIR [--until S] [--every S] [--click S X Y]...");
         return SDL_APP_FAILURE;
     }
     App *a = SDL_calloc(1, sizeof *a);
@@ -533,6 +540,8 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
         return SDL_APP_FAILURE;
     }
     SDL_SetRenderLogicalPresentation(a->ren, ENGINE_W, ENGINE_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    if (fullscreen)
+        SDL_SetWindowFullscreen(a->win, true);
     a->tex = SDL_CreateTexture(a->ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, ENGINE_W, ENGINE_H);
     SDL_SetTextureScaleMode(a->tex, SDL_SCALEMODE_NEAREST);
     a->spec = (SDL_AudioSpec){SDL_AUDIO_S16LE, 1, 22050};
@@ -594,6 +603,19 @@ SDL_AppResult SDL_AppEvent(void *state, SDL_Event *ev)
     }
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP: {
+        SDL_Keycode k = ev->key.key;
+        int enter = k == SDLK_RETURN || k == SDLK_KP_ENTER;
+        if (ev->type == SDL_EVENT_KEY_DOWN && (k == SDLK_F11 || (enter && (ev->key.mod & SDL_KMOD_ALT)))) {
+            /* fullscreen toggle (port addition): neither the key nor its release reaches the page */
+            if (!ev->key.repeat)
+                SDL_SetWindowFullscreen(a->win, !(SDL_GetWindowFlags(a->win) & SDL_WINDOW_FULLSCREEN));
+            a->swallow = k;
+            break;
+        }
+        if (ev->type == SDL_EVENT_KEY_UP && a->swallow && k == a->swallow) {
+            a->swallow = 0;
+            break;
+        }
         uint32_t vk = vk_of(ev->key.key);
         if (vk)
             engine_key(a->eng, ev->type == SDL_EVENT_KEY_DOWN, vk, now);
