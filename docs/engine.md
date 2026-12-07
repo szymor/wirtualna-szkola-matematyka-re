@@ -141,7 +141,9 @@ remembered key, so a typed letter's release fires no second `OnKeyDown`. The fro
 text input as CP1250 characters and adds the characters Windows makes for Backspace, Tab, Enter and
 Esc. Alt+Enter and F11 switch between the window and full screen (port addition; `--fullscreen`
 starts there): the 640×480 frame is scaled, letterboxed, and neither key nor its release reaches the
-page (only the Alt press itself does). Headless: `--goto PAGE` starts at a page after `START.PRJ` (port addition), `--drag S
+page (only the Alt press itself does). Without a DISC argument the player takes the first `.iso`
+next to the program, and start-up failures (no image, an unreadable one) show a message box
+(port additions, for the release packages). Headless: `--goto PAGE` starts at a page after `START.PRJ` (port addition), `--drag S
 "X,Y X,Y…"` (press, moves 20 ms apart, release), `--type S TEXT` (key down, character, key up per letter, 150 ms apart; `\n` Enter,
 `\b` Backspace), `--key S VK` and `--move S X Y` (the pointer moves, no button). `--mouse X Y`
 moves the pointer there when the page opens; `--rest X Y` only puts it there (the original learns of

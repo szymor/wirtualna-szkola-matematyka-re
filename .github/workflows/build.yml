@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds the Linux (.tar.gz) and Windows (.zip) packages on every push. When every job passes on
+# master, the rolling "latest" release is replaced with that commit's packages, so it always holds
+# the newest good build and nothing older. No game data is involved: the tests that need the disc
+# image (tools/check.sh, the Wine comparisons) run only locally.
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    # The oldest supported runner, so the Linux build runs on older glibc versions too.
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            cmake_args: ""
+          - name: windows-x86_64
+            cmake_args: -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.cmake
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build make
+          if [ "${{ matrix.name }}" = windows-x86_64 ]; then
+            sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
+          else
+            # Headers SDL needs to build its video/audio back ends (it loads the libraries at run time):
+            # SDL's own list for Ubuntu 22.04+ (docs/README-linux.md, "Build Dependencies").
+            sudo apt-get install -y --no-install-recommends \
+              libasound2-dev libpulse-dev libaudio-dev libfribidi-dev libjack-dev libsndio-dev \
+              libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev \
+              libxtst-dev libxkbcommon-dev libdrm-dev libgbm-dev libgl1-mesa-dev libgles2-mesa-dev \
+              libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev libthai-dev libusb-1.0-0-dev \
+              libpipewire-0.3-dev libwayland-dev wayland-protocols libdecor-0-dev liburing-dev
+          fi
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWSM_VENDOR_DEPS=ON ${{ matrix.cmake_args }}
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Unit tests
+        if: matrix.name == 'linux-x86_64'
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package
+        working-directory: build
+        run: cpack
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: build/wsm-*-${{ matrix.name }}.*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep the Windows test programs
+        if: matrix.name == 'windows-x86_64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-tests
+          path: |
+            build/interp_test.exe
+            build/storage_test.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  windows-test:
+    name: windows-x86_64 tests
+    needs: package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-tests
+          path: tests
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x86_64
+          path: dist
+
+      - name: Unit tests
+        shell: bash
+        run: |
+          tests/interp_test.exe
+          mkdir -p tmp && tests/storage_test.exe tmp
+
+      - name: The packaged player starts (its DLLs load) and rejects a missing image
+        shell: bash
+        run: |
+          cd dist && 7z x -bso0 wsm-*-windows-x86_64.zip && cd wsm-*-windows-x86_64
+          # --headless needs no window; a missing image must end with an error, not a loader failure
+          set +e
+          ./wsm.exe --headless missing.iso --out out
+          rc=$?
+          set -e
+          echo "exit code $rc"
+          test "$rc" = 1
+
+  release:
+    name: latest release
+    needs: [package, windows-test]
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-latest
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '*-x86_64'
+          path: dist
+          merge-multiple: true
+
+      - name: Replace the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          short=$(echo "$GITHUB_SHA" | cut -c1-7)
+          # Drop the previous rolling release and its tag, then publish this commit's packages.
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest dist/* \
+            --target "$GITHUB_SHA" \
+            --title "Latest build ($short)" \
+            --notes "Automatic build of commit $GITHUB_SHA on master; replaced by every newer build that passes.
+
+          The packages contain the player only. You need your own copy of the *Wirtualna Szkoła – Matematyka* CD as an ISO image or a folder with its contents; see README.txt in the package." \
+            --latest

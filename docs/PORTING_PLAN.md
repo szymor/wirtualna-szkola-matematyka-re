@@ -245,9 +245,26 @@ Spec: [components.md](components.md).
   matches Wine (engine.md §Cursor).
 
 ### M7 — Polish and packaging
-- Settings, port additions clearly marked (fullscreen toggle, scaling).
-- Packaging for Linux and Windows (MinGW-w64 cross build, SDL built statically), `COPYING` (GPL-3.0),
-  licences of every bundled/linked component, and a notice that the content belongs to its owners.
+- ✅ Port additions clearly marked: fullscreen toggle (Alt+Enter, F11, `--fullscreen`; scaled,
+  letterboxed); without an argument the first `.iso` next to the program is played; start-up errors
+  in a message box.
+- ✅ Packages (2026-12-07): `-DWSM_VENDOR_DEPS=ON` (`cmake/vendor.cmake`, every version pinned
+  there) builds SDL 3.4, FreeType 2.14 and FFmpeg 9.0's libavcodec/libavutil (Indeo 3 decoder
+  only, no assembly, LGPL) from source, links them statically and bundles the Liberation 2.1.5
+  fonts (Sans, Serif; 2.1.5 has no Sans Narrow). `cpack` in the build directory makes
+  `wsm-<ver>-linux-x86_64.tar.gz` or, with `-DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.cmake`,
+  `wsm-<ver>-windows-x86_64.zip`: the player (static MinGW runtime, no console; a manifest sets
+  the UTF-8 code page so paths with Polish letters open), `fonts/`, `README.txt`, `COPYING`,
+  `licenses/` (each component's licence and `NOTICE.txt`, which also says the content belongs to
+  its owners). Checked: both packages' headless frames and user data file byte-identical to the
+  system-library build (the Windows one under Wine), unit tests pass under Wine, imports only
+  Windows system DLLs.
+- ✅ CI (`.github/workflows/build.yml`): every push builds both packages on ubuntu-22.04 (older
+  glibc), runs the unit tests (Linux, and the cross-built ones on windows-latest, which also starts
+  the packaged `wsm.exe`); when all pass on master the rolling `latest` release is replaced with
+  that commit's packages, so it holds only the newest good build. Workflow artifacts are kept 7
+  days. Tests needing the disc image stay local (`tools/check.sh`).
+- Not done: settings, a file dialog for choosing the image, an icon and desktop entry.
 
 ### M8 — Regression harness
 - ✅ Page survey: `wsm-tool survey` opens all 250 pages in the engine (each in its own process) and
@@ -292,7 +309,8 @@ decision recorded).
    `SaveVar`'s 8-byte quirk is reproduced; 11 scenarios identical in screens and in the file.
    Printing (the A4 diploma → PNG), BitmapHolder input, the blocking fade's order, 7 more scenarios
    (18, identical), pointer rate and sound starts against Wine, timer granularity decided
-   (2026-12-07). Next: packaging (M7).
-2. libavcodec: vendor a minimal LGPL build (Indeo 3 decoder only; the AVI reader is our own) at
-   packaging (M7); until then the system library is used.
-3. Write `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox); early MinGW cross build.
+   (2026-12-07). Packaging and CI (M7, 2026-12-07): fullscreen toggle, release packages, GitHub
+   workflow (see M7).
+2. ✅ libavcodec: a minimal LGPL build (Indeo 3 decoder only) is vendored for the packages
+   (`WSM_VENDOR_DEPS`); local builds keep the system library.
+3. Write `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox).

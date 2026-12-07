@@ -1,0 +1,22 @@
+Components in this package
+==========================
+
+wsm (the player)       GPL-3.0-or-later, ../COPYING
+SDL 3                  zlib licence, SDL3.txt; linked statically
+FreeType               FreeType Licence (FTL), FreeType.txt, FreeType-FTL.txt;
+                       linked statically
+FFmpeg (libavcodec,    LGPL-2.1-or-later, FFmpeg-LGPL-2.1.txt; linked
+libavutil)             statically, built with only the Indeo 3 decoder and
+                       no GPL parts. Source: https://github.com/FFmpeg/FFmpeg
+                       (the tag is named in the player's cmake/vendor.cmake);
+                       the player's own source, which can be relinked against
+                       another libavcodec, is available under the GPL at
+                       https://github.com/szymor/wirtualna-szkola-matematyka-re
+Liberation fonts       SIL Open Font License 1.1, Liberation-fonts.txt
+(fonts/)
+
+The versions of SDL, FreeType, FFmpeg and the Liberation fonts are pinned in
+cmake/vendor.cmake of the player's source.
+
+"Wirtualna Szkoła – Matematyka" and all of its content (pictures, sounds,
+texts, video) belong to their owners. This package contains none of it.

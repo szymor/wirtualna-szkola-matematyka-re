@@ -1866,7 +1866,7 @@ static int empty_parens(Interp *in, size_t *p, size_t *close)
 
 static int cstring_method(Interp *in, size_t *p, char **str, int m)
 {
-    size_t close;
+    size_t close = 0;
     Value v;
     char *s2 = NULL;
     switch (m) {

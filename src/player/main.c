@@ -19,8 +19,10 @@
  *                                --quit S closes the program at S (the close page runs, as after
  *                                Exit(); a run that only reaches --until is cut off like a killed one)
  *
+ * Without DISC the first .iso image next to the program is played (the release packages).
+ *
  * Fonts for glyphs the pages lack (typed text): DIR from --fonts, the "fonts" folder in the
- * user data directory, then the system's font folders; the Windows fonts are preferred over
+ * user data directory, the "fonts" folder next to the program, then the system's font folders; the Windows fonts are preferred over
  * the free metric-compatible ones wherever they are found (decision D6).
  *
  * The engine (src/engine) runs the original's document/view logic; this file only maps SDL to it:
@@ -175,7 +177,8 @@ static uint32_t vk_of(SDL_Keycode k)
     }
 }
 
-/* Font directories: the given one, the user data folder's "fonts", the system's. */
+/* Font directories: the given one, the user data folder's "fonts", the "fonts" folder next to the
+ * program (the release packages bundle the Liberation fonts there), the system's. */
 typedef struct {
     char buf[16][512];
     const char *ptr[16];
@@ -196,6 +199,7 @@ static void font_dirs(FontDirs *d, const char *user, const char *pref)
     d->n = 0;
     add_dir(d, user, NULL);
     add_dir(d, pref, "fonts");
+    add_dir(d, SDL_GetBasePath(), "fonts");
 #ifdef _WIN32
     add_dir(d, getenv("WINDIR"), "\\Fonts");
 #else
@@ -498,6 +502,31 @@ static int headless(int argc, char **argv)
     return rc;
 }
 
+/* Start-up failures in a box: a player started from a file manager has no console. */
+static void fail_box(const char *msg)
+{
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Wirtualna Szkoła – Matematyka", msg, NULL);
+}
+
+/* No DISC given: the first .iso next to the program (port addition, for the release packages). */
+static int find_image(char *path, size_t n)
+{
+    const char *base = SDL_GetBasePath();
+    int count = 0;
+    char **list = base ? SDL_GlobDirectory(base, "*.iso", SDL_GLOB_CASEINSENSITIVE, &count) : NULL;
+    int ok = 0;
+    if (list && count > 0) {
+        const char *best = list[0];
+        for (int i = 1; i < count; i++)
+            if (strcmp(list[i], best) < 0)
+                best = list[i];
+        snprintf(path, n, "%s%s", base, best);
+        ok = 1;
+    }
+    SDL_free(list);
+    return ok;
+}
+
 SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
 {
     if (argc >= 2 && strcmp(argv[1], "--headless") == 0) {
@@ -516,8 +545,14 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
         else
             disc = NULL, i = argc;
     }
+    char found[1024];
+    if (!disc && argc <= 1 && find_image(found, sizeof found))
+        disc = found;
     if (!disc) {
         SDL_Log("usage: wsm [--fonts DIR] [--fullscreen] DISC | wsm --headless DISC --out DIR [--until S] [--every S] [--click S X Y]...");
+        fail_box("Podaj obraz płyty „Wirtualna Szkoła – Matematyka” (plik .iso albo katalog z zawartością płyty):\n"
+                 "  wsm YDP_WS_MAT.iso\n"
+                 "albo umieść plik .iso obok programu.");
         return SDL_APP_FAILURE;
     }
     App *a = SDL_calloc(1, sizeof *a);
@@ -532,6 +567,9 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
     a->vfs = vfs_open(disc, err, sizeof err);
     if (!a->vfs) {
         SDL_Log("%s", err);
+        char msg[1400];
+        snprintf(msg, sizeof msg, "Nie można otworzyć obrazu płyty:\n%s\n\n%s", disc, err);
+        fail_box(msg);
         return SDL_APP_FAILURE;
     }
     if (!SDL_CreateWindowAndRenderer("Wirtualna Szkoła – Matematyka", ENGINE_W, ENGINE_H, SDL_WINDOW_RESIZABLE,
