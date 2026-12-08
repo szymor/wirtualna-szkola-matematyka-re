@@ -37,7 +37,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build make
           if [ "${{ matrix.name }}" = windows-x86_64 ]; then
-            sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
+            # SDL 3.4 enables C++ for Windows (src/core/windows/*.cpp); -static keeps libstdc++ out of the package
+            sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix
           else
             # Headers SDL needs to build its video/audio back ends (it loads the libraries at run time):
             # SDL's own list for Ubuntu 22.04+ (docs/README-linux.md, "Build Dependencies").
