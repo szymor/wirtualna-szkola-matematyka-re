@@ -449,6 +449,16 @@ all 0x80 bytes, a constant −32640 as 16-bit samples, and the port played it at
 where the robot talks over a sound had the same distortion. Audio is not compared with Wine (only
 the sound starts, `tools/wine/sound_events.py`), so no scenario caught it.
 
+### Sounds late after printing (2026-12-08, reported by the owner)
+
+After the diploma was printed, the radio on PAGE5A switched stations a fraction of a second to
+seconds after the click. The port's print shows a message box ("Dyplom zapisano…") that blocks the
+player; the engine's mixer runs on the clock, so on return it mixed the seconds missed and queued
+them behind the device, and every later sound played that much late (4.2 s after a 4 s stall in
+a test with a main-thread sleep). Fixed in the front end (components.md §Sounds): after the same
+stall the queue is back at its steady level (45–90 ms, as before the stall) within 2 s. Only the windowed player is affected;
+headless runs and the Wine comparisons do not use the device.
+
 ## Viewer check against the original (M1, M2)
 
 `build/wsm-view --shot out.bmp YDP_WS_MAT.iso PAGE3.BDF` compared with the Wine screenshot of the

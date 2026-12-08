@@ -210,7 +210,14 @@ raw samples (PCM or MS-ADPCM) with a `WAVEFORMATEX`.
   no `EndPlaySound` came (pages waiting for a speech, e.g. 14_1_1_4, never started).
 
 Port: a software mixer on the engine clock (DirectSound volume/pan/frequency), rendered 60 ms
-ahead and handed to the front end; the movie soundtrack is a voice too.
+ahead and handed to the front end; the movie soundtrack is a voice too. After the program stood
+still (the print message box, a dragged window, any hitch) the mixer catches up on the time missed
+at once; queued for the device, that would delay all later sounds by as much for good, since what
+goes in and what the device plays match afterwards. The original's DirectSound buffers play on
+meanwhile, so the front end drops it (src/player/main.c `on_audio`): more than 250 ms waiting is
+cleared down to the engine's 60 ms lead; a whole second whose least waiting stays above 100 ms
+(lasting lag after a shorter hitch; steady play stays below) has the extra over 50 ms left out of
+the sound coming in. Before 2026-12-08 every stall delayed all later sounds by its length.
 
 ## TransparentVideoHolder **[TransparentVideoHolder.dll]**
 

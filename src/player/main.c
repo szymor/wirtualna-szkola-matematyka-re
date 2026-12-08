@@ -58,6 +58,9 @@ typedef struct {
     SDL_Texture *tex;
     SDL_AudioStream *audio;
     SDL_AudioSpec spec;
+    uint64_t aud_win;  /* start of the current second of queue watching (on_audio) */
+    size_t aud_min;    /* the least queued in it, bytes */
+    size_t aud_debt;   /* incoming sound still to drop, bytes */
     uint8_t rgb[ENGINE_W * ENGINE_H * 3];
     int sys_cursor;
     SDL_Keycode swallow; /* the key whose release the fullscreen toggle keeps from the engine */
@@ -165,7 +168,52 @@ static void on_audio(void *ud, const int16_t *pcm, size_t samples, int rate, int
         a->spec = (SDL_AudioSpec){SDL_AUDIO_S16LE, channels, rate};
         SDL_SetAudioStreamFormat(a->audio, &a->spec, NULL);
     }
-    SDL_PutAudioStreamData(a->audio, pcm, (int)(samples * (size_t)channels * 2));
+    /* The engine mixes up to 60 ms ahead of its clock. After the program stood still (the print
+     * message box, a window being dragged, any hitch) it mixes the time missed at once; queued
+     * behind what the device still holds, that would delay every later sound by as much, for
+     * good (the radio on PAGE5A seconds late after printing): what goes in and what the device
+     * plays match afterwards, so nothing ever takes the extra back. The original's sounds play
+     * on in DirectSound meanwhile, so that time is the past and is dropped:
+     * - more than 250 ms waiting (a long stall): cleared down to the engine's 60 ms lead;
+     * - the least waiting during a whole second above 100 ms (lasting lag left by a shorter
+     *   hitch; steady play stays below, its short peaks are no reason): the extra over 50 ms is
+     *   left out of the sound coming in, so the device's queue is not cut. */
+    size_t frame = (size_t)channels * 2, bytes = samples * frame;
+    size_t ms = (size_t)rate * frame / 1000;
+    int queued = SDL_GetAudioStreamQueued(a->audio);
+    size_t q = queued > 0 ? (size_t)queued : 0;
+    uint64_t now = SDL_GetTicks();
+    if (q + bytes > 250 * ms) {
+        if (q > 60 * ms) {
+            SDL_ClearAudioStream(a->audio);
+            q = 0;
+        }
+        if (bytes > 60 * ms - q) {
+            pcm += (bytes - (60 * ms - q)) / 2;
+            bytes = 60 * ms - q;
+        }
+        a->aud_debt = 0;
+        a->aud_win = now;
+        a->aud_min = (size_t)-1;
+    } else {
+        if (q < a->aud_min)
+            a->aud_min = q;
+        if (now - a->aud_win >= 1000) {
+            if (a->aud_min != (size_t)-1 && a->aud_min > 100 * ms)
+                a->aud_debt = (a->aud_min - 50 * ms) / frame * frame;
+            a->aud_win = now;
+            a->aud_min = (size_t)-1;
+        }
+    }
+    if (a->aud_debt) {
+        size_t d = a->aud_debt < bytes ? a->aud_debt : bytes;
+        pcm += d / 2;
+        bytes -= d;
+        a->aud_debt -= d;
+    }
+    if (!bytes)
+        return;
+    SDL_PutAudioStreamData(a->audio, pcm, (int)bytes);
 }
 
 static void on_audio_clear(void *ud)
