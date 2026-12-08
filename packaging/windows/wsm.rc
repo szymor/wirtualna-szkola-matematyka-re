@@ -1,3 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <winuser.h>
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "wsm.manifest"
+1 ICON "../icon/wsm.ico"

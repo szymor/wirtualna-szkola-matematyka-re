@@ -251,9 +251,9 @@ the right answers) is M9.
 - ✅ Cursors: from GRP bitmaps selected by `SetCursor(n)`, drawn into the frame; animation rate
   matches Wine (engine.md §Cursor).
 
-### M7 — Polish and packaging — *done 2026-12-07, except the last item*
+### M7 — Polish and packaging — *done 2026-12-08*
 - ✅ Port additions clearly marked: fullscreen toggle (Alt+Enter, F11, `--fullscreen`; scaled,
-  letterboxed); without an argument the first `.iso` next to the program is played; start-up errors
+  letterboxed; F10 or `--scale` picks pixelart, nearest, linear or integer scaling); without an argument the first `.iso` next to the program is played; start-up errors
   in a message box.
 - ✅ Packages (2026-12-07): `-DWSM_VENDOR_DEPS=ON` (`cmake/vendor.cmake`, every version pinned
   there) builds SDL 3.4, FreeType 2.14 and FFmpeg 9.0's libavcodec/libavutil (Indeo 3 decoder
@@ -271,9 +271,14 @@ the right answers) is M9.
   the packaged `wsm.exe`); when all pass on master the rolling `latest` release is replaced with
   that commit's packages, so it holds only the newest good build. Workflow artifacts are kept 7
   days. Tests needing the disc image stay local (`tools/check.sh`).
-- Open, small: a file dialog for choosing the image, an icon and a Linux desktop entry. Settings:
-  none needed so far (the original has none beyond the INI's font/debug windows); revisit if M10's
-  players ask for any.
+- ✅ (2026-12-08) Without an image argument and without an `.iso` next to the program, an
+  open-file dialog (SDL's: the desktop portal on Linux, the system dialog on Windows) asks for the
+  image; the choice is remembered in the user data folder (`disc.txt`) and used at the next
+  start, and asked again if it no longer opens. The port's own icon (`tools/make_icon.py`,
+  shapes only, nothing from the disc): window icon, `wsm.exe` icon, `wsm.png` in the Linux
+  package with `install-desktop-entry.sh` (a menu entry for this user pointing at the unpacked
+  folder). Settings: none needed so far (the original has none beyond the INI's font/debug
+  windows); revisit if M10's players ask for any.
 
 ### M8 — Regression harness — *done 2026-12-07*
 - ✅ Page survey: `wsm-tool survey` opens all 250 pages in the engine (each in its own process) and
@@ -283,15 +288,16 @@ the right answers) is M9.
   Wine, seed search, per-region phase matching; `check.sh` step 17 with `WSM_PAGEPASS=1`).
 - ✅ Named screens with input: `tools/wine/scenario.py wine|port|report|preview` and
   `tools/wine/scenarios/*.scn` (clicks, drags, typing; Wine's actions replayed at their real times;
-  `check.sh` step 18; `state`/`close` and the user data file compared byte for byte): 62 scenarios
-  (17 more with M9.2, 27 with M9.3).
+  `check.sh` step 18; `state`/`close` and the user data file compared byte for byte): 101 scenarios
+  (17 more with M9.2, 50 with M9.3, 14 with M9.4, 2 for the black desk after a town).
   Also `cursor_rate.py` (pointer animation rate) and `sound_events.py` (sound starts against Wine's
   DirectSound trace).
 
-### M9 — Content correctness: every task, and the whole game
+### M9 — Content correctness: every task, and the whole game — *done 2026-12-08*
 The engine is done; what is not known is whether each of the 175 task pages (`14_<town>_*`, 11–36
 per town) behaves as the original: a wrong answer rejected, the right one accepted, the points
-stored, the next task opened. 50 game units are played against Wine (tasks.md).
+stored, the next task opened. All 73 game units are played against Wine, and a playthrough to the
+diploma (tasks.md).
 1. ✅ Mechanics table ([tasks.md](tasks.md), `tools/tasks.py`, 2026-12-07): 45 stops (one game
    each, no shared scripts), split into **73 game units** by the inputs each page's own script
    takes (type, digit keys, drag, clicks on sprites/hotspots/bitmaps/videos/text, free-hand
@@ -312,11 +318,17 @@ stored, the next task opened. 50 game units are played against Wine (tasks.md).
    click-sprite 6/11, type+drag 6/7), all identical to Wine. The harness reads moving targets
    from the port (`{@Sprite_Holder.N.x}` coordinates at the press, nested `when`, products,
    `{mask:maska}`). Found and fixed: `CString.Format` ignored `*` widths (14_8_4_2 advanced with
-   no answer). Left: 23 units of moving or timed targets (tasks.md §Next), every input kind
-   played elsewhere.
-4. A full playthrough as one scripted run from a new player to the diploma: each town's tasks
-   solved (from a prepared user data file where one session would take hours), the score board,
-   the badges, the museum, printing, closing. Compared with Wine at checkpoints and in the file.
+   no answer). **The 23 left (2026-12-08)**: 23 more scenarios, **all 73 units played**;
+   sprite hit points (`{@Sprite_Holder.N.hx}`) for fluttering cards and fish, integer division,
+   several `mask` lines, conditions on a vanished variable false, preview batching.
+4. ✅ A full playthrough from a new player to the diploma (2026-12-08): `play_01_town1` …
+   `play_14_exit`, one Wine session each, each starting from the user data file the previous one
+   left under Wine (after `save_new_user`): sessions 1–10 log in, go through the desk and the
+   computer to a stop in each town and solve its task (every round); session 11 starts from a
+   prepared file with everything but one task done (`almost_done.xxx`, `tools/storage.py`) and
+   solves it; 12 opens the score board and the diploma and prints; 13 the museum; 14 leaves
+   through the room's door (credits, Exit). Every shot and every one of the 14 files identical
+   to Wine (two shots leave out the conveyor's box during a video, a known lag under Wine).
 Done when every mechanic has a passing solve scenario and the playthrough reaches the diploma
 identical to Wine.
 
@@ -344,7 +356,7 @@ and on-screen keyboard, Text_Holder synchronised reading; built-ins never called
 
 | # | Risk | Mitigation |
 |---|---|---|
-| R1 | Script semantics: edge cases a page reaches only in its event handlers (confirmed quirks: no operator precedence, early-exit `&&`/`||`, left-operand result types — M3) | Traced in the EXE; every handler dry-run; opening screens and 62 scenarios identical to Wine. What is left is the handlers no scenario reaches: M9 |
+| R1 | Script semantics: edge cases a page reaches only in its event handlers (confirmed quirks: no operator precedence, early-exit `&&`/`||`, left-operand result types — M3) | Traced in the EXE; every handler dry-run; opening screens and 101 scenarios identical to Wine. What is left is the handlers no scenario reaches: M9 |
 | R2 | Indeo 3 (`V1–V9.AVI`): ffmpeg's decoder may not be bit-exact vs Intel's codec | Decided: link minimal LGPL libavcodec (D3). No Intel-codec reference available under Wine, so video areas are masked in regression; revisit only if a Windows VM with the original codec becomes available |
 | R3 | Transparent videos (4 206 script uses) | Retired: format solved (M2), frames identical in the page pass and scenarios, soundtrack starts match Wine's DirectSound trace (M8) |
 | R4 | Wine is the only oracle: no Indeo 3 codec (movies black), fades calibrated to the machine, timers ≈101 ms | Movie areas and mid-fade frames left out of comparisons; a second oracle (Windows 95/98 in QEMU or 86Box with Intel's codec) needs a Windows image from the owner (M10) |
@@ -355,10 +367,8 @@ and on-screen keyboard, Text_Holder synchronised reading; built-ins never called
 | R9 | Task pages not played: a page-specific script path (an answer check, a points update) may differ | M9: a scenario per mechanic and a full playthrough against Wine |
 
 ## 6. Immediate next steps
-1. M9.4: the full playthrough from a new player to the diploma (prepared user data files where
-   a session would take hours), compared with Wine at checkpoints and in the file.
-2. The 23 units left of M9.3 (moving or timed targets, tasks.md §Next), as time allows.
-3. M10.3: decide the Arial Narrow fallback (bundle a Liberation Sans Narrow from an earlier release,
+1. M10.1: a person plays the release packages on Linux and real Windows.
+2. M10.3: decide the Arial Narrow fallback (bundle a Liberation Sans Narrow from an earlier release,
    or fall back to Liberation Sans).
 
 Not planned unless decided otherwise: `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox) — the

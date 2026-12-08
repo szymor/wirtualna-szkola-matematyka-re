@@ -1,0 +1,42 @@
+# Playthrough (PORTING_PLAN.md M9.4), session 2 of 12: from the file play_01_town1 left under Wine,
+# Ala logs in, goes to the desk, the computer, town 2 and its stop 2 (14_2_2_1.BDF), solves it:
+# items off the conveyor, as the scenario conveyor_pick (its steps from the page's showing at 50.4 s), and the
+# program is closed: the close page saves her progress. The file both leave is compared.
+state play_01_town1
+page PAGE3.BDF
+at 6 shot mask 200 216 240 240    # the stored name: run-time glyphs (R5)
+at 12 type \n                   # Ala (the first slot) logs in
+at 30 shot
+at 31 click 180 260             # the desk
+at 35 click 320 120             # the computer
+at 40 shot
+at 44 click 186 125             # town 2
+at 48 shot
+at 50 click 211 97             # its stop 2: 14_2_2_1.BDF
+at 55.40 click 560 380
+at 56.90 shot
+at 57.10 click {@Sprite_Holder.0.x+24} {@Sprite_Holder.0.y+25}
+at 58.30 move 560 120
+at 58.70 click {@Sprite_Holder.1.x+39} {@Sprite_Holder.1.y+37}    # wrong
+at 59.90 move 560 120
+at 63.90 shot mask 360 160 455 240    # the box (Sprite 24) lags under Wine while the wrong-answer video plays
+at 60.50 click {@Sprite_Holder.2.x+29} {@Sprite_Holder.2.y+39}
+at 61.70 move 560 120
+at 65.90 click {@Sprite_Holder.5.x+31} {@Sprite_Holder.5.y+36}
+at 67.10 move 560 120
+at 69.70 click {@Sprite_Holder.7.x+17} {@Sprite_Holder.7.y+18}
+at 70.90 move 560 120
+at 71.20 shot
+at 75.20 click {@Sprite_Holder.10.x+12} {@Sprite_Holder.10.y+12}
+at 76.40 move 560 120
+at 82.40 click {@Sprite_Holder.14.x+8} {@Sprite_Holder.14.y+8}
+at 83.60 move 560 120
+at 89.50 click {@Sprite_Holder.18.x+23} {@Sprite_Holder.18.y+24}
+at 90.70 move 560 120
+at 91.00 shot
+at 96.70 click {@Sprite_Holder.22.x+24} {@Sprite_Holder.22.y+25}
+at 97.90 move 560 120
+at 99.00 shot mask 360 160 455 240    # the box (Sprite 24) lags under Wine while the end video plays
+at 106.00 shot mask 360 160 455 240
+at 108.40 close
+end 112

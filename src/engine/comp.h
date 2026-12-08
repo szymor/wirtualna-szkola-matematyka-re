@@ -98,6 +98,7 @@ int tvideo_create(Comp *c);
 void tvideo_stop_voices(Engine *e, Comp *c);
 int sprite_create(Comp *c);
 int sprite_position(const Comp *c, int id, int32_t *x, int32_t *y, int *visible);
+int sprite_hit_point(const Comp *c, int id, int32_t *hx, int32_t *hy);
 int bitmap_create(Comp *c);
 int hotspot_create(Comp *c);
 extern const CompOps edit_ops, text_ops;

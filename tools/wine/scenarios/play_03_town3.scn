@@ -1,0 +1,36 @@
+# Playthrough (PORTING_PLAN.md M9.4), session 3 of 12: from the file play_02_town2 left under Wine,
+# Ala logs in, goes to the desk, the computer, town 3 and its stop 1 (14_3_1_1.BDF), solves it:
+# the table laid, as the scenario table_pairs (its steps from the page's showing at 50.4 s), and the
+# program is closed: the close page saves her progress. The file both leave is compared.
+state play_02_town2
+page PAGE3.BDF
+at 6 shot mask 200 216 240 240    # the stored name: run-time glyphs (R5)
+at 12 type \n                   # Ala (the first slot) logs in
+at 30 shot
+at 31 click 180 260             # the desk
+at 35 click 320 120             # the computer
+at 40 shot
+at 44 click 320 110             # town 3
+at 48 shot
+at 50 click 294 84             # its stop 1: 14_3_1_1.BDF
+at 55.40 click 560 380
+at 57.40 shot
+at 58.40 drag 383 388 75 294    # a cup onto a plate: back
+at 59.90 shot
+at 61.40 drag 383 388 328 394
+at 63.20 drag 52 357 270 271
+at 65.00 drag 218 401 194 432
+at 66.20 shot
+at 66.80 drag 115 262 174 250
+at 68.60 drag 203 282 364 206
+at 70.40 drag 430 338 300 339
+at 72.20 drag 100 380 439 182
+at 73.40 shot
+at 74.00 drag 265 323 75 294
+at 75.80 drag 442 395 259 400
+at 77.60 drag 400 271 495 377
+at 79.40 drag 157 310 404 402
+at 82.20 shot
+at 86.20 shot
+at 88.40 close
+end 92

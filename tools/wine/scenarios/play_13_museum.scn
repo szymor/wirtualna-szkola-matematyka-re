@@ -1,0 +1,18 @@
+# Playthrough (PORTING_PLAN.md M9.4), session 13 of 14: from the file play_12_diploma left under Wine, Ala visits the museum (every find on the shelves)
+# and a read-aloud exhibit
+# (the steps of the scenario museum). The file both leave is compared.
+state play_12_diploma
+page PAGE3.BDF
+at 12 type \n
+at 31 click 636 300             # turn right: the exits
+at 36 click 636 300             # turn right: the museum
+at 39 shot
+at 41 click 420 220             # the museum door
+at 50 shot
+at 56 shot
+at 58 click 160 228             # the mobile phone
+at 64 shot
+at 72 shot
+at 80 shot
+at 80 close
+end 84

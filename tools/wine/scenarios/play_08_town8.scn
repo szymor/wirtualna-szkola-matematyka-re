@@ -1,0 +1,29 @@
+# Playthrough (PORTING_PLAN.md M9.4), session 8 of 12: from the file play_07_town7 left under Wine,
+# Ala logs in, goes to the desk, the computer, town 8 and its stop 3 (14_8_3_1.BDF), solves it:
+# the fence, as the scenario fence_pieces (its steps from the page's showing at 50.4 s), and the
+# program is closed: the close page saves her progress. The file both leave is compared.
+state play_07_town7
+page PAGE3.BDF
+at 6 shot mask 200 216 240 240    # the stored name: run-time glyphs (R5)
+at 12 type \n                   # Ala (the first slot) logs in
+at 30 shot
+at 31 click 180 260             # the desk
+at 35 click 320 120             # the computer
+at 40 shot
+at 44 click 321 380             # town 8
+at 48 shot
+at 50 click 353 370             # its stop 3: 14_8_3_1.BDF
+at 55.40 click 560 380
+at 57.40 shot
+at 58.40 when {nieRuszac}!=0 drag {@Sprite_Holder.0.x+31} 272 500 275
+at 60.40 when {nieRuszac}!=1 drag {@Sprite_Holder.1.x+62} 264 501 274
+at 62.40 when {nieRuszac}!=2 drag {@Sprite_Holder.2.x+62} 264 501 274
+at 65.90 shot
+at 66.90 type 10-0-0=0    # wrong: the length of the answer
+at 68.40 shot
+at 69.40 type \b\b\b\b\b\b\b\b
+at 71.40 type {mask:maska}
+at 73.40 shot
+at 76.90 shot
+at 79.40 close
+end 83

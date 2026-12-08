@@ -1,0 +1,22 @@
+# 14_5_5_2 (city 5): number cards (leaves, Sprite 0..12) fall at random places (PoczatekGry,
+# InPlace: Random x); one is dragged into the wheel (MouseDrop: its middle in HotSpot 0; elsewhere
+# it falls on with the wrong-answer video), then its tens and units are painted: the red pot
+# (Sprite 14, cursor 6) and the tens field (HotSpot 1), the blue pot (Sprite 13, cursor 7) and the
+# units field (HotSpot 2); a field with no or the wrong colour plays the wrong-answer video. The
+# falling card is caught at the press: its place and a point on its fluttering picture
+# ({@Sprite_Holder.0.hx}: opaque in this frame and the next and previous ones) from the port.
+page 14_5_5_2.BDF
+at 5 click 560 380
+at 7 shot
+at 7.5 drag {@Sprite_Holder.0.hx} {@Sprite_Holder.0.hy} {@Sprite_Holder.0.hx-@Sprite_Holder.0.x+229} {@Sprite_Holder.0.hy-@Sprite_Holder.0.y+172} 8
+at 9.5 shot
+at 10.5 click 263 198             # tens field without a colour: wrong
+at 11.5 shot
+at 13 click 244 432               # red pot
+at 14 shot
+at 15 click 263 198               # tens
+at 16.5 click 338 433             # blue pot
+at 18 click 321 198               # units: the card is done, the others fall again
+at 19 shot
+at 23 shot
+end 24

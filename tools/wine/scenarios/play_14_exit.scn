@@ -1,0 +1,18 @@
+# Playthrough (PORTING_PLAN.md M9.4), session 14 of 14: from the file play_13_museum left under Wine, Ala leaves through the room's door: the exit
+# video, SaveGlobalData, the credits and Exit()
+# (the steps of the scenario exit_game). The file both leave is compared.
+state play_13_museum
+page PAGE3.BDF
+at 12 type \n
+at 31 click 636 300             # turn right: the exits
+at 34 shot
+at 36 click 170 230             # the door: leave?
+at 38 shot
+at 44 click 365 215             # no
+at 46 shot
+at 50 click 170 230             # the door again
+at 56 click 235 215             # yes: the exit video
+at 58 shot
+at 64 shot
+at 70 shot
+end 80

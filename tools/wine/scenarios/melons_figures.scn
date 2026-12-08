@@ -1,0 +1,17 @@
+# 14_3_2_1 (city 3): water melons dragged to the figures, one each (MouseDrop: HotSpot of a figure
+# without one; a melon can be taken back); the check button (group Sprite 12) is right with three
+# placed (SprawdzRozwiazanie). The melons lie in a heap: each drag takes the top one. No Random.
+page 14_3_2_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8 click 40 115               # check: none placed, wrong
+at 9 shot
+at 12 drag 245 410 486 203      # melon 3 to the right figure
+at 13.5 drag 245 410 365 203    # melon 2
+at 15 shot
+at 15.5 drag 245 410 253 183    # melon 1
+at 17 shot
+at 18 click 40 115              # check: three, right
+at 19 shot
+at 23 shot
+end 24

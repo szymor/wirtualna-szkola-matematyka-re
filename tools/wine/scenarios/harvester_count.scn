@@ -1,0 +1,125 @@
+# 14_5_6_2 (city 5): a harvester unloads ears, sheaves and stacks into the barn (in sequences;
+# DajUlozenia, DajElement on the timer); when a sequence is in, its number is typed digit by digit
+# (biezacaCyfra 2, 1, 0: hundreds, tens, units; OnKeyDown shows each right digit, a wrong one or a
+# key while it unloads plays the wrong-answer video). Each moment types the digit the page waits
+# for (`when {biezacaSekcja}==3 when {biezacaCyfra}==N`).
+page 14_5_6_2.BDF
+at 5 click 560 380
+at 7 shot
+at 8 type 5                     # while it unloads: wrong
+at 9 shot
+at 10.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 10.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 10.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 11.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 11.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 11.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 12.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 12.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 12.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 13.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 13.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 13.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 14.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 14.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 14.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 15.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 15.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 15.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 16.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 16.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 16.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 17.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 17.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 17.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 18.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 18.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 18.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 19.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 19.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 19.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 20.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 20.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 20.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 21.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 21.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 21.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 22.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 22.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 22.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 23.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 23.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 23.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 24.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 24.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 24.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 25.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 25.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 25.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 26.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 26.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 26.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 27.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 27.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 27.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 28.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 28.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 28.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 29.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 29.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 29.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 30.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 30.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 30.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 31.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 31.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 31.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 32.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 32.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 32.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 33.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 33.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 33.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 34.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 34.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 34.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 35.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 35.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 35.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 36.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 36.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 36.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 37.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 37.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 37.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 38.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 38.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 38.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 39.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 39.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 39.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 40.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 40.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 40.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 41.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 41.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 41.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 42.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 42.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 42.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 43.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 43.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 43.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 44.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 44.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 44.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 45.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 45.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 45.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 46.0 when {biezacaSekcja}==3 when {biezacaCyfra}==2 type 1
+at 46.0 when {biezacaSekcja}==3 when {biezacaCyfra}==1 type 0
+at 46.0 when {biezacaSekcja}==3 when {biezacaCyfra}==0 type 0
+at 20.6 shot
+at 30.6 shot
+at 40.6 shot mask 540 360 580 400     # the pointer at rest (animated) on the next page
+end 46

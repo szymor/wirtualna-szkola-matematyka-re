@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Wirtualna Szkoła – Matematyka
+Comment=Player for the 1998 CD-ROM (C/SDL3 port)
+Exec="@WSM_DIR@/wsm" %f
+Icon=@WSM_DIR@/wsm.png
+Terminal=false
+Categories=Education;Math;
+MimeType=application/x-cd-image;application/x-iso9660-image;

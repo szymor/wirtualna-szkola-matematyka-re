@@ -1,0 +1,32 @@
+# 14_8_5_1 (city 8): a shop: the price (1-9 zł, Random) is paid with a 10 zł note, the change is
+# clicked from the drawer onto the counter (a coin clicked again goes back) and checked with the
+# button (group Sprite 12: right when price + change = 10 zł). The coins lie in stacks (1, 2, 5 zł);
+# a click takes the top one. Which coins: `when` on the price from the port.
+page 14_8_5_1.BDF
+at 5 click 560 380
+at 7 shot
+at 11 click 40 110              # check with no change: wrong
+at 12 shot
+at 14.0 when {dzialania[biezaceDzialanie].left}==1 click 350 358
+at 15.0 when {dzialania[biezaceDzialanie].left}==1 click 313 357
+at 16.0 when {dzialania[biezaceDzialanie].left}==1 click 313 357
+at 14.0 when {dzialania[biezaceDzialanie].left}==2 click 350 358
+at 15.0 when {dzialania[biezaceDzialanie].left}==2 click 313 357
+at 16.0 when {dzialania[biezaceDzialanie].left}==2 click 276 352
+at 14.0 when {dzialania[biezaceDzialanie].left}==3 click 350 358
+at 15.0 when {dzialania[biezaceDzialanie].left}==3 click 313 357
+at 14.0 when {dzialania[biezaceDzialanie].left}==4 click 350 358
+at 15.0 when {dzialania[biezaceDzialanie].left}==4 click 276 352
+at 14.0 when {dzialania[biezaceDzialanie].left}==5 click 350 358
+at 14.0 when {dzialania[biezaceDzialanie].left}==6 click 313 357
+at 15.0 when {dzialania[biezaceDzialanie].left}==6 click 313 357
+at 14.0 when {dzialania[biezaceDzialanie].left}==7 click 313 357
+at 15.0 when {dzialania[biezaceDzialanie].left}==7 click 276 352
+at 14.0 when {dzialania[biezaceDzialanie].left}==8 click 313 357
+at 14.0 when {dzialania[biezaceDzialanie].left}==9 click 276 352
+at 17.5 shot
+at 18.5 click 40 110            # check: right
+at 19.5 shot
+at 23 shot
+at 27 shot
+end 28

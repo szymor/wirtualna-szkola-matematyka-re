@@ -68,8 +68,11 @@ Wine run, without the close page.
 `FadeScreen(kind, ms)`:
 - kinds 0 (to black) and 1 (from black) animate the palette in a **blocking loop**: the step count is
   calibrated with `GetTickCount` (after 10 steps, ≤ 256, ≥ 2), so intermediate frames depend on the
-  machine; the end states are exact. After a fade-out the screen stays black until a fade-in; a
-  fade-out while already faded out does nothing.
+  machine; the end states are exact. After a fade-out the screen stays black until a fade-in or
+  a page change: the new page's palette ends the black, so a page that does not fade in shows at
+  once (PAGE5A after a town's vehicle or page16's celebration; Wine: `town_return`, `town_done` —
+  the port kept the black until the next fade-in, a black desk, until 2026-12-08). A fade-out while
+  already faded out does nothing.
 - The palette fade first composes the page (0x40c950) and animates the palette over that picture;
   nothing is repainted inside the loop, and the statements after `FadeScreen` in the handler run
   after it (a fade-in composes once more at its end). On the planet-landing pages (`PAGE8M*`) a
@@ -121,7 +124,12 @@ with Escape).
 notifications) at the page origin, sized by the movie (the 0x6c-byte record holds only a title at
 +0x20 on the disc), opens the AVI (`MCIWNDM_OPEN`), seeks to the start and plays (or plays a range
 when the component's from/to fields are set). The window is subclassed: a **left or right button
-press** in it fires `MouseClickOn(i)`; the end of playback fires `TheEnd(i)`. The window lies above
+press** in it fires `MouseClickOn(i)`; the end of playback fires `TheEnd(i)` (the window's mode
+notification, `MCIWNDM_NOTIFYMODE` → stopped, handler 0x10001120). `Stop()` [0x10003b00] hides the
+window and sends `MCI_STOP`, so the mode turns to stopped and `TheEnd` fires as well (not for a
+movie already at its end): PAGE8, PAGE9 and PAGE11 skip their movie on a click with `Stop()` alone
+and go on from `TheEnd`. The port fires it during `Stop` [guess: Wine delivers no clicks to the MCI
+window, W2, so the moment is not checked]. The window lies above
 the view, so the view gets no mouse input where it covers the page, and it is not part of the
 palette fade.
 
@@ -141,9 +149,16 @@ remembered key, so a typed letter's release fires no second `OnKeyDown`. The fro
 text input as CP1250 characters and adds the characters Windows makes for Backspace, Tab, Enter and
 Esc. Alt+Enter and F11 switch between the window and full screen (port addition; `--fullscreen`
 starts there): the 640×480 frame is scaled, letterboxed, and neither key nor its release reaches the
-page (only the Alt press itself does). Without a DISC argument the player takes the first `.iso`
-next to the program, and start-up failures (no image, an unreadable one) show a message box
-(port additions, for the release packages). Headless: `--goto PAGE` starts at a page after `START.PRJ` (port addition), `--drag S
+page (only the Alt press itself does). How it is scaled is `--scale` or F10 (cycles; the key stays
+away from the page too), remembered in `scale.txt` in the user data folder: `pixelart` (default,
+`SDL_SCALEMODE_PIXELART`), `nearest`, `linear`, `integer` (nearest at the largest whole factor,
+wider border). Nearest by a factor that is not whole (1080/480 = 2.25) draws source pixels 2 or 3
+screen pixels wide, so the fonts' 1-pixel strokes look uneven; pixel-art sampling keeps every pixel
+the same width and blends only the edges between them. Without a DISC argument the player takes the first `.iso`
+next to the program, else the image chosen last time (`disc.txt` in the user data folder), else
+asks in an open-file dialog and remembers the choice; start-up failures (no image, an unreadable
+one) show a message box. The window has the port's own icon (port additions, for the release
+packages). Headless: `--goto PAGE` starts at a page after `START.PRJ` (port addition), `--drag S
 "X,Y X,Y…"` (press, moves 20 ms apart, release), `--type S TEXT` (key down, character, key up per letter, 150 ms apart; `\n` Enter,
 `\b` Backspace), `--key S VK` and `--move S X Y` (the pointer moves, no button). `--mouse X Y`
 moves the pointer there when the page opens; `--rest X Y` only puts it there (the original learns of

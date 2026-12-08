@@ -1,0 +1,51 @@
+# 14_9_1_1 (city 9): a race with the robot: the product (e.g. 18) is shown, and the addition
+# "a+a+…+a" (a 1-5, a times 2-6: Random) is clicked on the calculator (digit buttons Sprite 0..9,
+# only the lit ones work; "+" Sprite 22; clear Sprite 20) and checked with the button (group
+# Sprite 12: right shows "=product" and the cart moves). Which buttons: `when` from the port.
+page 14_9_1_1.BDF
+at 5 click 560 380
+at 7 shot
+at 7.5 click 102 184             # "+" first
+at 8.2 click 28 105              # check: wrong
+at 9 shot
+at 10 click 108 138              # clear
+at 11.0 when {dzialania[biezaceDzialanie].top}>0 when {dzialania[biezaceDzialanie].left}==1 click 168 144
+at 11.0 when {dzialania[biezaceDzialanie].top}>0 when {dzialania[biezaceDzialanie].left}==2 click 195 144
+at 11.0 when {dzialania[biezaceDzialanie].top}>0 when {dzialania[biezaceDzialanie].left}==3 click 222 144
+at 11.0 when {dzialania[biezaceDzialanie].top}>0 when {dzialania[biezaceDzialanie].left}==4 click 250 144
+at 11.0 when {dzialania[biezaceDzialanie].top}>0 when {dzialania[biezaceDzialanie].left}==5 click 141 174
+at 11.7 when {dzialania[biezaceDzialanie].top}>1 click 102 184
+at 12.4 when {dzialania[biezaceDzialanie].top}>1 when {dzialania[biezaceDzialanie].left}==1 click 168 144
+at 12.4 when {dzialania[biezaceDzialanie].top}>1 when {dzialania[biezaceDzialanie].left}==2 click 195 144
+at 12.4 when {dzialania[biezaceDzialanie].top}>1 when {dzialania[biezaceDzialanie].left}==3 click 222 144
+at 12.4 when {dzialania[biezaceDzialanie].top}>1 when {dzialania[biezaceDzialanie].left}==4 click 250 144
+at 12.4 when {dzialania[biezaceDzialanie].top}>1 when {dzialania[biezaceDzialanie].left}==5 click 141 174
+at 13.1 when {dzialania[biezaceDzialanie].top}>2 click 102 184
+at 13.8 when {dzialania[biezaceDzialanie].top}>2 when {dzialania[biezaceDzialanie].left}==1 click 168 144
+at 13.8 when {dzialania[biezaceDzialanie].top}>2 when {dzialania[biezaceDzialanie].left}==2 click 195 144
+at 13.8 when {dzialania[biezaceDzialanie].top}>2 when {dzialania[biezaceDzialanie].left}==3 click 222 144
+at 13.8 when {dzialania[biezaceDzialanie].top}>2 when {dzialania[biezaceDzialanie].left}==4 click 250 144
+at 13.8 when {dzialania[biezaceDzialanie].top}>2 when {dzialania[biezaceDzialanie].left}==5 click 141 174
+at 14.5 when {dzialania[biezaceDzialanie].top}>3 click 102 184
+at 15.2 when {dzialania[biezaceDzialanie].top}>3 when {dzialania[biezaceDzialanie].left}==1 click 168 144
+at 15.2 when {dzialania[biezaceDzialanie].top}>3 when {dzialania[biezaceDzialanie].left}==2 click 195 144
+at 15.2 when {dzialania[biezaceDzialanie].top}>3 when {dzialania[biezaceDzialanie].left}==3 click 222 144
+at 15.2 when {dzialania[biezaceDzialanie].top}>3 when {dzialania[biezaceDzialanie].left}==4 click 250 144
+at 15.2 when {dzialania[biezaceDzialanie].top}>3 when {dzialania[biezaceDzialanie].left}==5 click 141 174
+at 15.9 when {dzialania[biezaceDzialanie].top}>4 click 102 184
+at 16.6 when {dzialania[biezaceDzialanie].top}>4 when {dzialania[biezaceDzialanie].left}==1 click 168 144
+at 16.6 when {dzialania[biezaceDzialanie].top}>4 when {dzialania[biezaceDzialanie].left}==2 click 195 144
+at 16.6 when {dzialania[biezaceDzialanie].top}>4 when {dzialania[biezaceDzialanie].left}==3 click 222 144
+at 16.6 when {dzialania[biezaceDzialanie].top}>4 when {dzialania[biezaceDzialanie].left}==4 click 250 144
+at 16.6 when {dzialania[biezaceDzialanie].top}>4 when {dzialania[biezaceDzialanie].left}==5 click 141 174
+at 17.3 when {dzialania[biezaceDzialanie].top}>5 click 102 184
+at 18.0 when {dzialania[biezaceDzialanie].top}>5 when {dzialania[biezaceDzialanie].left}==1 click 168 144
+at 18.0 when {dzialania[biezaceDzialanie].top}>5 when {dzialania[biezaceDzialanie].left}==2 click 195 144
+at 18.0 when {dzialania[biezaceDzialanie].top}>5 when {dzialania[biezaceDzialanie].left}==3 click 222 144
+at 18.0 when {dzialania[biezaceDzialanie].top}>5 when {dzialania[biezaceDzialanie].left}==4 click 250 144
+at 18.0 when {dzialania[biezaceDzialanie].top}>5 when {dzialania[biezaceDzialanie].left}==5 click 141 174
+at 18.7 shot
+at 19.3 click 28 105            # check: right
+at 20.3 shot
+at 23.7 shot
+end 25

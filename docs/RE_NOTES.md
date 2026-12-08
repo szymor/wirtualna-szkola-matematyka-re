@@ -379,6 +379,65 @@ games (`tools_crates`, `table_pairs`, `shelf_rows`, `flower_beds`, `trams_twenty
 - `tools/tasks.py` counted `Random` only in a page's own handlers; OnOpenPage and OnTimer draw too
   (14_7_1's sums): 45 units, not 39.
 
+### The last 23 units and the playthrough (M9.3, M9.4, 2026-12-08)
+
+23 scenarios for the units M9.3 had left (`flash_items`, `melons_figures`, `compare_signs`,
+`sacks_board`, `animals_count`, `windows_count`, `harvester_count`, `beads_money`, `numbers_shelf`,
+`window_items`, `snails_caves`, `steps_count`, `apples_sums`, `shop_change`, `signs_boards`,
+`calc_race`, `ball_machine`, `cards_wheel`, `lifts_floors`, `organ_count`, `fish_nets`,
+`pipes_build`, `wagons_division`): all 73 units are played, all identical to Wine. Found:
+- **Sprite hit points** (harness): leaves that flutter (12 frames, no pixel opaque in all) and
+  fish are pressed at `{@Sprite_Holder.N.hx|hy}`, a point opaque in the frame at the press and
+  the frames next to it (`wsm --var`, `sprite_hit_point`).
+- **The caret's last rows** (open, see above): four more EditBox pages (14_8_1_1, 14_8_4_4,
+  14_9_3_1, 14_9_4_1) show Wine drawing the caret one or two rows below its box, while the page
+  pass on 14_9_3_2 saw it clipped; without the box clip the port matched the first and lost the
+  second. Under Wine it depends on repaints; the port keeps the clip, the scenarios leave those
+  rows out (several `mask` lines per scenario now).
+- **Random on every tick**: 14_2_4_0 draws on each timer tick and the greetings draw on their
+  video ends (real time); with Wine's slower timer the draws interleave otherwise after ~17 s, so
+  the scenario keeps to the first 16 s (two of four items), as `bitmap_crates`.
+- **A script fault in the original's 14_5_6_2**: the question starts while the last stacks still
+  ride in; an answer then ends the only sequence and the next tick's `DajElement` indexes
+  `sekwencje[1]` of one — a script fault, after which the program quits. The port does the same;
+  the scenario answers after the unloading, as a child normally would.
+- **14_5_2_2's first window is always 14**: `index = 13;Random( 0, 20 );` throws the draw away.
+- **Hotspots over sprites, text over its glyphs**: the sign texts of 14_6_3_2 lie below their
+  glyphs (Text_Holder items 1-3, 411-460), the answer circle (text 0) covers the glyphs.
+
+**Playthrough** (`play_01_town1` … `play_14_exit`): a chain of Wine sessions, each from the user
+data file the previous one left (`state NAME`), from the new player of `save_new_user`: ten
+sessions through the desk and the computer to a stop in each town (the stop buttons sit round
+each town's button, differently per town) and its task solved in every round (the race and the
+coins rebuilt from `calc_race`/`coins_pay` with each round's steps gated on biezaceDzialanie);
+then a prepared file with all but one task done (`tools/storage.py set`), the last task, the
+score board with the diploma and printing, the museum and the exit. Two things the prepared file
+needs: PAGE5A shows page16 (a town's celebration) for every finished town not yet marked
+`odwiedzoneMiasta` 2, one after another (~27 s each), before the computer opens, so the file
+marks them as seen; and taskPoints are indexed by currentTask − 1. All 14 sessions identical to
+Wine at every shot and in every file (two shots of session 2 leave out the conveyor's box during the
+end video, the lag above).
+
+### Black desk after a town (2026-12-08, reported by the owner)
+
+Back from a town's walk (the vehicle, PAGE10M*) or after a town's celebration (page16) the desk
+(PAGE5A) stayed black in the port. Both fade out (`FadeScreen(0,…)`), then load PAGE5A, whose
+OnOpenPage does not fade in; the port kept a fade-out's black until the next fade-in. Under Wine
+the desk shows: opening a page brings its palette and ends the black. Fixed (engine.md §Fades);
+scenarios `town_return` (desk → globe → town 1 → its vehicle) and `town_done` (town 6 just
+finished: the celebration and back), identical to Wine. No earlier scenario went that way: the
+playthrough reaches the towns' tasks through the computer, and its sessions close the program.
+
+### Black screen after a skipped flight (2026-12-08, reported by the owner)
+
+PAGE7 (the rocket) → a town → PAGE8 (the flight movie): a click on the movie left the port on a
+black PAGE8 for good. PAGE8's `MouseClickOn` only calls `Video_Holder.Stop()` and its `TheEnd`
+loads the town; the port's `Stop` ended the movie without `TheEnd`. In VideoHolder.dll `Stop`
+[0x10003b00] sends `MCI_STOP` and the stopped-mode notification [0x10001120 → 0x10003b90] fires
+`TheEnd`, as at a movie's end. Fixed (engine.md §Movies); the same skip on PAGE9 (the flight back)
+and PAGE11 (to a panorama) was stuck too. No scenario: Wine does not deliver clicks to the MCI
+window (W2); checked headless on all ten towns' route and PAGE9, PAGE11, PAGE12, PAGE7-5.
+
 ## Viewer check against the original (M1, M2)
 
 `build/wsm-view --shot out.bmp YDP_WS_MAT.iso PAGE3.BDF` compared with the Wine screenshot of the

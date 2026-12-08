@@ -1,0 +1,14 @@
+# 14_5_1_1 (city 5): a herd of animals runs past (which kind and how many: kolejneZwierze[], the
+# kind drawn with Random, RuszZwierzeta); their number is typed as a digit key (OnKeyDown: right
+# shows it and the next herd comes, wrong plays the wrong-answer video). Answers from the port.
+# Only the first herd: the next ones come on timer ticks, too close to a change for Wine's timer.
+page 14_5_1_1.BDF
+at 5 click 560 380
+at 7 shot
+at 9 type 0                     # wrong
+at 10 shot
+at 13 type {kolejneZwierze[biezaceBydle].top}
+at 14 shot
+at 18 shot
+at 21 shot
+end 22

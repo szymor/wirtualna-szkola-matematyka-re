@@ -1,0 +1,21 @@
+# Back from a town to the desk: from the file save_new_user left, Ala logs in, goes to the desk
+# (PAGE5A), the globe (the map of towns) and town 1: the landing (PAGE8M1) and the walk
+# (PAGE10M1, VirtualRealityHolder); the vehicle (top left, group HotSpot 1) turns round, its
+# animation's end fades the screen out (FadeScreen(0,500)), closes the group and, since the town
+# was reached from the desk (teleporting), loads PAGE5A, which does not fade in.
+state save_new_user
+page PAGE3.BDF
+at 6 shot mask 200 216 240 240    # the stored name: run-time glyphs (R5)
+at 12 type \n                   # Ala logs in
+at 30 shot
+at 31 click 180 260             # the desk
+at 34 shot
+at 35 click 480 100             # the globe: the map of towns
+at 38 shot
+at 40 click 271 186             # town 1
+at 60 shot
+at 62 click 44 45               # the vehicle
+at 66 shot
+at 70 shot
+at 75 shot
+end 76

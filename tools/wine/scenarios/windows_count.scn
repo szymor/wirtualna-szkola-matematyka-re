@@ -1,0 +1,14 @@
+# 14_5_2_2 (city 5): windows open one after another for a few timer ticks; what is inside is
+# counted and the number typed as digit keys, one or two (klawisze[biezaceOkno]: tens and units;
+# OnKeyDown shows each right digit, a wrong one plays the wrong-answer video). The first window is
+# always 14 (the script throws its Random away); the next one comes on a timer tick.
+page 14_5_2_2.BDF
+at 5 click 560 380
+at 7 shot
+at 8 type 9                     # wrong
+at 9 shot
+at 10.5 when {klawisze[biezaceOkno].top}==2 type {klawisze[biezaceOkno].right}{klawisze[biezaceOkno].bottom}
+at 10.5 when {klawisze[biezaceOkno].top}==1 type {klawisze[biezaceOkno].right}
+at 11.5 shot
+at 15 shot
+end 16

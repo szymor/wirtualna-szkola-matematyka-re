@@ -1,0 +1,127 @@
+# 14_2_2_4 (city 2): items show in a window one after another (pokazywanyElement, every ~4 timer
+# ticks; no Random: the script's Random is commented out); the four with a place on the shelf
+# (1 3 6 8, info[].left: HotSpot 9 8 10 11) are dragged there, another one dragged plays the
+# wrong-answer video and flies back. Each moment checks in the port which item is shown, and
+# only once it has been up a tick (czasNastepnyElement <= 3: Wine's timer runs ~1.3 % slow).
+page 14_2_2_4.BDF
+at 5 click 560 380
+at 7 shot
+at 8 when {pokazywanyElement}==0 when {czasNastepnyElement}<=3 drag 120 91 300 300     # item 0 has no place: wrong
+at 9.5 shot
+at 10.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 10.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 10.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 10.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 11.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 11.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 11.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 11.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 13.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 13.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 13.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 13.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 14.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 14.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 14.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 14.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 16.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 16.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 16.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 16.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 17.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 17.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 17.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 17.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 19.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 19.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 19.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 19.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 20.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 20.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 20.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 20.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 22.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 22.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 22.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 22.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 23.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 23.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 23.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 23.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 25.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 25.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 25.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 25.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 26.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 26.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 26.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 26.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 28.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 28.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 28.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 28.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 29.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 29.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 29.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 29.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 31.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 31.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 31.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 31.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 32.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 32.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 32.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 32.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 34.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 34.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 34.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 34.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 35.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 35.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 35.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 35.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 37.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 37.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 37.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 37.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 38.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 38.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 38.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 38.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 40.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 40.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 40.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 40.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 41.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 41.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 41.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 41.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 43.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 43.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 43.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 43.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 44.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 44.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 44.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 44.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 46.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 46.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 46.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 46.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 47.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 47.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 47.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 47.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 49.0 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 49.0 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 49.0 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 49.0 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 50.5 when {pokazywanyElement}==1 when {info[1].top}==0 when {czasNastepnyElement}<=3 drag 120 90 282 179
+at 50.5 when {pokazywanyElement}==3 when {info[3].top}==0 when {czasNastepnyElement}<=3 drag 120 91 190 147
+at 50.5 when {pokazywanyElement}==6 when {info[6].top}==0 when {czasNastepnyElement}<=3 drag 122 87 387 217
+at 50.5 when {pokazywanyElement}==8 when {info[8].top}==0 when {czasNastepnyElement}<=3 drag 122 90 491 267
+at 16.7 shot
+at 28.7 shot
+at 40.7 shot
+at 52.7 shot
+end 54

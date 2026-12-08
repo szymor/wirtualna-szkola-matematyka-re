@@ -1,0 +1,178 @@
+# Playthrough (PORTING_PLAN.md M9.4), session 10 of 12: from the file play_09_town9 left under Wine,
+# Ala logs in, goes to the desk, the computer, town 10 and its stop 4 (14_A_4_1.BDF), solves it:
+# paying the prices, all six (coins_pay, every round, each round's steps gated on biezaceDzialanie; from the page's showing
+# at 50.4 s), and the program is closed: the close page saves her progress. The file is compared.
+state play_09_town9
+page PAGE3.BDF
+at 6 shot mask 200 216 240 240    # the stored name: run-time glyphs (R5)
+at 12 type \n                   # Ala (the first slot) logs in
+at 30 shot
+at 31 click 180 260             # the desk
+at 35 click 320 120             # the computer
+at 40 shot
+at 44 click 124 293             # town 10
+at 48 shot
+at 50 click 96 320             # its stop 4: 14_A_4_1.BDF
+at 55.40 click 560 380             # the counter character: the game starts
+at 57.40 shot
+at 63.40 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==1 click 330 336
+at 63.40 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==2 click 368 270
+at 63.40 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 63.40 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==10 click 369 351
+at 63.40 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 63.40 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 64.20 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==1 click 330 336
+at 64.20 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==2 click 368 270
+at 64.20 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 64.20 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==10 click 369 351
+at 64.20 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 64.20 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 65.00 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 65.00 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 65.00 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 65.80 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 65.80 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 65.80 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 66.60 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 66.60 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 67.40 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 68.20 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 69.00 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 69.80 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 70.60 when {biezaceDzialanie}==0 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 71.80 when {biezaceDzialanie}==0 click 40 115            # check
+at 76.40 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==1 click 330 336
+at 76.40 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==2 click 368 270
+at 76.40 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 76.40 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==10 click 369 351
+at 76.40 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 76.40 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 77.20 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==1 click 330 336
+at 77.20 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==2 click 368 270
+at 77.20 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 77.20 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==10 click 369 351
+at 77.20 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 77.20 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 78.00 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 78.00 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 78.00 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 78.80 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 78.80 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 78.80 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 79.60 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 79.60 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 80.40 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 81.20 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 82.00 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 82.80 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 83.60 when {biezaceDzialanie}==1 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 84.80 when {biezaceDzialanie}==1 click 40 115            # check
+at 89.40 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==1 click 330 336
+at 89.40 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==2 click 368 270
+at 89.40 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 89.40 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==10 click 369 351
+at 89.40 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 89.40 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 90.20 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==1 click 330 336
+at 90.20 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==2 click 368 270
+at 90.20 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 90.20 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==10 click 369 351
+at 90.20 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 90.20 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 91.00 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 91.00 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 91.00 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 91.80 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 91.80 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 91.80 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 92.60 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 92.60 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 93.40 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 94.20 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 95.00 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 95.80 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 96.60 when {biezaceDzialanie}==2 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 97.80 when {biezaceDzialanie}==2 click 40 115            # check
+at 102.40 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==1 click 330 336
+at 102.40 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==2 click 368 270
+at 102.40 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 102.40 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==10 click 369 351
+at 102.40 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 102.40 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 103.20 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==1 click 330 336
+at 103.20 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==2 click 368 270
+at 103.20 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 103.20 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==10 click 369 351
+at 103.20 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 103.20 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 104.00 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 104.00 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 104.00 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 104.80 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 104.80 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 104.80 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 105.60 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 105.60 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 106.40 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 107.20 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 108.00 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 108.80 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 109.60 when {biezaceDzialanie}==3 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 110.80 when {biezaceDzialanie}==3 click 40 115            # check
+at 115.40 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==1 click 330 336
+at 115.40 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==2 click 368 270
+at 115.40 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 115.40 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==10 click 369 351
+at 115.40 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 115.40 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 116.20 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==1 click 330 336
+at 116.20 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==2 click 368 270
+at 116.20 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 116.20 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==10 click 369 351
+at 116.20 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 116.20 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 117.00 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 117.00 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 117.00 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 117.80 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 117.80 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 117.80 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 118.60 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 118.60 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 119.40 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 120.20 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 121.00 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 121.80 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 122.60 when {biezaceDzialanie}==4 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 123.80 when {biezaceDzialanie}==4 click 40 115            # check
+at 128.40 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==1 click 330 336
+at 128.40 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==2 click 368 270
+at 128.40 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 128.40 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==10 click 369 351
+at 128.40 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 128.40 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 129.20 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==1 click 330 336
+at 129.20 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==2 click 368 270
+at 129.20 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 129.20 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==10 click 369 351
+at 129.20 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 129.20 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 130.00 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 130.00 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 130.00 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 130.80 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 130.80 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==20 click 369 351
+at 130.80 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 131.60 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==5 click 368 270
+at 131.60 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 132.40 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 133.20 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 134.00 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 134.80 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 135.60 when {biezaceDzialanie}==5 when {dzialania[biezaceDzialanie].top}==50 click 369 351
+at 136.80 when {biezaceDzialanie}==5 click 40 115            # check
+at 100.40 shot
+at 130.40 shot
+at 145.40 shot
+at 148.40 close
+end 152

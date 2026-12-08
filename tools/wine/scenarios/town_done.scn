@@ -1,0 +1,16 @@
+# A town finished: from the file play_11_last_task left (town 6's last task just solved), Ala logs
+# in and goes to the desk: PAGE5A finds town 6 complete and not yet celebrated and loads page16
+# (the town's celebration: its video and the robot's words); its end fades the screen out
+# (FadeScreen(0,1000)) and goes back (currentReturn 1: PAGE5A), which does not fade in.
+state play_11_last_task
+page PAGE3.BDF
+at 6 shot mask 200 216 240 240    # the stored name: run-time glyphs (R5)
+at 12 type \n                   # Ala logs in
+at 30 shot
+at 31 click 180 260             # the desk: page16
+at 36 shot
+at 45 shot
+at 55 shot
+at 62 shot
+at 70 shot
+end 72

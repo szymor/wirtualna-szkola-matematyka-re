@@ -1,10 +1,12 @@
 /* wsm: the player (engine front end).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- *   wsm [--fonts DIR] [--fullscreen] DISC
+ *   wsm [--fonts DIR] [--fullscreen] [--scale pixelart|nearest|linear|integer] DISC
  *                                play; DISC = .iso image or extracted disc directory; Alt+Enter
  *                                or F11 switches between the window and full screen (port
- *                                addition: the 640x480 picture is scaled, letterboxed)
+ *                                addition: the 640x480 picture is scaled, letterboxed); --scale
+ *                                or F10 picks how it is scaled (remembered in scale.txt in the
+ *                                user data folder; default pixelart, see SCALE_NAMES)
  *   wsm --headless DISC --out DIR [--until S] [--every S] [--seed N] [--mouse X Y] [--rest X Y] [--click S X Y]
  *       [--drag S "X,Y X,Y…"] [--type S TEXT] [--key S VK] [--move S X Y] [--wav FILE] [--save DIR] [--fonts DIR]
  *       [--goto PAGE] [--only S0 S1] [--quit S]...
@@ -20,9 +22,11 @@
  *                                Exit(); a run that only reaches --until is cut off like a killed one);
  *                                --var S SPEC prints "var S SPEC VALUE" at S on stdout, a script
  *                                variable (NAME, NAME[i], NAME[VAR], NAME[i].left …) or a sprite's
- *                                place (@Sprite_Holder.ID.x|y|v; engine_var_text)
+ *                                place (@Sprite_Holder.ID.x|y|v, hx|hy a point on its picture; engine_var_text)
  *
- * Without DISC the first .iso image next to the program is played (the release packages).
+ * Without DISC the first .iso image next to the program is played (the release packages); if
+ * there is none, the image chosen last time (disc.txt in the user data folder), else an
+ * open-file dialog asks for one and remembers it.
  *
  * Fonts for glyphs the pages lack (typed text): DIR from --fonts, the "fonts" folder in the
  * user data directory, the "fonts" folder next to the program, then the system's font folders; the Windows fonts are preferred over
@@ -39,6 +43,7 @@
 #include "player/png.h"
 #include "util/cp1250.h"
 #include "vfs/vfs.h"
+#include "player/icon.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,8 +61,53 @@ typedef struct {
     uint8_t rgb[ENGINE_W * ENGINE_H * 3];
     int sys_cursor;
     SDL_Keycode swallow; /* the key whose release the fullscreen toggle keeps from the engine */
+    int scale; /* SCALE_* */
     char pref[512]; /* user data folder: CVarStorage files, printed diplomas */
 } App;
+
+/* How the 640x480 picture fills the window (port addition). Nearest sampling by a factor that is
+ * not whole (1080/480 = 2.25) draws source pixels 2 or 3 screen pixels wide, so 1-pixel font
+ * strokes look uneven; pixel-art sampling keeps them even and blends only the pixel edges. */
+enum { SCALE_PIXELART, SCALE_NEAREST, SCALE_LINEAR, SCALE_INTEGER, SCALE_COUNT };
+static const char *const SCALE_NAMES[SCALE_COUNT] = {"pixelart", "nearest", "linear", "integer"};
+
+static int scale_of(const char *name)
+{
+    for (int i = 0; i < SCALE_COUNT; i++)
+        if (strncmp(name, SCALE_NAMES[i], strlen(SCALE_NAMES[i])) == 0)
+            return i;
+    return -1;
+}
+
+static void apply_scale(App *a)
+{
+    static const SDL_ScaleMode mode[SCALE_COUNT] = {SDL_SCALEMODE_PIXELART, SDL_SCALEMODE_NEAREST,
+                                                    SDL_SCALEMODE_LINEAR, SDL_SCALEMODE_NEAREST};
+    SDL_SetRenderLogicalPresentation(a->ren, ENGINE_W, ENGINE_H,
+                                     a->scale == SCALE_INTEGER ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
+                                                               : SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    if (!SDL_SetTextureScaleMode(a->tex, mode[a->scale]))
+        SDL_SetTextureScaleMode(a->tex, SDL_SCALEMODE_NEAREST); /* a renderer without pixel-art sampling */
+}
+
+/* scale.txt in the user data folder: the mode chosen last (--scale or F10) */
+static void remembered_scale(App *a, int save)
+{
+    char file[1200];
+    snprintf(file, sizeof file, "%sscale.txt", a->pref);
+    if (!a->pref[0])
+        return;
+    if (save) {
+        SDL_SaveFile(file, SCALE_NAMES[a->scale], strlen(SCALE_NAMES[a->scale]));
+        return;
+    }
+    size_t len = 0;
+    char *text = SDL_LoadFile(file, &len);
+    int s = text ? scale_of(text) : -1;
+    if (s >= 0)
+        a->scale = s;
+    SDL_free(text);
+}
 
 /* PrintBuffer: the original prints (the print dialog, then the page); the port saves the same
  * picture as a PNG in the user data folder and says where (port addition, decision recorded in
@@ -550,6 +600,66 @@ static int find_image(char *path, size_t n)
     return ok;
 }
 
+/* The image chosen last time (port addition): DISC.txt in the user data folder. */
+static void remembered_image(char *path, size_t n, int save)
+{
+    char *pref = SDL_GetPrefPath("YDP", "WSMatem");
+    if (!pref)
+        return;
+    char file[1200];
+    snprintf(file, sizeof file, "%sdisc.txt", pref);
+    SDL_free(pref);
+    if (save) {
+        SDL_SaveFile(file, path, strlen(path));
+        return;
+    }
+    size_t len = 0;
+    char *text = SDL_LoadFile(file, &len);
+    path[0] = 0;
+    if (text && len > 0 && len < n) {
+        memcpy(path, text, len);
+        path[len] = 0;
+        path[strcspn(path, "\r\n")] = 0;
+        SDL_PathInfo info;
+        if (!SDL_GetPathInfo(path, &info))
+            path[0] = 0; /* moved or deleted since */
+    }
+    SDL_free(text);
+}
+
+typedef struct {
+    char path[1024];
+    int done;
+} Pick;
+
+static void SDLCALL picked(void *ud, const char *const *files, int filter)
+{
+    (void)filter;
+    Pick *p = ud;
+    if (files && files[0])
+        snprintf(p->path, sizeof p->path, "%s", files[0]);
+    else if (!files)
+        SDL_Log("file dialog: %s", SDL_GetError());
+    p->done = 1;
+}
+
+/* No image given or found: an open-file dialog (port addition). Needs the video subsystem. */
+static int ask_image(char *path, size_t n)
+{
+    static const SDL_DialogFileFilter filters[] = {{"Obraz płyty (*.iso)", "iso"}, {"Wszystkie pliki", "*"}};
+    Pick p = {{0}, 0};
+    SDL_ShowOpenFileDialog(picked, &p, NULL, filters, 2, SDL_GetUserFolder(SDL_FOLDER_HOME), false);
+    while (!p.done) {
+        SDL_Event ev;
+        if (SDL_WaitEventTimeout(&ev, 100) && ev.type == SDL_EVENT_QUIT)
+            break;
+    }
+    if (!p.path[0])
+        return 0;
+    snprintf(path, n, "%s", p.path);
+    return 1;
+}
+
 SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
 {
     if (argc >= 2 && strcmp(argv[1], "--headless") == 0) {
@@ -557,26 +667,24 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
         return rc == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
     }
     const char *disc = NULL, *fonts = NULL;
-    int fullscreen = 0;
+    int fullscreen = 0, scale = -1;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--fonts") == 0 && i + 1 < argc)
             fonts = argv[++i];
+        else if (strcmp(argv[i], "--scale") == 0 && i + 1 < argc) {
+            const char *name = argv[++i];
+            scale = scale_of(name);
+            if (scale < 0 || strlen(name) != strlen(SCALE_NAMES[scale])) {
+                SDL_Log("--scale: pixelart, nearest, linear or integer, not \"%s\"", name);
+                return SDL_APP_FAILURE;
+            }
+        }
         else if (strcmp(argv[i], "--fullscreen") == 0)
             fullscreen = 1;
         else if (!disc)
             disc = argv[i];
         else
             disc = NULL, i = argc;
-    }
-    char found[1024];
-    if (!disc && argc <= 1 && find_image(found, sizeof found))
-        disc = found;
-    if (!disc) {
-        SDL_Log("usage: wsm [--fonts DIR] [--fullscreen] DISC | wsm --headless DISC --out DIR [--until S] [--every S] [--click S X Y]...");
-        fail_box("Podaj obraz płyty „Wirtualna Szkoła – Matematyka” (plik .iso albo katalog z zawartością płyty):\n"
-                 "  wsm YDP_WS_MAT.iso\n"
-                 "albo umieść plik .iso obok programu.");
-        return SDL_APP_FAILURE;
     }
     App *a = SDL_calloc(1, sizeof *a);
     if (!a)
@@ -586,8 +694,31 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
         SDL_Log("SDL_Init: %s", SDL_GetError());
         return SDL_APP_FAILURE;
     }
+    /* No DISC argument: an .iso next to the program, else the image chosen last time, else a dialog */
+    char found[1024];
+    int chosen = 0;
+    if (!disc && argc <= 1 && find_image(found, sizeof found))
+        disc = found;
+    if (!disc && argc <= 1) {
+        remembered_image(found, sizeof found, 0);
+        if (found[0])
+            disc = found;
+        else if (ask_image(found, sizeof found))
+            disc = found, chosen = 1;
+    }
+    if (!disc) {
+        SDL_Log("usage: wsm [--fonts DIR] [--fullscreen] [--scale pixelart|nearest|linear|integer] DISC | wsm --headless DISC --out DIR [--until S] [--every S] [--click S X Y]...");
+        fail_box("Podaj obraz płyty „Wirtualna Szkoła – Matematyka” (plik .iso albo katalog z zawartością płyty):\n"
+                 "  wsm YDP_WS_MAT.iso\n"
+                 "albo umieść plik .iso obok programu.");
+        return SDL_APP_FAILURE;
+    }
     char err[256];
     a->vfs = vfs_open(disc, err, sizeof err);
+    if (!a->vfs && disc == found && !chosen && ask_image(found, sizeof found)) /* remembered, gone bad */
+        a->vfs = vfs_open(disc, err, sizeof err), chosen = 1;
+    if (a->vfs && chosen)
+        remembered_image(found, sizeof found, 1);
     if (!a->vfs) {
         SDL_Log("%s", err);
         char msg[1400];
@@ -600,11 +731,14 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
         SDL_Log("window: %s", SDL_GetError());
         return SDL_APP_FAILURE;
     }
-    SDL_SetRenderLogicalPresentation(a->ren, ENGINE_W, ENGINE_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    SDL_Surface *icon = SDL_CreateSurfaceFrom(48, 48, SDL_PIXELFORMAT_RGBA32, (void *)wsm_icon_rgba, 48 * 4);
+    if (icon) { /* the port's own icon (tools/make_icon.py) */
+        SDL_SetWindowIcon(a->win, icon);
+        SDL_DestroySurface(icon);
+    }
     if (fullscreen)
         SDL_SetWindowFullscreen(a->win, true);
     a->tex = SDL_CreateTexture(a->ren, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, ENGINE_W, ENGINE_H);
-    SDL_SetTextureScaleMode(a->tex, SDL_SCALEMODE_NEAREST);
     a->spec = (SDL_AudioSpec){SDL_AUDIO_S16LE, 1, 22050};
     a->audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &a->spec, NULL, NULL);
     if (a->audio)
@@ -615,6 +749,12 @@ SDL_AppResult SDL_AppInit(void **state, int argc, char **argv)
     FontDirs fd;
     font_dirs(&fd, fonts, pref);
     snprintf(a->pref, sizeof a->pref, "%s", pref ? pref : "");
+    remembered_scale(a, 0);
+    if (scale >= 0) {
+        a->scale = scale;
+        remembered_scale(a, 1);
+    }
+    apply_scale(a);
     EngineHost host = {a, on_audio, on_audio_clear, on_log, NULL, pref, fd.ptr, fd.n, on_print};
     /* srand(time(NULL)) as the original's script object does [WSMatem.exe 0x40fd45] */
     a->eng = engine_new(a->vfs, &host, (uint32_t)time(NULL), err, sizeof err);
@@ -670,6 +810,17 @@ SDL_AppResult SDL_AppEvent(void *state, SDL_Event *ev)
             /* fullscreen toggle (port addition): neither the key nor its release reaches the page */
             if (!ev->key.repeat)
                 SDL_SetWindowFullscreen(a->win, !(SDL_GetWindowFlags(a->win) & SDL_WINDOW_FULLSCREEN));
+            a->swallow = k;
+            break;
+        }
+        if (ev->type == SDL_EVENT_KEY_DOWN && k == SDLK_F10) {
+            /* next scaling mode (port addition): the key and its release stay away from the page */
+            if (!ev->key.repeat) {
+                a->scale = (a->scale + 1) % SCALE_COUNT;
+                apply_scale(a);
+                remembered_scale(a, 1);
+                SDL_Log("scale: %s", SCALE_NAMES[a->scale]);
+            }
             a->swallow = k;
             break;
         }

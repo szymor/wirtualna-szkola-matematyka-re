@@ -602,6 +602,57 @@ int sprite_position(const Comp *c, int id, int32_t *x, int32_t *y, int *visible)
     return 1;
 }
 
+/* For the test harness (wsm --var @NAME.ID.hx|hy): a point on the sprite's picture to press, in
+ * screen coordinates: opaque in the current frame and in the frames before and after it (an
+ * animated sprite may change frame between reading and pressing), with a 2-pixel opaque margin,
+ * nearest the middle of those points. 0 if there is none. */
+int sprite_hit_point(const Comp *c, int id, int32_t *hx, int32_t *hy)
+{
+    const SpriteState *st = c->st;
+    if (!st || id < 0 || id >= st->n)
+        return 0;
+    const Sprite *s = &st->sp[id];
+    const uint8_t *p = phase_rec(s, s->phase);
+    int32_t fw = ri32(p + PH_FRAME_W), h = ri32(p + PH_HEIGHT), n = ri32(p + PH_FRAMES);
+    int stride = (int)((rd32(p + PH_STRIP_W) & 0xffff) + 3) & ~3;
+    const uint8_t *strip = s->img + 0xb8 + rd32(p + PH_STRIP);
+    int transparent = ri32(p + PH_TRANSPARENT);
+    uint8_t key = (uint8_t)rd32(p + PH_KEY);
+    if (n < 1)
+        n = 1;
+#define OPAQUE(f, x, y) (!transparent || strip[(size_t)(h - 1 - (y)) * (size_t)stride + (size_t)((f) * fw + (x))] != key)
+    long sx = 0, sy = 0, cnt = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        long best = -1;
+        for (int y = 2; y < h - 2; y++)
+            for (int x = 2; x < fw - 2; x++) {
+                int ok = 1;
+                for (int df = -1; df <= 1 && ok; df++) {
+                    int f = ((s->frame + df) % n + n) % n;
+                    for (int dy = -2; dy <= 2 && ok; dy += 2)
+                        for (int dx = -2; dx <= 2 && ok; dx += 2)
+                            ok = OPAQUE(f, x + dx, y + dy);
+                }
+                if (!ok)
+                    continue;
+                if (pass == 0) {
+                    sx += x, sy += y, cnt++;
+                } else {
+                    long d = (x * cnt - sx) * (x * cnt - sx) + (y * cnt - sy) * (y * cnt - sy);
+                    if (best < 0 || d < best) {
+                        best = d;
+                        *hx = ftol32(s->x) + x;
+                        *hy = ftol32(s->y) + y;
+                    }
+                }
+            }
+        if (pass == 0 && cnt == 0)
+            return 0;
+    }
+#undef OPAQUE
+    return 1;
+}
+
 int sprite_create(Comp *c)
 {
     const BdfPage *pg = c->src;

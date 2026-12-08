@@ -1,0 +1,24 @@
+# 14_A_4_3 (city 10): money on the table, a price per bead (Random); beads are clicked onto the
+# string (Sprite 0: one per click, up to 10; a bead on the string clicked takes the last one off),
+# then the check button (group Sprite 12, here at the left edge) is right for as many as the money
+# buys (SprawdzRozwiazanie). How many: {dzialania.left/cena} from the port (`when`).
+page 14_A_4_3.BDF
+at 5 click 560 380
+at 7 shot
+at 8 click 28 165               # check with none: wrong (unless the money buys none)
+at 9 shot
+at 11.0 when {dzialania.left/cena}>0 click 63 117
+at 11.8 when {dzialania.left/cena}>1 click 63 117
+at 12.6 when {dzialania.left/cena}>2 click 63 117
+at 13.4 when {dzialania.left/cena}>3 click 63 117
+at 14.2 when {dzialania.left/cena}>4 click 63 117
+at 15.0 when {dzialania.left/cena}>5 click 63 117
+at 15.8 when {dzialania.left/cena}>6 click 63 117
+at 16.6 when {dzialania.left/cena}>7 click 63 117
+at 17.4 when {dzialania.left/cena}>8 click 63 117
+at 18.2 when {dzialania.left/cena}>9 click 63 117
+at 19.0 shot
+at 20.0 click 28 165            # check: right
+at 21.0 shot
+at 24.0 shot
+end 25

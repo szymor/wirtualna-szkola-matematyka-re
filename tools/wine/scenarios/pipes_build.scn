@@ -1,0 +1,26 @@
+# 14_3_4_1 (city 3): a pipeline built round the stones from the outlet down to the tank by clicking
+# pipe pieces (Sprite 0..7: corners, straights; each flies to the open end, one that would hit a
+# stone or an earlier pipe flies back to its stack, doSmietnika) and the bin (Sprite 8: the last
+# piece back). A sequence of clicks, not a solution (the route is a geometry puzzle; the question
+# at the end is left to the playthrough). No Random.
+page 14_3_4_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8.0 click 220 87
+at 10.5 click 220 87
+at 13.0 click 172 88
+at 15.1 shot
+at 15.5 click 102 71
+at 18.0 click 220 118
+at 20.5 click 218 59
+at 22.6 shot
+at 23.0 click 283 93
+at 25.5 click 138 72
+at 28.0 click 103 106
+at 30.1 shot
+at 30.5 click 139 106
+at 33.0 click 172 88
+at 35.5 click 220 87
+at 37.6 shot
+at 40.0 shot
+end 41

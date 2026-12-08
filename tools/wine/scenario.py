@@ -19,14 +19,17 @@ A scenario is tools/wine/scenarios/NAME.scn, one step per line (`#` starts a com
                            PATH_STEPS moves 20 ms apart), release: a free-hand line (RegionHolder)
   at S type TEXT           keys for TEXT, 150 ms apart (\\n Enter, \\b Backspace); {SPEC} in
                            TEXT is a script variable's value at that moment (NAME, NAME[i],
-                           NAME[i].left, NAME[VAR].left …, or sums and products of them
-                           and numbers: {A+B-1}, {A*B}; {mask:NAME} is what the last field of
+                           NAME[i].left, NAME[VAR].left …, or sums, products and integer
+                           quotients of them and numbers: {A+B-1}, {A*B}, {A/B};
+                           {mask:NAME} is what the last field of
                            the EditBox mask in the CString NAME expects): an answer the page
                            drew with Random, see below
   at S key VK              a virtual key (decimal or 0x…), e.g. 13 for Enter
   at S click {SPEC} {SPEC} …   any coordinate of move, click, drag or path may be {SPEC}: its value
                            at the press (S + PRESS_DELAY), e.g. {@Sprite_Holder.3.x+12}, a
-                           sprite's position (@NAME.ID.x|y|v, Group.NAME for the group's): to
+                           sprite's position (@NAME.ID.x|y|v, Group.NAME for the group's; hx|hy
+                           a point to press on its picture, opaque in this frame and the ones
+                           next to it): to
                            catch something that moves at random (under Wine played LOOKAHEAD
                            after the values are read)
   at S when {SPEC}OPN STEP   STEP (any of these but shot, or another `when`) only if SPEC (a
@@ -39,7 +42,7 @@ A scenario is tools/wine/scenarios/NAME.scn, one step per line (`#` starts a com
   at S close               the program is closed (Wine: Alt+F4; port: --quit), so the close page
                            (CLOSE.BDF) saves the player's data
   at S shot [mask X0 Y0 X1 Y1]   a screenshot (the rectangle left out of its comparison)
-  mask X0 Y0 X1 Y1         a rectangle left out of every comparison
+  mask X0 Y0 X1 Y1         a rectangle left out of every comparison (one per line, several allowed)
   state none|NAME|FILE.xxx the user data file to start from: none, the one scenario NAME left
                            under Wine, or a prepared one in tools/wine/scenarios (default: the
                            copy in OUT/state)
@@ -125,12 +128,14 @@ def parse_step(t, rest):
 
 
 def holds(v, op, n):
+    if v == '?':  # no such variable now
+        return False
     v = int(v)
     return {'==': v == n, '!=': v != n, '<=': v <= n, '>=': v >= n, '<': v < n, '>': v > n}[op]
 
 
 def parse(name):
-    sc = {'name': name, 'page': None, 'steps': [], 'end': None, 'mask': (0, 0, 0, 0), 'state': None}
+    sc = {'name': name, 'page': None, 'steps': [], 'end': None, 'mask': [], 'state': None}
     for n, line in enumerate(open(os.path.join(SCN, name + '.scn'), encoding='utf-8'), 1):
         line = line.split('#', 1)[0].strip()
         if not line:
@@ -141,7 +146,7 @@ def parse(name):
         elif w[0] == 'state':
             sc['state'] = w[1]
         elif w[0] == 'mask':
-            sc['mask'] = tuple(int(v) for v in w[1:5])
+            sc['mask'].append(tuple(int(v) for v in w[1:5]))  # several lines: several rectangles
         elif w[0] == 'end':
             sc['end'] = float(w[1])
         elif w[0] == 'at' and len(w) >= 3:
@@ -183,7 +188,10 @@ def start_state(out, sc):
     if sc['state'] and sc['state'].endswith('.xxx'):
         return os.path.join(SCN, sc['state'])
     if sc['state']:
-        return os.path.join(out, 'wine', sc['state'], SAVE)
+        f = os.path.join(out, 'wine', sc['state'], SAVE)
+        if not os.path.exists(f) and PREVIEWING:  # not run under Wine yet: the preview's file
+            f = os.path.join(out, 'preview', '%s-%s' % (sc['state'], SAVE))
+        return f
     return os.path.join(out, 'state', SAVE)
 
 
@@ -196,6 +204,7 @@ def put_state(src, dst_dir):
 
 
 PATH_STEPS = 8
+PREVIEWING = False  # preview: a `state NAME` not run under Wine yet starts from NAME's preview file
 LOOKAHEAD = 0.5  # a step with {SPEC} coordinates runs this long after its values are read
 # The pointer reaches the press point this long before the button goes down. With the move and the
 # press sent together, Wine handles the press first and the move after it: on a BitmapHolder item
@@ -313,7 +322,7 @@ def wine_one(out, sc, env):
             a = time.monotonic()
             if step[1] == 'when' and step[0] not in known:
                 ex = sorted({e for st in sc['steps'] if st[0] == step[0] for e, _, _ in conds(st)[0]})
-                known = {step[0]: evaluate(out, sc, log, pv, d, a - tv, ex)}
+                known = {step[0]: evaluate(out, sc, log, pv, d, a - tv, ex, strict=False)}
                 a = time.monotonic()
             if step[1] == 'shot':
                 shot(os.path.join(d, 's%02d.png' % i), env)
@@ -362,7 +371,7 @@ def traced_seed(d):
     return seed
 
 
-def values(out, sc, log, pv, d, t, specs, seed=None):
+def values(out, sc, log, pv, d, t, specs, seed=None, strict=True):
     """Script variables at the step's time t, during the Wine run: the port with the traced seed
     (or `seed`) and the actions logged so far, run to t, prints each one (wsm --var)."""
     for _ in range(50):  # the trace is written as Wine runs
@@ -403,7 +412,9 @@ def values(out, sc, log, pv, d, t, specs, seed=None):
             val[w[2]] = w[3]
     for sp in specs:
         if val.get(sp, '?') == '?':
-            sys.exit('%s: no value for {%s} at %.2f' % (sc['name'], sp, t))
+            if strict:
+                sys.exit('%s: no value for {%s} at %.2f' % (sc['name'], sp, t))
+            val[sp] = '?'  # a condition on it is false (e.g. the page has changed)
     return val
 
 
@@ -411,22 +422,27 @@ TERM = re.compile(r'\s*([+-]?)\s*([^+\s-][^+-]*?)\s*(?=[+-]|$)')
 
 
 def terms(expr):
-    """[(sign, [factor, ...])] of `A*B+C-3`: products of variables and numbers, added and
-    subtracted."""
-    return [(-1 if m.group(1) == '-' else 1, [f.strip() for f in m.group(2).split('*')])
-            for m in TERM.finditer(expr)]
+    """[(sign, [factor, ...])] of `A*B+C/2-3`: products and integer quotients of variables and
+    numbers, added and subtracted; a factor after / is kept as '/NAME'."""
+    out = []
+    for m in TERM.finditer(expr):
+        fs = re.split(r'(?=[*/])', m.group(2))
+        out.append((-1 if m.group(1) == '-' else 1,
+                    [f.strip().lstrip('*').strip() if not f.strip().startswith('/') else '/' + f.strip()[1:].strip()
+                     for f in fs if f.strip()]))
+    return out
 
 
-def evaluate(out, sc, log, pv, d, t, exprs, seed=None):
+def evaluate(out, sc, log, pv, d, t, exprs, seed=None, strict=True):
     """{expr: value} of SPECs at t (values()); an expr may add, subtract and multiply variables
     and numbers ({NAME[i].left+NAME[i].top}, {A*B}, {@Sprite_Holder.3.x+10}); a lone variable
     may be text."""
     num = re.compile(r'\d+$')
     masks = [e for e in exprs if e.startswith('mask:')]
     exprs = [e for e in exprs if not e.startswith('mask:')]
-    names = sorted({f for e in exprs for _, fs in terms(e) for f in fs if not num.match(f)} |
+    names = sorted({f.lstrip('/') for e in exprs for _, fs in terms(e) for f in fs if not num.match(f.lstrip('/'))} |
                    {e[5:] for e in masks})
-    val = values(out, sc, log, pv, d, t, names, seed) if names else {}
+    val = values(out, sc, log, pv, d, t, names, seed, strict) if names else {}
     res = {}
     for e in masks:  # mask:NAME, an EditBox mask in a CString: the text its last field expects
         m = re.findall(r'\[0/l\d+ ([^\]]*)\]', val[e[5:]])
@@ -435,14 +451,19 @@ def evaluate(out, sc, log, pv, d, t, exprs, seed=None):
         res[e] = m[-1]
     for e in exprs:
         tl = terms(e)
-        if len(tl) == 1 and tl[0][0] == 1 and len(tl[0][1]) == 1 and not num.match(tl[0][1][0]):
+        if len(tl) == 1 and tl[0][0] == 1 and len(tl[0][1]) == 1 and not num.match(tl[0][1][0]) \
+                and not tl[0][1][0].startswith('/'):
             res[e] = val[tl[0][1][0]]
+            continue
+        if any(val.get(f.lstrip('/')) == '?' for _, fs in tl for f in fs):
+            res[e] = '?'
             continue
         total = 0
         for sg, fs in tl:
             prod = 1
             for f in fs:
-                prod *= int(f) if num.match(f) else int(val[f])
+                v = int(f.lstrip('/')) if num.match(f.lstrip('/')) else int(val[f.lstrip('/')])
+                prod = prod // v if f.startswith('/') else prod * v  # the script's int division (both positive)
             total += sg * prod
         res[e] = str(total)
     return res
@@ -479,7 +500,7 @@ def resolve(out, sc, log, pv, d, t, step, seed=None, known=None):
     move's at t): where a moving sprite will be then."""
     c, step = conds(step)
     if c:
-        val = known if known is not None else evaluate(out, sc, log, pv, d, t, [e for e, _, _ in c], seed)
+        val = known if known is not None else evaluate(out, sc, log, pv, d, t, [e for e, _, _ in c], seed, strict=False)
         if not all(holds(val[e], op, n) for e, op, n in c):
             return None
     if step[1] == 'type' and '{' in step[2][0]:
@@ -634,7 +655,7 @@ def run_port(out, sc, acts, pv, seed):
             best = None
             for ms in near:
                 dd = ImageChops.difference(frame(ms), b).convert('L')
-                dd.paste(0, mask)
+                [dd.paste(0, m) for m in mask]
                 if extra:
                     dd.paste(0, extra)
                 n = 640 * 480 - dd.histogram()[0]
@@ -659,7 +680,7 @@ def run_port(out, sc, acts, pv, seed):
                         if k == 0:
                             break
                     parts.paste(rbest[1], rr[:2])
-                parts.paste(0, mask)
+                [parts.paste(0, m) for m in mask]
                 if extra:
                     parts.paste(0, extra)
             n = 640 * 480 - parts.histogram()[0]
@@ -721,6 +742,8 @@ def port_one(args):
 
 def preview(out, name):
     """The port alone, at the scenario's own times: OUT/preview/NAME-sNN.png (for writing scenarios)."""
+    global PREVIEWING
+    PREVIEWING = True
     sc = parse(name)
     d = os.path.join(out, 'preview')
     os.makedirs(d, exist_ok=True)
@@ -728,11 +751,16 @@ def preview(out, name):
     try:
         pv = port_pv(sc, tmp)
         acts, log = [], ['tv 0']  # {SPEC}s filled from the port with seed PREVIEW_SEED
+        known = {}  # the `when` values of one moment, read once (as under Wine)
         for i, step in enumerate(sc['steps']):
+            if step[1] == 'when' and step[0] not in known:
+                ex = sorted({e for st in sc['steps'] if st[0] == step[0] for e, _, _ in conds(st)[0]})
+                known = {step[0]: evaluate(out, sc, log, pv, d, step[0], ex, PREVIEW_SEED, strict=False)}
+            k = known.get(step[0])
             if has_coords(step):  # played LOOKAHEAD late, as under Wine
                 step = (step[0] + LOOKAHEAD,) + step[1:]
             if step[1] == 'when' or has_coords(step) or (step[1] == 'type' and '{' in step[2][0]):
-                step = resolve(out, sc, log, pv, d, step[0], step, seed=PREVIEW_SEED)
+                step = resolve(out, sc, log, pv, d, step[0], step, seed=PREVIEW_SEED, known=k)
                 if step is None:
                     continue
             t, what, a = step

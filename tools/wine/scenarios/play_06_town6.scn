@@ -1,0 +1,34 @@
+# Playthrough (PORTING_PLAN.md M9.4), session 6 of 12: from the file play_05_town5 left under Wine,
+# Ala logs in, goes to the desk, the computer, town 6 and its stop 1 (14_6_1_1.BDF), solves it:
+# comparisons, as the scenario text_click (its steps from the page's showing at 50.4 s), and the
+# program is closed: the close page saves her progress. The file both leave is compared.
+state play_05_town5
+page PAGE3.BDF
+at 6 shot mask 200 216 240 240    # the stored name: run-time glyphs (R5)
+at 12 type \n                   # Ala (the first slot) logs in
+at 30 shot
+at 31 click 180 260             # the desk
+at 35 click 320 120             # the computer
+at 40 shot
+at 44 click 518 288             # town 6
+at 48 shot
+at 50 click 481 277             # its stop 1: 14_6_1_1.BDF
+at 80.40 shot
+at 81.40 click 319 438    # < : wrong
+at 82.40 shot
+at 85.40 shot
+at 88.40 click 213 438    # >
+at 89.40 shot
+at 92.40 click 319 438    # <
+at 96.40 click 266 453    # =
+at 96.90 shot
+at 100.40 click 213 438    # >
+at 104.40 click 319 438    # <
+at 108.40 click 266 453    # = : the last one
+at 109.40 shot
+at 112.40 shot
+at 116.40 shot
+at 122.40 shot
+at 128.40 shot
+at 131.40 close
+end 135

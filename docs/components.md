@@ -265,7 +265,9 @@ is `u32` name length, name, `u32` size of the rest, `u32` type (script type numb
   `CLOSE.BDF`'s `OnOpenPage`, run whenever the program closes (engine.md §Closing).
 - Port: files in the user's data directory (`SDL_GetPrefPath`), in memory for headless runs
   unless `--save DIR`; same format as the original's, byte for byte against Wine
-  (`tools/wine/scenarios/save_*.scn`).
+  (`tools/wine/scenarios/save_*.scn`). `tools/storage.py dump|set` lists a file and changes
+  numbers in place (prepared players for scenarios: `almost_done.xxx`). A record's size counts its
+  own 4 bytes; the 8 bytes of SaveVar's off-by-8 sit at the end as zeros.
 
 ## FontControl **[FontControl.dll]**
 

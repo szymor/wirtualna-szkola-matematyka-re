@@ -1,0 +1,27 @@
+# 14_8_4_4 (city 8): counting in steps: four additions (round 2 on: subtractions) drawn with
+# Random in four EditBoxes, each typed in turn (TextEqalMask moves the focus; OnKeyUp: a wrong
+# entry of the mask's length plays the wrong-answer video); the green and blue buttons (Sprite 2,
+# 3) move the marker along the number line. Answers: what maski[sprawdzanie] expects.
+page 14_8_4_4.BDF
+mask 0 266 640 268               # the carets' last rows (two rows of boxes): drawn or not under Wine (RE_NOTES)
+mask 0 353 640 355
+at 5 click 560 380
+at 7 shot
+at 8 click 375 409              # green: the marker one step on
+at 9 click 277 407              # blue: back
+at 10 shot
+at 10.5 type 99                 # wrong (or too long)
+at 11.5 shot
+at 12.5 type \b\b
+at 13.5 type {mask:maski[sprawdzanie]}
+at 15.0 type {mask:maski[sprawdzanie]}
+at 16.5 type {mask:maski[sprawdzanie]}
+at 18.0 type {mask:maski[sprawdzanie]}
+at 19.5 shot
+at 21.0 type {mask:maski[sprawdzanie]}
+at 22.5 type {mask:maski[sprawdzanie]}
+at 24.0 type {mask:maski[sprawdzanie]}
+at 25.5 type {mask:maski[sprawdzanie]}
+at 27.0 shot
+at 30.5 shot
+end 32

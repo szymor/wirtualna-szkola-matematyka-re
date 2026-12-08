@@ -1,0 +1,19 @@
+# 14_4_4_1 (city 4): number cards dragged from the basket into the empty boxes on the shelf (18 17 16
+# 14 13 10 into HotSpot 0..5; elsewhere back with the wrong-answer video); the sixth starts the
+# voice counting down the shelf. No Random (page 3 of the unit draws its places).
+page 14_4_4_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8 drag 147 385 300 250       # card 18 dropped off the shelf: back
+at 9.5 shot
+at 11.0 drag 147 385 134 156
+at 12.6 drag 182 381 188 155
+at 14.2 drag 148 368 245 142
+at 15.4 shot
+at 15.8 drag 112 381 356 153
+at 17.4 drag 199 375 423 152
+at 19.0 drag 154 364 592 142
+at 21.1 shot
+at 25.6 shot
+at 30.6 shot
+end 32

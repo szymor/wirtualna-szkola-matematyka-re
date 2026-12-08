@@ -1,0 +1,37 @@
+# Playthrough (PORTING_PLAN.md M9.4), session 1 of 12: from the file save_new_user left under Wine,
+# Ala logs in, goes to the desk, the computer, town 1 and its stop 1 (14_1_1_1.BDF), solves it:
+# tools into crates, as the scenario tools_crates (its steps from the page's showing at 50.4 s), and the
+# program is closed: the close page saves her progress. The file both leave is compared.
+state save_new_user
+page PAGE3.BDF
+at 6 shot mask 200 216 240 240    # the stored name: run-time glyphs (R5)
+at 12 type \n                   # Ala (the first slot) logs in
+at 30 shot
+at 31 click 180 260             # the desk
+at 35 click 320 120             # the computer
+at 40 shot
+at 44 click 125 208             # town 1
+at 48 shot
+at 50 click 125 170             # its stop 1: 14_1_1_1.BDF
+at 55.40 click 560 380
+at 57.40 shot
+at 58.40 drag 396 397 159 142    # hammer into the saws' crate: back
+at 59.40 shot
+at 61.40 drag 396 397 526 157
+at 62.40 shot
+at 63.60 drag 343 320 159 142
+at 65.80 drag 500 230 363 129
+at 68.00 drag 481 282 526 157
+at 70.20 drag 232 396 159 142
+at 71.20 shot
+at 72.40 drag 248 283 363 129
+at 74.60 drag 145 261 159 142
+at 76.80 drag 387 273 363 129
+at 79.00 drag 338 204 159 142
+at 81.20 drag 48 279 363 129
+at 82.20 shot
+at 83.40 drag 164 224 363 129
+at 86.60 shot
+at 90.60 shot
+at 92.40 close
+end 96

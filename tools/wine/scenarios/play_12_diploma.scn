@@ -1,0 +1,20 @@
+# Playthrough (PORTING_PLAN.md M9.4), session 12 of 14: from the file play_11_last_task left under Wine, Ala opens the score board (every town
+# done), the diploma and prints it (the print dialog closed with Escape under Wine)
+# (the steps of the scenario print_diploma). The file both leave is compared.
+state play_11_last_task
+page PAGE3.BDF
+at 12 type \n
+at 30 shot
+at 31 click 560 260             # the score board
+at 34 shot
+at 36 click 544 424             # the active badge: the diploma page
+at 38 shot
+at 44 shot
+at 46 click 270 380             # the green tick: print
+at 49 winekey Escape            # Wine: the print dialog cancelled
+at 51 shot
+at 54 shot
+at 55 click 368 380             # the red button: back to the score board
+at 58 shot
+at 59 close
+end 63

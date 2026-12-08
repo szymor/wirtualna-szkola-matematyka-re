@@ -1,0 +1,19 @@
+# 14_6_3_2 (city 6): comparisons of numbers (porownania[]: 2?12, 13?3, 11?21, 10?100, 150?15,
+# 11?111): the sign is clicked in the text (Text_Holder.ClickOnText 1 ">", 2 "=", 3 "<"); right
+# shows it and the next pair comes 2 s later, wrong plays the wrong-answer video. No Random.
+page 14_6_3_2.BDF
+at 5 click 560 380
+at 7 shot
+at 8 click 286 442               # "=": wrong
+at 9 shot
+at 12.0 click 340 432
+at 13.0 shot
+at 15.5 click 233 430
+at 19.0 click 340 432
+at 22.5 click 340 432
+at 23.5 shot
+at 26.0 click 233 430
+at 29.5 click 340 432
+at 33.0 shot
+at 37.0 shot
+end 38

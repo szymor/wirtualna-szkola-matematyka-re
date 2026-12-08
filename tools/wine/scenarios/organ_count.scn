@@ -1,0 +1,110 @@
+# 14_5_3_1 (city 5): an organ plays a note a number of times (dzwieki[]: which note Random), the
+# times are counted and typed as a digit key once it stops (Sprite 35; OnKeyDown: right shows it and
+# the next note comes 2 s later, wrong plays the wrong-answer video); after all seven the keyboard
+# is played freely (keys and clicks on the organ keys, Sprites). Answers from the port (`when`).
+page 14_5_3_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 9.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 10.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 11.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 12.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 13.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 14.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 15.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 16.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 17.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 18.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 19.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 20.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 21.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 22.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 23.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 24.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 25.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 26.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 27.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 28.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 29.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 30.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 31.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 32.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 33.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 34.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 35.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 36.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 37.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 38.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 39.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 40.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 41.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 42.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 43.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 44.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 45.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 46.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 47.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 48.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 49.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 50.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 51.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 52.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 53.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 54.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 55.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 56.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 57.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 58.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 59.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 60.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 61.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 62.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 63.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 64.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 65.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 66.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 67.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 68.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 69.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 70.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 71.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 72.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 73.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 74.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 75.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 76.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 77.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 78.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 79.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 80.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 81.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 82.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 83.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 84.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 85.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 86.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 87.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 88.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 89.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 90.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 91.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 92.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 93.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 94.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 95.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 96.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 97.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 98.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 99.0 when {klawiaturaWidoczna}==0 when {dzwieki[biezacyDzwiek].bottom-dzwieki[biezacyDzwiek].top}>=0 when {dzwieki[biezacyDzwiek].right-dzwieki[biezacyDzwiek].top}!=0 type {dzwieki[biezacyDzwiek].top}
+at 20.5 shot
+at 40.5 shot
+at 60.5 shot
+at 80.5 shot
+at 99.5 shot
+at 101 key 9                    # free play: Tab plays an organ key
+at 102 shot
+at 103 click 112 399             # an organ key (Sprite 0)
+at 104.5 click 242 401           # another (Sprite 5)
+at 106 shot
+end 107

@@ -577,6 +577,10 @@ static void open_page(Engine *e, const char *name)
         free(old_data);
     }
     e->st.page_changes++;
+    /* the new page brings its palette: a fade-out's black ends here (a page that does not fade
+     * in shows at once: PAGE5A after a town or page16, as under Wine, town_return); one that
+     * fades in from its OnOpenPage starts that fade from black as before */
+    e->faded_out = 0;
     elog(e, "page %s", name);
     e->loaded = 1;
     e->st.handlers++;
@@ -751,7 +755,18 @@ static int host_component(void *ud, int group, int comp, const char *method, Val
         return 1;
     }
     if (c->cls == CL_VIDEO && strcmp(method, "Stop") == 0) {
+        /* [VideoHolder.dll 0x10003b00]: hides the window and sends MCI_STOP; the MCI window's
+         * mode change to stopped (MCIWNDM_NOTIFYMODE 0x20d, handler 0x10001120 → 0x10003b90)
+         * fires TheEnd as a movie's own end does. PAGE8, PAGE9 and PAGE11 skip their movie on a
+         * click with Stop() alone and go on from TheEnd. A movie already at its end does not
+         * change mode, so it fires nothing. [guess: the notification comes during Stop (MCIWnd
+         * checks the mode after its commands); Wine does not deliver clicks to the MCI window, W2] */
+        Movie *m = &e->mv;
+        int notify = m->active && !m->ended && m->comp == c;
+        int32_t idx = (int32_t)m->index;
         movie_stop(e);
+        if (notify)
+            fire_event(e, c, "TheEnd", &idx, 1);
         return 1;
     }
     if (c->ops && c->ops->call && c->ops->call(e, c, method, args, nargs))
@@ -1549,8 +1564,8 @@ void engine_quit(Engine *e)
 }
 const char *engine_error(const Engine *e) { return e->err; }
 
-/* @NAME.ID.x|y|v (NAME a SpriteHolder of the page, Group.NAME of the group): a sprite's position
- * or visibility, for the test harness. */
+/* @NAME.ID.x|y|v|hx|hy (NAME a SpriteHolder of the page, Group.NAME of the group): a sprite's
+ * position, visibility or a point to press on it, for the test harness. */
 static int sprite_var_text(const Engine *e, const char *spec, char *out, size_t n)
 {
     int group = strncmp(spec, "Group.", 6) == 0;
@@ -1560,7 +1575,9 @@ static int sprite_var_text(const Engine *e, const char *spec, char *out, size_t 
         return 0;
     char *end;
     long id = strtol(dot + 1, &end, 10);
-    if (end == dot + 1 || *end != '.' || (strcmp(end + 1, "x") && strcmp(end + 1, "y") && strcmp(end + 1, "v")))
+    const char *f = end + 1;
+    if (end == dot + 1 || *end != '.' || (strcmp(f, "x") && strcmp(f, "y") && strcmp(f, "v") && strcmp(f, "hx") &&
+                                          strcmp(f, "hy")))
         return 0;
     size_t cnt = group ? e->ngc : e->npc;
     for (size_t i = 0; i < cnt; i++) {
@@ -1570,9 +1587,15 @@ static int sprite_var_text(const Engine *e, const char *spec, char *out, size_t 
             continue;
         int32_t x, y;
         int vis;
+        if (f[0] == 'h') { /* a point to press on its picture (sprite_hit_point) */
+            if (!sprite_hit_point(c, (int)id, &x, &y))
+                return 0;
+            snprintf(out, n, "%d", (int)(f[1] == 'x' ? x : y));
+            return 1;
+        }
         if (!sprite_position(c, (int)id, &x, &y, &vis))
             return 0;
-        snprintf(out, n, "%d", (int)(end[1] == 'x' ? x : end[1] == 'y' ? y : vis));
+        snprintf(out, n, "%d", (int)(f[0] == 'x' ? x : f[0] == 'y' ? y : vis));
         return 1;
     }
     return 0;

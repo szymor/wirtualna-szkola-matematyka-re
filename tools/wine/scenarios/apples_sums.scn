@@ -1,0 +1,48 @@
+# 14_8_1_1 (city 8): apples grow on the tree (an addition, Random), then the sum is typed whole,
+# "a+b=s" (either order); then some fall (a subtraction): "s-r=d" (OnKeyUp; a wrong entry of the
+# answer's length plays the wrong-answer video). Typed when the page waits for it (sprawdzanie 1,
+# typDzialania 0 / 1), with the numbers from the port.
+page 14_8_1_1.BDF
+mask 0 294 640 296               # the caret's last row: drawn or not under Wine depending on repaints (RE_NOTES)
+at 5 click 560 380
+at 7 shot
+at 9.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 10.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 12.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 13.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 15.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 16.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 18.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 19.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 21.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 22.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 24.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 25.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 27.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 28.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 30.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 31.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 33.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 34.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 36.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 37.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 39.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 40.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 42.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 43.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 45.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 46.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 48.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 49.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 51.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 52.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 54.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 55.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 57.0 when {sprawdzanie}==1 when {typDzialania}==0 type {dzialania[biezaceDzialanie].left}+{dzialania[biezaceDzialanie].top}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 58.5 when {sprawdzanie}==1 when {typDzialania}==1 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}-{dzialania[biezaceDzialanie].right}={dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top-dzialania[biezaceDzialanie].right}
+at 15.4 shot
+at 25.4 shot
+at 35.4 shot
+at 45.4 shot
+at 55.4 shot
+end 61

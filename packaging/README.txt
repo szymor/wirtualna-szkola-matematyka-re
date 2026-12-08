@@ -10,10 +10,20 @@ Running
   wsm YDP_WS_MAT.iso          (Linux: ./wsm YDP_WS_MAT.iso)
   wsm path/to/disc-folder
 or put the .iso file next to the program and start it without arguments
-(on Windows: double-click wsm.exe, or drop the .iso onto it).
+(on Windows: double-click wsm.exe, or drop the .iso onto it). Without an
+argument and without an .iso next to it, the player asks for the image in a
+file dialog and remembers the choice for the next start.
+
+Linux: ./install-desktop-entry.sh adds the player to the application menu
+(with its icon); run it again after moving the folder, --remove takes it away.
 
   Alt+Enter or F11   window / full screen
   --fullscreen       start in full screen
+  F10                next way of scaling the picture (remembered):
+                     pixelart (default: even and nearly sharp), nearest
+                     (sharp, uneven pixel sizes), linear (smooth, blurry),
+                     integer (sharp and even, wider black border)
+  --scale MODE       start with one of these
 
 Saved progress and printed diplomas (PNG files) are kept in the user data
 folder: ~/.local/share/YDP/WSMatem/ on Linux, %APPDATA%\YDP\WSMatem\ on
@@ -25,7 +35,9 @@ Uruchamianie (po polsku)
   Potrzebna jest własna płyta „Wirtualna Szkoła – Matematyka” w postaci
   obrazu .iso albo katalogu z jej zawartością. Pakiet nie zawiera danych
   gry. Uruchom „wsm obraz.iso” albo umieść plik .iso obok programu i uruchom
-  go bez argumentów. Alt+Enter lub F11 przełącza pełny ekran.
+  go bez argumentów; bez obrazu obok program zapyta o plik i zapamięta wybór.
+  Alt+Enter lub F11 przełącza pełny ekran, F10 sposób skalowania obrazu. Linux: ./install-desktop-entry.sh
+  dodaje program do menu aplikacji.
 
 Licences
   The player is free software under the GNU General Public License,

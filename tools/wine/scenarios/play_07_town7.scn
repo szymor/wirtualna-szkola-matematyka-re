@@ -1,0 +1,44 @@
+# Playthrough (PORTING_PLAN.md M9.4), session 7 of 12: from the file play_06_town6 left under Wine,
+# Ala logs in, goes to the desk, the computer, town 7 and its stop 4 (14_7_4_1.BDF), solves it:
+# oars into the boat, as the scenario oars_boat (its steps from the page's showing at 50.4 s), and the
+# program is closed: the close page saves her progress. The file both leave is compared.
+state play_06_town6
+page PAGE3.BDF
+at 6 shot mask 200 216 240 240    # the stored name: run-time glyphs (R5)
+at 12 type \n                   # Ala (the first slot) logs in
+at 30 shot
+at 31 click 180 260             # the desk
+at 35 click 320 120             # the computer
+at 40 shot
+at 44 click 446 355             # town 7
+at 48 shot
+at 50 click 468 385             # its stop 4: 14_7_4_1.BDF
+at 55.40 click 560 380
+at 57.40 shot
+at 58.40 drag 303 422 560 150    # oar 0 dropped in the water: back
+at 59.90 shot
+at 61.40 drag 303 422 206 268
+at 63.00 drag 375 434 235 272
+at 64.60 drag 238 439 250 264
+at 65.80 shot
+at 66.20 drag 300 455 294 277
+at 67.80 drag 248 451 323 276
+at 69.40 drag 224 419 353 274
+at 71.00 drag 185 459 385 274
+at 72.60 drag 99 429 414 272
+at 73.80 shot
+at 74.20 drag 183 431 442 267
+at 75.80 drag 133 460 469 260
+at 77.40 drag 361 461 573 319
+at 80.00 shot
+at 81.00 type {11-pokazanychWiosel}    # the other order: shown later first
+at 82.50 type {pokazanychWiosel}
+at 83.50 shot
+at 84.50 type 12    # wrong
+at 85.50 shot
+at 87.00 type \b\b
+at 88.00 type 11
+at 89.00 shot
+at 93.00 shot
+at 95.40 close
+end 99

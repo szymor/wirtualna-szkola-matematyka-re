@@ -1,0 +1,53 @@
+# 14_2_4_0 (city 2): items flash up one by one for 1-4 timer ticks (which and how long: Random,
+# PokazElement); the four that belong in the wheelbarrow (Sprite 4..7) are clicked while shown
+# and fly into it, another plays the wrong-answer video. Each moment checks which item is up in
+# the port (`when {elementy[N].bottom}>1`: still shown at the press).
+# Only the first 16 s: every timer tick draws with Random and so do the greetings' video ends,
+# on real time; with Wine's slower timer the draws interleave otherwise after ~17 s (2 of 4 caught).
+page 14_2_4_0.BDF
+at 5 click 560 380
+at 6.5 shot
+at 7.0 when {elementy[4].bottom}>1 click 325 98
+at 7.0 when {elementy[5].bottom}>1 click 393 222
+at 7.5 when {elementy[1].bottom}>1 click 70 172     # a wrong one, if shown
+at 7.0 when {elementy[6].bottom}>1 click 542 213
+at 7.0 when {elementy[7].bottom}>1 click 206 267
+at 8.0 when {elementy[4].bottom}>1 click 325 98
+at 8.0 when {elementy[5].bottom}>1 click 393 222
+at 8.0 when {elementy[6].bottom}>1 click 542 213
+at 8.0 when {elementy[7].bottom}>1 click 206 267
+at 9.0 when {elementy[4].bottom}>1 click 325 98
+at 9.0 when {elementy[5].bottom}>1 click 393 222
+at 9.0 when {elementy[6].bottom}>1 click 542 213
+at 9.0 when {elementy[7].bottom}>1 click 206 267
+at 10.0 when {elementy[4].bottom}>1 click 325 98
+at 10.0 when {elementy[5].bottom}>1 click 393 222
+at 10.0 when {elementy[6].bottom}>1 click 542 213
+at 10.0 when {elementy[7].bottom}>1 click 206 267
+at 11.0 when {elementy[4].bottom}>1 click 325 98
+at 11.0 when {elementy[5].bottom}>1 click 393 222
+at 11.0 when {elementy[6].bottom}>1 click 542 213
+at 11.0 when {elementy[7].bottom}>1 click 206 267
+at 12.0 when {elementy[4].bottom}>1 click 325 98
+at 12.0 when {elementy[5].bottom}>1 click 393 222
+at 12.0 when {elementy[6].bottom}>1 click 542 213
+at 12.0 when {elementy[7].bottom}>1 click 206 267
+at 13.0 when {elementy[4].bottom}>1 click 325 98
+at 13.0 when {elementy[5].bottom}>1 click 393 222
+at 13.0 when {elementy[6].bottom}>1 click 542 213
+at 13.0 when {elementy[7].bottom}>1 click 206 267
+at 14.0 when {elementy[4].bottom}>1 click 325 98
+at 14.0 when {elementy[5].bottom}>1 click 393 222
+at 14.0 when {elementy[6].bottom}>1 click 542 213
+at 14.0 when {elementy[7].bottom}>1 click 206 267
+at 15.0 when {elementy[4].bottom}>1 click 325 98
+at 15.0 when {elementy[5].bottom}>1 click 393 222
+at 15.0 when {elementy[6].bottom}>1 click 542 213
+at 15.0 when {elementy[7].bottom}>1 click 206 267
+at 16.0 when {elementy[4].bottom}>1 click 325 98
+at 16.0 when {elementy[5].bottom}>1 click 393 222
+at 16.0 when {elementy[6].bottom}>1 click 542 213
+at 16.0 when {elementy[7].bottom}>1 click 206 267
+at 12.2 shot
+at 16.2 shot
+end 17
