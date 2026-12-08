@@ -235,6 +235,14 @@ static int tv_call(Engine *e, Comp *c, const char *m, Value *args, int nargs)
         st->frame_ms = (uint32_t)(rec(t, 0x7c) > 0 ? rec(t, 0x7c) : 100);
         t->finished = 0;
         start_audio(e, st, t);
+        /* the second argument is the soundtrack's volume: IDirectSoundBuffer::SetVolume
+         * [code 0x10009730, vtable +0x3c], hundredths of dB. Play(i, -10000) is silent: the robot's
+         * talking loop and page16/PAGE5C's videos, whose soundtracks are filled with 0x80 bytes (a
+         * constant -32640 as 16-bit samples) and would otherwise push every sound into clipping.
+         * DirectSound refuses values outside -10000..0 and keeps full volume. */
+        int32_t vol = nargs > 1 ? value_int(&args[1]) : 0;
+        if (st->voice && vol < 0 && vol >= -10000)
+            mixer_set(engine_mixer(e), st->voice, vol, 0, 0);
     } else if (strcmp(m, "Stop") == 0) { /* [code 0x10007600]: fires TheEnd */
         int cur = st->cur;
         if (stop_current(e, st)) {

@@ -220,9 +220,14 @@ Per video (record +0x4e8…+0x564 at run time): depth +0x554 (initially +0x510),
 - Draw [0x100067a0]: the playing video's picture; otherwise, if not finished and "show first",
   the stored first frame; if finished and "show last", the last picture. Transparent colour
   +0x74 only if +0x70.
-- `Play(i, mode)` [0x10007490]: stops the current video (no event), resets the two "show"
+- `Play(i, volume)` [0x10007490]: stops the current video (no event), resets the two "show"
   flags from their initial values and plays (frames every rec+0x7c ms, the soundtrack through
-  DirectSound). The end of the video fires **`TheEnd(i)`**.
+  DirectSound). The end of the video fires **`TheEnd(i)`**. The second argument is the
+  soundtrack's **volume**, handed to `IDirectSoundBuffer::SetVolume` [0x10009730, vtable +0x3c]
+  in hundredths of dB; scripts pass 0 or −10000 (silent). The 442 `Play(i, -10000)` calls are the
+  robot's talking loop (GRCURS, GRELEM, GRP video 35, GRPAN, GRWM) and the videos of page16 and
+  PAGE5C: their 25 soundtracks are filled with 0x80 bytes, as 16-bit samples a constant −32640,
+  which played aloud pushes every other sound into clipping (until 2026-12-08 the port did).
 - `Stop()` [0x10007600]: stops and fires **`TheEnd(i)`**. `ResetVideo(i)`: Stop, then first frame
   shown, not finished. `ShowFirsLastVideoFrame(i)` / `HideFirsLastVideoFrame(i)` set / clear both
   flags. `MoveTo`, `SetDeep`, `GetPosition`, `GetDeep`.
@@ -239,8 +244,7 @@ Per video (record +0x4e8…+0x564 at run time): depth +0x554 (initially +0x510),
     a new one releases the host's hover (+0x38) and gets **`MouseMoveIn(i)`** (+0x378); leave
     [0x10007c30] fires **`MouseMoveOut(i)`**.
   - In editor mode the button down starts dragging the video instead (not ported).
-- Open: the player object's exact timing (audio-driven or timer-driven, 0x10008cd0/0x10009730),
-  the meaning of Play's second argument.
+- Open: the player object's exact timing (audio-driven or timer-driven, 0x10008cd0/0x10009730).
 
 ## CVarStorage **[WSMatem.exe 0x42bf90…0x42c9f0]**
 

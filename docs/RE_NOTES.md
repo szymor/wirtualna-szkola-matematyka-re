@@ -438,6 +438,17 @@ loads the town; the port's `Stop` ended the movie without `TheEnd`. In VideoHold
 and PAGE11 (to a panorama) was stuck too. No scenario: Wine does not deliver clicks to the MCI
 window (W2); checked headless on all ten towns' route and PAGE9, PAGE11, PAGE12, PAGE7-5.
 
+### Distorted sound on page16 (2026-12-08, reported by the owner)
+
+The celebration's music and speech came out clipped to a buzz: two thirds of the samples at full
+scale. Its video soundtrack (as the robot's talking loop and PAGE5C's videos, 25 on the disc) is
+all 0x80 bytes, a constant −32640 as 16-bit samples, and the port played it at full volume.
+`Play(i, -10000)`'s second argument is the soundtrack's DirectSound volume [TransparentVideoHolder
+0x10009730 → `SetVolume`], so the original never hears it. Fixed (components.md
+§TransparentVideoHolder); page16 now clips 4 samples (peaks of the speech itself). The pages
+where the robot talks over a sound had the same distortion. Audio is not compared with Wine (only
+the sound starts, `tools/wine/sound_events.py`), so no scenario caught it.
+
 ## Viewer check against the original (M1, M2)
 
 `build/wsm-view --shot out.bmp YDP_WS_MAT.iso PAGE3.BDF` compared with the Wine screenshot of the
