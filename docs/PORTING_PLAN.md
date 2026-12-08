@@ -283,15 +283,15 @@ the right answers) is M9.
   Wine, seed search, per-region phase matching; `check.sh` step 17 with `WSM_PAGEPASS=1`).
 - ✅ Named screens with input: `tools/wine/scenario.py wine|port|report|preview` and
   `tools/wine/scenarios/*.scn` (clicks, drags, typing; Wine's actions replayed at their real times;
-  `check.sh` step 18; `state`/`close` and the user data file compared byte for byte): 35 scenarios
-  (17 more with M9.2).
+  `check.sh` step 18; `state`/`close` and the user data file compared byte for byte): 62 scenarios
+  (17 more with M9.2, 27 with M9.3).
   Also `cursor_rate.py` (pointer animation rate) and `sound_events.py` (sound starts against Wine's
   DirectSound trace).
 
 ### M9 — Content correctness: every task, and the whole game
 The engine is done; what is not known is whether each of the 175 task pages (`14_<town>_*`, 11–36
 per town) behaves as the original: a wrong answer rejected, the right one accepted, the points
-stored, the next task opened. 23 game units are played against Wine (tasks.md).
+stored, the next task opened. 50 game units are played against Wine (tasks.md).
 1. ✅ Mechanics table ([tasks.md](tasks.md), `tools/tasks.py`, 2026-12-07): 45 stops (one game
    each, no shared scripts), split into **73 game units** by the inputs each page's own script
    takes (type, digit keys, drag, clicks on sprites/hotspots/bitmaps/videos/text, free-hand
@@ -306,8 +306,14 @@ stored, the next task opened. 23 game units are played against Wine (tasks.md).
    `Bitmap_Holder.GetPixel` missing (two dial pages could not be answered), the sprite hit test's
    bottom-edge read (a seed took the press meant for the one under it), Wine taking a press
    before the move sent with it (scenarios now move first).
-3. A sample of further pages per mechanic (at least one per town), so a mechanic's variants are
-   seen; the table records which pages are covered.
+3. ✅ A sample of further pages per mechanic (at least one per town), so a mechanic's variants are
+   seen; the table records which pages are covered. **Done (2026-12-08)**: 27 more scenarios,
+   town 7 visited (all five units), **50 units of 73** played (type 11/12, drag 8/12,
+   click-sprite 6/11, type+drag 6/7), all identical to Wine. The harness reads moving targets
+   from the port (`{@Sprite_Holder.N.x}` coordinates at the press, nested `when`, products,
+   `{mask:maska}`). Found and fixed: `CString.Format` ignored `*` widths (14_8_4_2 advanced with
+   no answer). Left: 23 units of moving or timed targets (tasks.md §Next), every input kind
+   played elsewhere.
 4. A full playthrough as one scripted run from a new player to the diploma: each town's tasks
    solved (from a prepared user data file where one session would take hours), the score board,
    the badges, the museum, printing, closing. Compared with Wine at checkpoints and in the file.
@@ -338,7 +344,7 @@ and on-screen keyboard, Text_Holder synchronised reading; built-ins never called
 
 | # | Risk | Mitigation |
 |---|---|---|
-| R1 | Script semantics: edge cases a page reaches only in its event handlers (confirmed quirks: no operator precedence, early-exit `&&`/`||`, left-operand result types — M3) | Traced in the EXE; every handler dry-run; opening screens and 35 scenarios identical to Wine. What is left is the handlers no scenario reaches: M9 |
+| R1 | Script semantics: edge cases a page reaches only in its event handlers (confirmed quirks: no operator precedence, early-exit `&&`/`||`, left-operand result types — M3) | Traced in the EXE; every handler dry-run; opening screens and 62 scenarios identical to Wine. What is left is the handlers no scenario reaches: M9 |
 | R2 | Indeo 3 (`V1–V9.AVI`): ffmpeg's decoder may not be bit-exact vs Intel's codec | Decided: link minimal LGPL libavcodec (D3). No Intel-codec reference available under Wine, so video areas are masked in regression; revisit only if a Windows VM with the original codec becomes available |
 | R3 | Transparent videos (4 206 script uses) | Retired: format solved (M2), frames identical in the page pass and scenarios, soundtrack starts match Wine's DirectSound trace (M8) |
 | R4 | Wine is the only oracle: no Indeo 3 codec (movies black), fades calibrated to the machine, timers ≈101 ms | Movie areas and mid-fade frames left out of comparisons; a second oracle (Windows 95/98 in QEMU or 86Box with Intel's codec) needs a Windows image from the owner (M10) |
@@ -349,9 +355,10 @@ and on-screen keyboard, Text_Holder synchronised reading; built-ins never called
 | R9 | Task pages not played: a page-specific script path (an answer check, a points update) may differ | M9: a scenario per mechanic and a full playthrough against Wine |
 
 ## 6. Immediate next steps
-1. M9.3: a unit in town 7 (the only town not visited), then the other units of the large kinds
-   (`type`, `drag`, `click-sprite`).
-2. M10.3: decide the Arial Narrow fallback (bundle a Liberation Sans Narrow from an earlier release,
+1. M9.4: the full playthrough from a new player to the diploma (prepared user data files where
+   a session would take hours), compared with Wine at checkpoints and in the file.
+2. The 23 units left of M9.3 (moving or timed targets, tasks.md §Next), as time allows.
+3. M10.3: decide the Arial Narrow fallback (bundle a Liberation Sans Narrow from an earlier release,
    or fall back to Liberation Sans).
 
 Not planned unless decided otherwise: `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox) — the

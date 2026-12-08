@@ -1,0 +1,18 @@
+# 14_8_2_1 (city 8): blocks of 1-6 dragged into a row on the board (MouseDrop: HotSpot of the
+# row; elsewhere back with the wrong-answer video); one block, drawn with Random, starts in the
+# row (kolejnosc[0]) and is skipped (`when`); then "a+b+c+d+e=s" of the row in order is typed
+# (OnKeyUp; a wrong entry of its length plays the wrong-answer video), read from the port with
+# nested indices ({klocki[kolejnosc[i]].left}).
+page 14_8_2_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8.0 when {kolejnosc[0]}!=0 drag 186 412 300 236
+at 9.6 when {kolejnosc[0]}!=1 drag 157 448 300 236
+at 11.2 when {kolejnosc[0]}!=2 drag 303 448 300 236
+at 12.8 when {kolejnosc[0]}!=3 drag 303 413 300 236
+at 14.4 when {kolejnosc[0]}!=4 drag 254 448 300 236
+at 16.0 shot
+at 17.5 type {klocki[kolejnosc[0]].left}+{klocki[kolejnosc[1]].left}+{klocki[kolejnosc[2]].left}+{klocki[kolejnosc[3]].left}+{klocki[kolejnosc[4]].left}={klocki[kolejnosc[0]].left+klocki[kolejnosc[1]].left+klocki[kolejnosc[2]].left+klocki[kolejnosc[3]].left+klocki[kolejnosc[4]].left}
+at 20.5 shot
+at 24.0 shot
+end 25

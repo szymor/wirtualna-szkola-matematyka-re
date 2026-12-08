@@ -590,6 +590,18 @@ static int sp_hit_rect(Engine *e, Comp *c, const int32_t r[4], int depth)
     return 0;
 }
 
+/* For the test harness (wsm --var @NAME.ID.x): a sprite's drawn position and visibility. */
+int sprite_position(const Comp *c, int id, int32_t *x, int32_t *y, int *visible)
+{
+    const SpriteState *st = c->st;
+    if (!st || id < 0 || id >= st->n)
+        return 0;
+    *x = ftol32(st->sp[id].x);
+    *y = ftol32(st->sp[id].y);
+    *visible = st->sp[id].visible;
+    return 1;
+}
+
 int sprite_create(Comp *c)
 {
     const BdfPage *pg = c->src;

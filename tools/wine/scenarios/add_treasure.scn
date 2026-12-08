@@ -1,0 +1,23 @@
+# 14_7_1_1 (city 7): two heaps of treasure (Random sizes, drawn in OnOpenPage); the addition is
+# typed in three masked steps: the first heap, the second, the sum (EditBox.TextEqalMask builds
+# the next mask; OnKeyUp plays the wrong-answer video for a wrong entry of the mask's length).
+# The treasure then flies into the vault and the next sum comes. Answers read from the port:
+# {VARIABLE} and a sum of two.
+page 14_7_1_1.BDF
+at 5 click 560 380
+at 6.5 shot
+at 7 type 9                     # wrong: the mask's length
+at 8 shot
+at 9 type \b
+at 10 type {dzialania[biezacySkarb].left}
+at 11 shot
+at 11.5 type {dzialania[biezacySkarb].top}
+at 13 type {dzialania[biezacySkarb].left+dzialania[biezacySkarb].top}
+at 14 shot
+at 16 shot
+at 19 type {dzialania[biezacySkarb].left}
+at 20.5 type {dzialania[biezacySkarb].top}
+at 22 type {dzialania[biezacySkarb].left+dzialania[biezacySkarb].top}
+at 23 shot
+at 26 shot
+end 27

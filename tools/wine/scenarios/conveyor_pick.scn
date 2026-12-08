@@ -1,0 +1,34 @@
+# 14_2_2_1 (city 2): items ride down a conveyor (Sprite 0..23, ~84 px/s, 150 px apart from the
+# counter click); the right ones (przedmioty[].right 0: 0 2 5 7 10 14 18 22) are clicked onto the
+# lower conveyor, the eighth ends the game; a wrong one plays the wrong-answer video. Hotspots
+# cover the conveyor above y 169 and below 233, so each item is pressed when its middle passes
+# y ~201 (moments from the port; no Random); its place is read from the port at the press.
+# The pointer leaves the conveyor after each press (its animation and the box's would merge).
+# No shots while a video plays: under Wine the hatched box's animation (Sprite 24) then lags (RE_NOTES).
+page 14_2_2_1.BDF
+at 5 click 560 380
+at 6.5 shot
+at 6.70 click {@Sprite_Holder.0.x+24} {@Sprite_Holder.0.y+25}
+at 7.90 move 560 120
+at 8.30 click {@Sprite_Holder.1.x+39} {@Sprite_Holder.1.y+37}   # wrong
+at 9.50 move 560 120
+at 13.50 shot mask 360 160 455 240    # the box (Sprite 24) lags under Wine while the wrong-answer video plays
+at 10.10 click {@Sprite_Holder.2.x+29} {@Sprite_Holder.2.y+39}
+at 11.30 move 560 120
+at 15.50 click {@Sprite_Holder.5.x+31} {@Sprite_Holder.5.y+36}
+at 16.70 move 560 120
+at 19.30 click {@Sprite_Holder.7.x+17} {@Sprite_Holder.7.y+18}
+at 20.50 move 560 120
+at 20.80 shot
+at 24.80 click {@Sprite_Holder.10.x+12} {@Sprite_Holder.10.y+12}
+at 26.00 move 560 120
+at 32.00 click {@Sprite_Holder.14.x+8} {@Sprite_Holder.14.y+8}
+at 33.20 move 560 120
+at 39.10 click {@Sprite_Holder.18.x+23} {@Sprite_Holder.18.y+24}
+at 40.30 move 560 120
+at 40.60 shot
+at 46.30 click {@Sprite_Holder.22.x+24} {@Sprite_Holder.22.y+25}
+at 47.50 move 560 120
+at 48.6 shot
+at 55.6 shot
+end 57

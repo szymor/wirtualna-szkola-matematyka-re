@@ -1791,7 +1791,8 @@ static int cmp_strings(const char *a, const char *b, int nocase)
     return r < 0 ? -1 : r > 0;
 }
 
-/* CString.Format with %d %s %c %02d (all that the disc uses) plus %%; floats as %f. */
+/* CString.Format with %d %s %c %02d and a * width or precision (14_8_4_2's "[1%*s]") plus %%;
+ * floats as %f. */
 static char *format_string(const char *fmt, Value *args, int nargs)
 {
     size_t cap = 256, len = 0;
@@ -1810,8 +1811,18 @@ static char *format_string(const char *fmt, Value *args, int nargs)
             char spec[16];
             size_t k = 0;
             spec[k++] = *f++;
-            while (*f && strchr("-+ #0123456789.", *f) && k < sizeof spec - 2)
+            while (*f && strchr("-+ #0123456789.*", *f) && k < sizeof spec - 2) {
+                if (*f == '*') { /* a width or precision from the next argument (MFC/vsprintf) */
+                    Value *w = ai < nargs ? &args[ai] : NULL;
+                    ai++;
+                    k += (size_t)snprintf(spec + k, sizeof spec - 1 - k, "%d", w ? (int)as_int(w) : 0);
+                    if (k > sizeof spec - 3)
+                        k = sizeof spec - 3;
+                    f++;
+                    continue;
+                }
                 spec[k++] = *f++;
+            }
             if (!*f)
                 break;
             spec[k++] = *f;
@@ -1822,6 +1833,10 @@ static char *format_string(const char *fmt, Value *args, int nargs)
             case 's':
                 ai++;
                 add = a && a->type == T_CSTRING && a->str ? a->str : "";
+                if (k > 2 && strlen(add) < sizeof piece / 2) { /* a width or precision: %4s, %*s */
+                    snprintf(piece, sizeof piece, spec, add);
+                    add = piece;
+                }
                 break;
             case 'f': case 'g': case 'e':
                 ai++;

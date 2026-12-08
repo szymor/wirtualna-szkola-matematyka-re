@@ -1,0 +1,29 @@
+# 14_5_5_1 (city 5): trays of tens and units counted; the answer is clicked on two pop-up keypads
+# (pointing at a board, Sprite 12 or 13, opens its keys, Sprite 14..23 tens and 24..33 units;
+# pointing at the background, Bitmap 0, closes it). A right digit shows on the board, a wrong one
+# plays the wrong-answer video; with both digits the next tray comes 3 s later (tace[]: 10, 13 …).
+# No Random.
+page 14_5_5_1.BDF
+at 5 click 560 380
+at 6.5 shot
+at 7 move 320 300
+at 7.5 move 202 427             # the tens board opens
+at 9 shot
+at 9.5 click 170 411            # 1
+at 10.5 shot
+at 11 move 320 300              # closes it
+at 11.5 move 436 426            # the units board
+at 13.5 click 373 412           # 0: the tray is done
+at 14.5 shot
+at 17.5 shot                    # the next tray (13)
+at 18 move 320 300
+at 18.5 move 202 427
+at 20.5 click 203 410           # 2: wrong
+at 21.5 shot
+at 24 click 170 411             # 1
+at 25 move 320 300
+at 25.5 move 436 426
+at 27.5 click 473 411           # 3
+at 28.5 shot
+at 32 shot
+end 33

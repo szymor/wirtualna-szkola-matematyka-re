@@ -1,0 +1,17 @@
+# 14_9_1_2 (city 9): multiplication typed in three masked steps (TextEqalMask: the factor, the
+# second factor, the product; OnKeyUp: a wrong entry of the mask's length plays the wrong-answer
+# video). The factors are drawn with Random: each step types what the mask in maska expects
+# ({mask:maska}).
+page 14_9_1_2.BDF
+at 5 click 560 380
+at 7 shot
+at 8 type 99                    # wrong: too long or the wrong number
+at 9 shot
+at 10 type \b\b
+at 11 type {mask:maska}
+at 13 type {mask:maska}
+at 15 type {mask:maska}
+at 17 shot
+at 20 shot
+at 24 shot
+end 25

@@ -343,6 +343,42 @@ their first Wine run; then all ten. Found:
   a still screen another port frame matches. Such shots are taken after the video.
 - 14_4_2_0's lantern answers only after `podanoCyfre`, which no script sets: it never reacts.
 
+### More task pages (M9.3, 2026-12-08)
+
+27 scenarios: town 7 (`add_treasure`, `add_bugs`, `add_crate`, `oars_boat`, `bricks_wall`), drag
+games (`tools_crates`, `table_pairs`, `shelf_rows`, `flower_beds`, `trams_twenty`, `balance_pans`,
+`pencils_shelf`), clicks (`party_guests`, `trays_keypad`, `chameleon_keypad`, `cake_machine`,
+`conveyor_pick`), typing in towns 8–A (`mult_bombs`, `div_roses`, `div_barrels`, `mult_books`,
+`mult_rockets`, `mult_balls`, `sacks_sum`) and typing with dragging (`fence_pieces`,
+`pizza_plates`, `blocks_row`). 50 of 73 units are now played, all identical to Wine. Found:
+- **`CString.Format` and `*` widths**: 14_8_4_2 builds its masks with `"[1%*s][0/l%d %s]"`; the
+  port's formatter did not know `*` (nor widths on `%s`), so text and mask came out the same,
+  `TextEqalMask` fired on `SetMask`, and the sums advanced with nothing typed. Under Wine
+  (`sacks_sum` first run without input) the page waits. The `*` takes the next argument, as in
+  `vsprintf`; it is the only use on the disc (script.md §CString).
+- **Moving targets** (harness): a click or drag coordinate may be `{@Sprite_Holder.N.x+12}`, the
+  sprite's place read from the port at the moment of the press (`wsm --var @NAME.ID.x|y|v`). Under
+  Wine the step runs LOOKAHEAD (0.5 s) after its values are read, the preview does the same; the
+  conditions of all `when` steps at one moment are read in one port run; `when` nests; `{…}` adds,
+  subtracts and multiplies; `{mask:maska}` is what an EditBox mask's last field expects. Falling
+  bricks, a parade of guests and a conveyor are played this way; their speeds are fixed, only
+  places are random, so each catch is scheduled when its target is on screen. xdotool blocks for
+  a whole drag, so catches are spaced at least LOOKAHEAD + the drag apart (8-step drags).
+- **Hotspots over sprites**: on 14_2_2_1 hotspots on a higher level cover the conveyor above
+  y 169 and below 233, so an item is clickable only in between (the port agrees with Wine).
+- **Open — the caret's last row**: on 14_9_3_1 and 14_9_4_1 Wine draws the caret down to its
+  rectangle's bottom (one row below the EditBox), while the page pass on 14_9_3_2 (same box) saw it
+  clipped to the box, as the port does. Probably the host's repaints of the box region decide
+  which wins; the two scenarios leave that row out of the comparison.
+- **Open — sprite frames during videos**: on 14_2_2_1 the hatched box (Sprite 24, 13 frames of
+  80 ms, then hidden) was still mid-animation under Wine 3 s into the end video, finished in the
+  port. The tick advances one frame per idle-loop call, so a slow idle loop while a video decodes
+  under Wine stretches the animation. The scenario takes no shots during videos.
+- 14_A_3_1: a shot during the fade between problems differed (mid-fade frames are left out, R4);
+  moved after it.
+- `tools/tasks.py` counted `Random` only in a page's own handlers; OnOpenPage and OnTimer draw too
+  (14_7_1's sums): 45 units, not 39.
+
 ## Viewer check against the original (M1, M2)
 
 `build/wsm-view --shot out.bmp YDP_WS_MAT.iso PAGE3.BDF` compared with the Wine screenshot of the

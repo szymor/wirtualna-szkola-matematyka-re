@@ -1,0 +1,26 @@
+# 14_1_1_1 (city 1): tools (Sprite 3..13) dragged into their crates (MouseDrop: the dropped
+# rectangle meets the crate box: hammers 3-4 the right one, saws 5-8 the left one, screwdrivers
+# 9-13 the middle one; the crate (Sprite 0..2) animates and takes the tool, EndAnimation counts
+# it); a tool dropped on another crate flies back with the wrong-answer video. No Random.
+page 14_1_1_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8 drag 396 397 159 142          # hammer into the saws' crate: back
+at 9 shot
+at 11.0 drag 396 397 526 157
+at 12.0 shot
+at 13.2 drag 343 320 159 142
+at 15.4 drag 500 230 363 129
+at 17.6 drag 481 282 526 157
+at 19.8 drag 232 396 159 142
+at 20.8 shot
+at 22.0 drag 248 283 363 129
+at 24.2 drag 145 261 159 142
+at 26.4 drag 387 273 363 129
+at 28.6 drag 338 204 159 142
+at 30.8 drag 48 279 363 129
+at 31.8 shot
+at 33.0 drag 164 224 363 129
+at 36.2 shot
+at 40.2 shot
+end 41

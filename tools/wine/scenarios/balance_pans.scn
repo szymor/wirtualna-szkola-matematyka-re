@@ -1,0 +1,33 @@
+# 14_6_2_1 (city 6): a balance; items (Sprite 10..24) dragged onto the left or right pan (MouseDrop:
+# HotSpot 0 / 1, stacked like the 10 in the middle; a press on a pan's item takes it off and
+# closes the gap), elsewhere they fly back with the wrong-answer video. The check button (group
+# Sprite 12) is right when left < middle (10) < right. No Random.
+page 14_6_2_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8 click 40 115               # check: nothing on the pans, wrong
+at 9 shot
+at 12.0 drag 38 306 98 136
+at 13.3 drag 49 364 98 136
+at 14.6 drag 116 341 98 136
+at 15.9 drag 130 386 98 136
+at 17.2 shot
+at 17.7 drag 42 169 533 137           # the first on the left pan moved to the right one
+at 19.2 shot
+at 19.7 drag 163 328 533 137
+at 21.0 drag 201 363 533 137
+at 22.3 drag 259 353 533 137
+at 23.6 drag 257 401 533 137
+at 24.9 drag 325 397 533 137
+at 26.2 drag 183 428 300 400           # dropped on the floor: back
+at 27.7 drag 183 428 533 137
+at 29.0 drag 230 450 533 137
+at 30.3 drag 290 455 533 137
+at 31.6 drag 344 453 533 137
+at 32.9 drag 393 435 533 137
+at 34.2 drag 124 445 533 137
+at 35.5 shot
+at 36.5 click 40 115            # check: 3 < 10 < 12, right
+at 37.5 shot
+at 41.5 shot
+end 42

@@ -1,0 +1,36 @@
+# 14_3_3_2 (city 3): croissants, burgers and pears dragged from their stacks (Sprite 3-11,
+# 25-35, 15-23 stacked at the right) into the rows of the shelf, row n holding n+1 (MouseDrop:
+# the centre in HotSpot n while the row has room); a full row or off the shelf sends it back with
+# the wrong-answer video. The 7th row comes filled. No Random.
+page 14_3_3_2.BDF
+at 5 click 560 380
+at 7 shot
+at 8 drag 578 167 301 147          # into the full 7th row: back
+at 9.5 shot
+at 11.0 drag 578 167 181 419
+at 12.5 drag 571 243 176 388
+at 14.0 drag 575 107 223 373
+at 15.2 shot
+at 15.5 drag 578 167 181 326
+at 17.0 drag 571 243 221 342
+at 18.5 drag 575 107 268 327
+at 20.0 drag 578 167 181 282
+at 21.5 drag 571 243 221 298
+at 23.0 drag 575 107 268 283
+at 24.5 drag 578 167 316 282
+at 25.7 shot
+at 26.0 drag 571 243 176 252
+at 27.5 drag 575 107 223 237
+at 29.0 drag 578 167 271 236
+at 30.5 drag 571 243 311 252
+at 32.0 drag 575 107 358 237
+at 33.5 drag 578 167 181 190
+at 35.0 drag 571 243 221 206
+at 36.5 drag 575 107 268 191
+at 38.0 drag 578 167 316 190
+at 39.5 drag 571 243 356 206
+at 41.0 drag 575 107 403 191
+at 43.7 shot
+at 46.5 shot
+at 50.5 shot
+end 52

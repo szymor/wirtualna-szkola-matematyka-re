@@ -1,0 +1,25 @@
+# 14_3_1_1 (city 3): a table laid: cups onto saucers, eggs into cups, the flowers into the vase,
+# jam onto the plates (Sprite 1, 4 … 31 dragged; MouseDrop: the dropped rectangle meets a free
+# place of the right kind, elementy[]; both are replaced by the joined picture, Zlaczony);
+# anything else flies back with the wrong-answer video. No Random.
+page 14_3_1_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8 drag 383 388 75 294          # a cup onto a plate: back
+at 9.5 shot
+at 11.0 drag 383 388 328 394
+at 12.8 drag 52 357 270 271
+at 14.6 drag 218 401 194 432
+at 15.8 shot
+at 16.4 drag 115 262 174 250
+at 18.2 drag 203 282 364 206
+at 20.0 drag 430 338 300 339
+at 21.8 drag 100 380 439 182
+at 23.0 shot
+at 23.6 drag 265 323 75 294
+at 25.4 drag 442 395 259 400
+at 27.2 drag 400 271 495 377
+at 29.0 drag 157 310 404 402
+at 31.8 shot
+at 35.8 shot
+end 37

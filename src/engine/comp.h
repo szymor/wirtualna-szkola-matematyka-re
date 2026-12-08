@@ -97,6 +97,7 @@ extern const CompOps tvideo_ops;
 int tvideo_create(Comp *c);
 void tvideo_stop_voices(Engine *e, Comp *c);
 int sprite_create(Comp *c);
+int sprite_position(const Comp *c, int id, int32_t *x, int32_t *y, int *visible);
 int bitmap_create(Comp *c);
 int hotspot_create(Comp *c);
 extern const CompOps edit_ops, text_ops;

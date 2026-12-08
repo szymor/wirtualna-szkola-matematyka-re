@@ -19,7 +19,8 @@
  *                                --quit S closes the program at S (the close page runs, as after
  *                                Exit(); a run that only reaches --until is cut off like a killed one);
  *                                --var S SPEC prints "var S SPEC VALUE" at S on stdout, a script
- *                                variable (NAME, NAME[i], NAME[i].left …; engine_var_text)
+ *                                variable (NAME, NAME[i], NAME[VAR], NAME[i].left …) or a sprite's
+ *                                place (@Sprite_Holder.ID.x|y|v; engine_var_text)
  *
  * Without DISC the first .iso image next to the program is played (the release packages).
  *
@@ -306,7 +307,7 @@ static int headless(int argc, char **argv)
     uint64_t only[64][2];
     int nonly = 0;
     /* --var: script variables printed at a time */
-    static struct { uint64_t t; const char *spec; } vars[64];
+    static struct { uint64_t t; const char *spec; } vars[4096];
     int nvars = 0;
     /* scheduled mouse drags: time (ms), kind, x, y */
     static struct { uint64_t t; int kind, x, y; } drags[4096];
@@ -395,7 +396,7 @@ static int headless(int argc, char **argv)
             drags[ndrags].x = atoi(argv[i + 2]), drags[ndrags].y = atoi(argv[i + 3]);
             ndrags++;
             i += 3;
-        } else if (strcmp(argv[i], "--var") == 0 && i + 2 < argc && nvars < 64) {
+        } else if (strcmp(argv[i], "--var") == 0 && i + 2 < argc && nvars < 4096) {
             vars[nvars].t = at_ms(argv[i + 1]), vars[nvars].spec = argv[i + 2];
             nvars++;
             i += 2;

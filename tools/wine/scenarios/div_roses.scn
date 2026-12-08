@@ -1,0 +1,15 @@
+# 14_A_1_2 (city 10): division typed in three masked steps (dividend, divisor, quotient with
+# remainder; TextEqalMask), Random numbers: each step types what maska expects.
+page 14_A_1_2.BDF
+at 5 click 560 380
+at 7 shot
+at 8 type 99                    # wrong: too long or the wrong number
+at 9 shot
+at 10 type \b\b
+at 11 type {mask:maska}
+at 13 type {mask:maska}
+at 15 type {mask:maska}
+at 17 shot
+at 20 shot
+at 24 shot
+end 25

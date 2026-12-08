@@ -1,0 +1,21 @@
+# 14_7_5_1 (city 7): three items bounce into a crate (which ones: Random, LosujDzialania); their
+# addition is typed in four masked steps, the addends in any order (OnKeyUp compares the entry
+# with the six orders, maska[0..5]); a wrong entry of the mask's length plays the wrong-answer
+# video. The crate then drives off and the next three come. Here the addends are typed in
+# another order than they fell.
+page 14_7_5_1.BDF
+at 5 click 560 380
+at 10 shot
+at 13.5 shot
+at 14 type 9                    # wrong: no item is worth 9
+at 15 shot
+at 16 type \b
+at 17 type {maska[0].right}     # the third item first
+at 18.5 type {maska[0].left}
+at 19.5 shot
+at 20 type {maska[0].top}
+at 21.5 type {maska[0].left+maska[0].top+maska[0].right}
+at 22.5 shot
+at 26 shot
+at 30 shot
+end 31

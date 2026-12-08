@@ -1,0 +1,16 @@
+# 14_9_2_1 (city 9): books on a shelf: the multiplication typed in three steps, the factors in
+# either order (OnKeyUp compares with maska[0] and maska[1]); Random factors. Typed here in the
+# other order: maska[1].
+page 14_9_2_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8 type 99                    # wrong: too long or the wrong number
+at 9 shot
+at 10 type \b\b
+at 11 type {maska[1].left}
+at 13 type {maska[1].top}
+at 15 type {maska[1].right}
+at 17 shot
+at 20 shot
+at 24 shot
+end 25

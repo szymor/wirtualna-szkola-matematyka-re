@@ -1,0 +1,20 @@
+# 14_5_6_1 (city 5): two chameleons at a time; the dots on each are counted and the numbers
+# clicked on two pop-up keypads (Sprite 0 / 1 open Sprite 2..11 / 12..21; the background closes
+# them). The pair after the start is kolejnosc[1] = chameleons 4 and 5: 5 and 4 dots (kameleon[]).
+# A wrong digit plays the wrong-answer video. No Random.
+page 14_5_6_1.BDF
+at 5 click 560 380
+at 6.5 shot
+at 7 move 320 300
+at 7.5 move 202 427             # the left keypad
+at 9.5 click 138 412            # 0: wrong
+at 10.5 shot
+at 13 click 140 446             # 5
+at 14 shot
+at 14.5 move 320 300
+at 15 move 436 426              # the right keypad
+at 17 click 505 413             # 4: done
+at 18 shot
+at 21 shot
+at 25 shot
+end 26

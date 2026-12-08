@@ -1,0 +1,20 @@
+# 14_8_3_1 (city 8): a fence of 10 from three pieces (1-4 pickets, plotek[]; their order: Random,
+# UlozSztachety; the first piece is fixed, nieRuszac). The other two are dragged off the fence
+# onto the pile (MouseDrop: HotSpot 2; elsewhere they go back with the wrong-answer video); then
+# "10-a-b=c" is typed in one field (OnKeyUp: right ends the game; a wrong entry of its length
+# plays the wrong-answer video). The pieces are at random places: their x is read from the port,
+# the fixed one skipped (`when`); the answer from maska.
+page 14_8_3_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8.0 when {nieRuszac}!=0 drag {@Sprite_Holder.0.x+31} 272 500 275
+at 10.0 when {nieRuszac}!=1 drag {@Sprite_Holder.1.x+62} 264 501 274
+at 12.0 when {nieRuszac}!=2 drag {@Sprite_Holder.2.x+62} 264 501 274
+at 15.5 shot
+at 16.5 type 10-0-0=0               # wrong: the length of the answer
+at 18.0 shot
+at 19.0 type \b\b\b\b\b\b\b\b
+at 21.0 type {mask:maska}
+at 23.0 shot
+at 26.5 shot
+end 28

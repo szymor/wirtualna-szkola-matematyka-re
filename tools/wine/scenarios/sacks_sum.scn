@@ -1,0 +1,19 @@
+# 14_8_4_2 (city 8): water pumped, sacks fall; the addition is typed into three EditBoxes: the sum
+# first, then the two addends (masks with a fixed first field, "[1  ][0/l1 5]", made with
+# CString.Format("[1%*s]…"): the port ignored the * width, so text and mask came out equal and the
+# problems advanced on their own); Random numbers, read from the port. Right: the sacks fly off and
+# the next problem comes 1.5 s later.
+page 14_8_4_2.BDF
+at 5 click 560 380
+at 6.5 shot
+at 7 type 0                     # wrong digit
+at 8 shot
+at 9 type \b
+at 10 type {dzialania[biezaceDzialanie].left+dzialania[biezaceDzialanie].top}
+at 11.5 type {dzialania[biezaceDzialanie].left}
+at 12.5 shot
+at 13 type {dzialania[biezaceDzialanie].top}
+at 14 shot
+at 18 shot
+at 22 shot
+end 23

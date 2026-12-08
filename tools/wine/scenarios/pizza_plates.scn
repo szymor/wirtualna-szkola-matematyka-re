@@ -1,0 +1,25 @@
+# 14_8_4_1 (city 8): pizza shared out: the plates of three figures are shown at random (1-3 each,
+# UlozTalerzyki); each slice (Sprite 0..8) dragged onto a free plate (MouseDrop: HotSpot n of a shown
+# plate), then "9-a-b-c=d" typed (OnKeyUp: right brings the next sharing; a wrong entry of its
+# length plays the wrong-answer video). Which plates are shown is read from the port (`when`).
+page 14_8_4_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8.0 when {talerzyki[0].right}==1 drag 223 431 47 240
+at 9.6 when {talerzyki[1].right}==1 drag 159 411 150 227
+at 11.2 when {talerzyki[2].right}==1 drag 137 371 46 262
+at 12.8 when {talerzyki[3].right}==1 drag 170 323 321 236
+at 14.4 when {talerzyki[4].right}==1 drag 229 305 444 227
+at 15.6 shot
+at 16.0 when {talerzyki[5].right}==1 drag 288 311 326 261
+at 17.6 when {talerzyki[6].right}==1 drag 350 340 522 234
+at 19.2 when {talerzyki[7].right}==1 drag 344 383 629 240
+at 20.8 when {talerzyki[8].right}==1 drag 294 411 536 275
+at 22.4 shot
+at 23.4 type 9-9-9-9=9               # wrong
+at 24.9 shot
+at 25.9 type \b\b\b\b\b\b\b\b\b
+at 27.9 type {mask:maska}
+at 29.9 shot
+at 33.4 shot
+end 34

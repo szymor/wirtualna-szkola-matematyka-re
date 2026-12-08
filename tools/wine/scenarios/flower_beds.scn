@@ -1,0 +1,29 @@
+# 14_4_3_1 (city 4): flowers (Sprite 4..7, one of each kind, always back in its place) dragged
+# into the beds of their kind (MouseDrop: the centre in HotSpot n, grzadki[n].top the kind; a
+# bed shows its flowers, Bitmap n); a wrong kind or a planted bed plays the wrong-answer video.
+# With all 10 planted, the answers (Sprite 0..3) show: 1 is right. No Random.
+page 14_4_3_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8 drag 622 138 73 250          # kind 0 into a bed of kind 1: wrong
+at 9.5 shot
+at 11.0 drag 620 100 73 251
+at 12.6 drag 620 100 124 251
+at 14.1 drag 620 100 73 251          # into a planted bed: wrong
+at 15.7 drag 620 100 172 251
+at 17.3 drag 620 100 218 251
+at 18.9 drag 620 100 265 251
+at 20.1 shot
+at 20.5 drag 622 138 312 250
+at 22.1 drag 622 138 360 250
+at 23.7 drag 619 184 405 249
+at 25.3 drag 619 184 451 249
+at 26.9 drag 622 238 502 251
+at 28.1 shot
+at 29.0 shot
+at 30.0 click 197 222             # answer 0: wrong
+at 31.0 shot
+at 34.5 click 274 220             # answer 1: right
+at 35.5 shot
+at 39.5 shot
+end 41

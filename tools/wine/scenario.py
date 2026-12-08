@@ -19,12 +19,21 @@ A scenario is tools/wine/scenarios/NAME.scn, one step per line (`#` starts a com
                            PATH_STEPS moves 20 ms apart), release: a free-hand line (RegionHolder)
   at S type TEXT           keys for TEXT, 150 ms apart (\\n Enter, \\b Backspace); {SPEC} in
                            TEXT is a script variable's value at that moment (NAME, NAME[i],
-                           NAME[i].left, NAME[VAR].left …): an answer the page drew with
-                           Random, see below
+                           NAME[i].left, NAME[VAR].left …, or sums and products of them
+                           and numbers: {A+B-1}, {A*B}; {mask:NAME} is what the last field of
+                           the EditBox mask in the CString NAME expects): an answer the page
+                           drew with Random, see below
   at S key VK              a virtual key (decimal or 0x…), e.g. 13 for Enter
-  at S when {SPEC}OPN STEP   STEP (any of these but shot) only if the script variable SPEC
-                           compares so with the number N at that moment (OP one of == != < <=
-                           > >=, no spaces): input that depends on what the page drew with Random
+  at S click {SPEC} {SPEC} …   any coordinate of move, click, drag or path may be {SPEC}: its value
+                           at the press (S + PRESS_DELAY), e.g. {@Sprite_Holder.3.x+12}, a
+                           sprite's position (@NAME.ID.x|y|v, Group.NAME for the group's): to
+                           catch something that moves at random (under Wine played LOOKAHEAD
+                           after the values are read)
+  at S when {SPEC}OPN STEP   STEP (any of these but shot, or another `when`) only if SPEC (a
+                           variable or sum, as in `type`) compares so with the number N at that
+                           moment (OP one of == != < <= > >=, no spaces): input that depends on
+                           what the page drew with Random. The conditions of all steps at one S
+                           are read together, at the first of them
   at S winekey NAME        an X key (e.g. Escape) sent to Wine only: a Windows dialog the port
                            does not have (the print dialog), so the port gets nothing
   at S close               the program is closed (Wine: Alt+F4; port: --quit), so the close page
@@ -104,10 +113,12 @@ def parse_step(t, rest):
         args = []
     elif what == 'winekey':  # an X key name, sent to Wine only (its dialogs)
         args = args[:1]
-    elif what in ('move', 'click', 'drag', 'key'):
+    elif what == 'key':
         args = [int(a, 0) for a in args]
+    elif what in ('move', 'click', 'drag'):  # a coordinate may be {SPEC}: see resolve()
+        args = [a if '{' in a else int(a, 0) for a in args]
     elif what == 'path':
-        args = [int(v) for a in args for v in a.split(',')]
+        args = [v if '{' in v else int(v) for a in args for v in re.split(r',(?![^{]*\})', a)]
     elif what == 'shot' and args[:1] == ['mask']:
         args = [int(a) for a in args[1:5]]
     return (t, what, args)
@@ -185,6 +196,7 @@ def put_state(src, dst_dir):
 
 
 PATH_STEPS = 8
+LOOKAHEAD = 0.5  # a step with {SPEC} coordinates runs this long after its values are read
 # The pointer reaches the press point this long before the button goes down. With the move and the
 # press sent together, Wine handles the press first and the move after it: on a BitmapHolder item
 # (no button up comes back) MouseMoveIn then runs after MouseClickOnDown and sets the last cursor.
@@ -295,16 +307,28 @@ def wine_one(out, sc, env):
             log.append('error page never showed')
             return
         log.append('tv %.3f' % (tv - t0))
+        known = {}  # nominal time -> the `when` values of that moment, read once
         for i, step in enumerate(sc['steps']):
             time.sleep(max(0.0, tv + step[0] - time.monotonic()))
             a = time.monotonic()
+            if step[1] == 'when' and step[0] not in known:
+                ex = sorted({e for st in sc['steps'] if st[0] == step[0] for e, _, _ in conds(st)[0]})
+                known = {step[0]: evaluate(out, sc, log, pv, d, a - tv, ex)}
+                a = time.monotonic()
             if step[1] == 'shot':
                 shot(os.path.join(d, 's%02d.png' % i), env)
                 b = time.monotonic()
                 log.append('%.3f shot s%02d' % ((a + b) / 2 - tv, i))
             else:
-                if step[1] == 'when' or (step[1] == 'type' and '{' in step[2][0]):
-                    step = resolve(out, sc, log, pv, d, a - tv, step)
+                if has_coords(step):  # values for a moment just ahead, then played at that moment
+                    at = max(step[0], a - tv + LOOKAHEAD)
+                    step = resolve(out, sc, log, pv, d, at, step, known=known.get(step[0]))
+                    if step is None:
+                        continue
+                    time.sleep(max(0.0, tv + at - time.monotonic()))
+                    a = time.monotonic()
+                elif step[1] == 'when' or (step[1] == 'type' and '{' in step[2][0]):
+                    step = resolve(out, sc, log, pv, d, a - tv, step, known=known.get(step[0]))
                     if step is None:  # not logged: the port does not play it either
                         continue
                     a = time.monotonic()
@@ -369,12 +393,12 @@ def values(out, sc, log, pv, d, t, specs, seed=None):
                '--every', '1000', '--rest', str(PARK[0]), str(PARK[1])] + args
         for sp in specs:
             cmd += ['--var', at, sp]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding='cp1250', errors='replace', timeout=600)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     val = {}
     for line in r.stdout.splitlines():
-        w = line.split()
+        w = line.split(' ', 3)  # var TIME SPEC VALUE (a CString value may hold spaces)
         if len(w) == 4 and w[0] == 'var':
             val[w[2]] = w[3]
     for sp in specs:
@@ -383,26 +407,88 @@ def values(out, sc, log, pv, d, t, specs, seed=None):
     return val
 
 
+TERM = re.compile(r'\s*([+-]?)\s*([^+\s-][^+-]*?)\s*(?=[+-]|$)')
+
+
+def terms(expr):
+    """[(sign, [factor, ...])] of `A*B+C-3`: products of variables and numbers, added and
+    subtracted."""
+    return [(-1 if m.group(1) == '-' else 1, [f.strip() for f in m.group(2).split('*')])
+            for m in TERM.finditer(expr)]
+
+
+def evaluate(out, sc, log, pv, d, t, exprs, seed=None):
+    """{expr: value} of SPECs at t (values()); an expr may add, subtract and multiply variables
+    and numbers ({NAME[i].left+NAME[i].top}, {A*B}, {@Sprite_Holder.3.x+10}); a lone variable
+    may be text."""
+    num = re.compile(r'\d+$')
+    masks = [e for e in exprs if e.startswith('mask:')]
+    exprs = [e for e in exprs if not e.startswith('mask:')]
+    names = sorted({f for e in exprs for _, fs in terms(e) for f in fs if not num.match(f)} |
+                   {e[5:] for e in masks})
+    val = values(out, sc, log, pv, d, t, names, seed) if names else {}
+    res = {}
+    for e in masks:  # mask:NAME, an EditBox mask in a CString: the text its last field expects
+        m = re.findall(r'\[0/l\d+ ([^\]]*)\]', val[e[5:]])
+        if not m:
+            sys.exit('%s: {%s}: no field in %r' % (sc['name'], e, val[e[5:]]))
+        res[e] = m[-1]
+    for e in exprs:
+        tl = terms(e)
+        if len(tl) == 1 and tl[0][0] == 1 and len(tl[0][1]) == 1 and not num.match(tl[0][1][0]):
+            res[e] = val[tl[0][1][0]]
+            continue
+        total = 0
+        for sg, fs in tl:
+            prod = 1
+            for f in fs:
+                prod *= int(f) if num.match(f) else int(val[f])
+            total += sg * prod
+        res[e] = str(total)
+    return res
+
+
 def fill(out, sc, log, pv, d, t, text, seed=None):
-    """A `type` step's {SPEC}s replaced by the variables' values at t (values())."""
-    specs = re.findall(r'\{([^}]+)\}', text)
-    val = values(out, sc, log, pv, d, t, specs, seed)
-    for sp in specs:
-        text = text.replace('{%s}' % sp, val[sp])
+    """A `type` step's {SPEC}s replaced by their values at t (evaluate())."""
+    exprs = re.findall(r'\{([^}]+)\}', text)
+    val = evaluate(out, sc, log, pv, d, t, exprs, seed)
+    for e in exprs:
+        text = text.replace('{%s}' % e, val[e])
     return text
 
 
-def resolve(out, sc, log, pv, d, t, step, seed=None):
-    """The step to play at t: a `when` step's own step if its condition holds (else None), a
-    `type` step's text with its {SPEC}s filled."""
-    if step[1] == 'when':
-        sp, op, n, sub = step[2]
-        if not holds(values(out, sc, log, pv, d, t, [sp], seed)[sp], op, n):
+def conds(step):
+    """[(expr, op, n)] of a step's `when` conditions (nested ones too) and its own step."""
+    c = []
+    while step[1] == 'when':
+        c.append(tuple(step[2][:3]))
+        step = step[2][3]
+    return c, step
+
+
+def has_coords(step):
+    """Does the step (or a `when` step's own step) have a {SPEC} coordinate?"""
+    step = conds(step)[1]
+    return step[1] in ('move', 'click', 'drag', 'path') and any(isinstance(a, str) for a in step[2])
+
+
+def resolve(out, sc, log, pv, d, t, step, seed=None, known=None):
+    """The step to play at t: a `when` step's own step if its conditions hold (else None; their
+    values from `known` when given: read once for the steps of one moment), a `type` step's text
+    with its {SPEC}s filled, {SPEC} coordinates with the values at the press (t + PRESS_DELAY; a
+    move's at t): where a moving sprite will be then."""
+    c, step = conds(step)
+    if c:
+        val = known if known is not None else evaluate(out, sc, log, pv, d, t, [e for e, _, _ in c], seed)
+        if not all(holds(val[e], op, n) for e, op, n in c):
             return None
-        step = sub
     if step[1] == 'type' and '{' in step[2][0]:
         step = (step[0], 'type', [fill(out, sc, log, pv, d, t, step[2][0], seed)])
-    return step
+    if has_coords(step):
+        ex = [a[1:-1] for a in step[2] if isinstance(a, str)]
+        val = evaluate(out, sc, log, pv, d, t + (0 if step[1] == 'move' else PRESS_DELAY), ex, seed)
+        step = (step[0], step[1], [int(val[a[1:-1]]) if isinstance(a, str) else a for a in step[2]])
+    return (t,) + step[1:]  # played at t
 
 
 def wine(out, nlist):
@@ -643,7 +729,9 @@ def preview(out, name):
         pv = port_pv(sc, tmp)
         acts, log = [], ['tv 0']  # {SPEC}s filled from the port with seed PREVIEW_SEED
         for i, step in enumerate(sc['steps']):
-            if step[1] == 'when' or (step[1] == 'type' and '{' in step[2][0]):
+            if has_coords(step):  # played LOOKAHEAD late, as under Wine
+                step = (step[0] + LOOKAHEAD,) + step[1:]
+            if step[1] == 'when' or has_coords(step) or (step[1] == 'type' and '{' in step[2][0]):
                 step = resolve(out, sc, log, pv, d, step[0], step, seed=PREVIEW_SEED)
                 if step is None:
                     continue
@@ -671,7 +759,7 @@ def preview(out, name):
                             '--out', tmp, '--save', save, '--goto', sc['page'], '--seed', str(PREVIEW_SEED),
                             '--until', '%.2f' % (pv + sc['end']),
                             '--every', str(STEP), '--rest', str(PARK[0]), str(PARK[1])] + args,
-                           capture_output=True, text=True, timeout=1200)
+                           capture_output=True, text=True, encoding='cp1250', errors='replace', timeout=1200)
         print(r.stdout, end='')
         if os.environ.get('WSM_TRACE_EVENTS'):  # the port's event trace (stderr)
             print(r.stderr, end='')

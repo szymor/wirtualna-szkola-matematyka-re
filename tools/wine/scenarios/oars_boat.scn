@@ -1,0 +1,34 @@
+# 14_7_4_1 (city 7): oars (Sprite 0..10) dragged into the boat's holes in order (MouseDrop:
+# the sprite's left+10, top+10 in HotSpot biezacyOtwor; elsewhere it flies back with the
+# wrong-answer video); after the first pokazanychWiosel (Random 6..8) the rest appear; with all
+# 11 in, the addition is typed (OnKeyUp: three masked steps, either order of the addends). The
+# oars are taken by the blade (102, 59 into the sprite), which no other oar covers.
+page 14_7_4_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8 drag 303 422 560 150            # oar 0 dropped in the water: back
+at 9.5 shot
+at 11.0 drag 303 422 206 268
+at 12.6 drag 375 434 235 272
+at 14.2 drag 238 439 250 264
+at 15.4 shot
+at 15.8 drag 300 455 294 277
+at 17.4 drag 248 451 323 276
+at 19.0 drag 224 419 353 274
+at 20.6 drag 185 459 385 274
+at 22.2 drag 99 429 414 272
+at 23.4 shot
+at 23.8 drag 183 431 442 267
+at 25.4 drag 133 460 469 260
+at 27.0 drag 361 461 573 319
+at 29.6 shot
+at 30.6 type {11-pokazanychWiosel}     # the other order: shown later first
+at 32.1 type {pokazanychWiosel}
+at 33.1 shot
+at 34.1 type 12                # wrong
+at 35.1 shot
+at 36.6 type \b\b
+at 37.6 type 11
+at 38.6 shot
+at 42.6 shot
+end 44

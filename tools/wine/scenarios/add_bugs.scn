@@ -1,0 +1,23 @@
+# 14_7_2_1 (city 7): two groups of bugs fly in one after the other (3 + 2 first, then Random
+# groups); the addition is typed in three masked steps (TextEqalMask; OnKeyUp: a wrong entry of
+# the mask's length plays the wrong-answer video), then the bugs fly off and the next pair comes.
+page 14_7_2_1.BDF
+at 5 click 560 380
+at 8 shot
+at 10.5 shot
+at 11 type 7                    # wrong
+at 12 shot
+at 13 type \b
+at 14 type 3
+at 15.5 type 2
+at 16.5 shot
+at 17 type 5
+at 18 shot
+at 21 shot
+at 25 shot
+at 26.5 type {dzialania[biezacySkarb].left}     # the second pair, drawn with Random
+at 28 type {dzialania[biezacySkarb].top}
+at 29.5 type {dzialania[biezacySkarb].left+dzialania[biezacySkarb].top}
+at 30.5 shot
+at 34 shot
+end 35

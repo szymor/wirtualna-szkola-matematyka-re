@@ -1,0 +1,25 @@
+# 14_6_3_1 (city 6): after a demonstration (OnTimer shows the pencils one by one, ~23 s), six
+# pencils (Sprite 0..5) are sorted onto the shelf by length (MouseDrop: slot HotSpot n takes
+# pencil n; a pencil can stand on the ruler first, HotSpot 6, one at a time). With all six in
+# their slots the praise video plays; a filled slot or a second pencil on the ruler plays the
+# wrong-answer video. No Random.
+page 14_6_3_1.BDF
+at 5 click 560 380
+at 12 shot
+at 22 shot
+at 30 shot
+at 31 drag 366 340 73 281          # pencil 3 onto the ruler
+at 32.5 shot
+at 33.5 drag 444 287 71 283          # pencil 2 too: the ruler is taken
+at 35 shot
+at 37 drag 69 264 375 99          # pencil 3 from the ruler into its slot
+at 39.0 drag 335 357 173 90
+at 40.6 drag 411 374 235 84
+at 42.2 drag 388 282 234 85          # pencil 4 into the filled slot 1
+at 44.0 shot
+at 44.5 drag 444 287 300 93
+at 46.1 drag 388 282 450 86
+at 47.7 drag 434 342 534 86
+at 49.8 shot
+at 53.3 shot
+end 54

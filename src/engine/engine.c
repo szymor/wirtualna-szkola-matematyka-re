@@ -1549,8 +1549,39 @@ void engine_quit(Engine *e)
 }
 const char *engine_error(const Engine *e) { return e->err; }
 
+/* @NAME.ID.x|y|v (NAME a SpriteHolder of the page, Group.NAME of the group): a sprite's position
+ * or visibility, for the test harness. */
+static int sprite_var_text(const Engine *e, const char *spec, char *out, size_t n)
+{
+    int group = strncmp(spec, "Group.", 6) == 0;
+    const char *name = spec + (group ? 6 : 0);
+    const char *dot = strchr(name, '.');
+    if (!dot)
+        return 0;
+    char *end;
+    long id = strtol(dot + 1, &end, 10);
+    if (end == dot + 1 || *end != '.' || (strcmp(end + 1, "x") && strcmp(end + 1, "y") && strcmp(end + 1, "v")))
+        return 0;
+    size_t cnt = group ? e->ngc : e->npc;
+    for (size_t i = 0; i < cnt; i++) {
+        const Comp *c = group ? &e->gcomps[i] : &e->pcomps[i];
+        if (c->ops != &sprite_ops || strlen(c->bc->name) != (size_t)(dot - name) ||
+            strncmp(c->bc->name, name, (size_t)(dot - name)) != 0)
+            continue;
+        int32_t x, y;
+        int vis;
+        if (!sprite_position(c, (int)id, &x, &y, &vis))
+            return 0;
+        snprintf(out, n, "%d", (int)(end[1] == 'x' ? x : end[1] == 'y' ? y : vis));
+        return 1;
+    }
+    return 0;
+}
+
 int engine_var_text(const Engine *e, const char *spec, char *out, size_t n)
 {
+    if (spec[0] == '@')
+        return sprite_var_text(e, spec + 1, out, n);
     char name[128];
     size_t k = strcspn(spec, "[.");
     if (k == 0 || k >= sizeof name)
@@ -1564,7 +1595,13 @@ int engine_var_text(const Engine *e, const char *spec, char *out, size_t n)
         idx = strtol(p + 1, &end, 10);
         if (end == p + 1) { /* NAME[VAR]: the index is another (plain) variable's value */
             char sub[128], val[32];
-            size_t m = strcspn(p + 1, "]");
+            size_t m = 0;
+            for (int depth = 1; p[1 + m]; m++) { /* the matching ]: the index may be NAME[i] too */
+                if (p[1 + m] == '[')
+                    depth++;
+                else if (p[1 + m] == ']' && --depth == 0)
+                    break;
+            }
             if (m == 0 || m >= sizeof sub || p[1 + m] != ']')
                 return 0;
             memcpy(sub, p + 1, m);

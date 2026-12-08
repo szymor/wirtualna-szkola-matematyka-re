@@ -1,0 +1,22 @@
+# 14_1_3_1 (city 1): a party; sixteen guests walk past in a loop (Sprite 0..15, 125 px/s, 150 px
+# apart from the counter click), the seven uninvited ones (goscie[].bottom 0: 1 4 7 8 10 12 14) are
+# clicked and thrown out (they walk back right; InPlace counts them, the seventh ends the game);
+# an invited guest clicked plays the wrong-answer video. No Random: each guest is mid-screen at a
+# known moment; its x is read from the port at the press ({@Sprite_Holder.N.x}).
+page 14_1_3_1.BDF
+at 5 click 560 380
+at 6.5 shot
+at 7.62 click {@Sprite_Holder.1.x+51} 376
+at 8.82 click {@Sprite_Holder.2.x+55} 313              # invited: wrong
+at 10.42 shot
+at 11.22 click {@Sprite_Holder.4.x+71} 332
+at 14.82 click {@Sprite_Holder.7.x+61} 303
+at 16.02 click {@Sprite_Holder.8.x+67} 357
+at 17.62 shot
+at 18.42 click {@Sprite_Holder.10.x+73} 362
+at 20.82 click {@Sprite_Holder.12.x+58} 373
+at 23.22 click {@Sprite_Holder.14.x+71} 321
+at 25.5 shot
+at 28.5 shot
+at 32.5 shot
+end 34

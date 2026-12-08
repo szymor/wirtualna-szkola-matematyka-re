@@ -1,0 +1,34 @@
+# 14_5_4_1 (city 5): twenty figures dragged into two trams, ten each (MouseDrop: the centre in
+# HotSpot 0 or 1 while it has room, two rows of five); a drop elsewhere or into a full tram sends
+# the figure back with the wrong-answer video. No Random.
+page 14_5_4_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8 drag 429 353 560 150          # outside: back
+at 9.5 shot
+at 11.0 drag 429 353 158 186
+at 12.4 drag 343 365 161 185
+at 13.8 drag 311 355 157 184
+at 15.2 drag 111 415 159 183
+at 16.6 drag 75 367 159 182
+at 17.7 shot
+at 18.0 drag 159 430 158 186
+at 19.4 drag 181 410 161 185
+at 20.8 drag 296 320 156 175
+at 22.2 drag 361 333 160 182
+at 23.6 drag 154 382 159 172
+at 25.0 drag 247 365 336 186
+at 26.4 drag 250 317 162 169          # into the full first tram: back
+at 27.8 drag 250 317 340 169
+at 29.2 drag 130 368 336 184
+at 30.3 shot
+at 30.6 drag 113 339 335 182
+at 32.0 drag 26 363 337 182
+at 33.4 drag 201 377 336 185
+at 34.8 drag 145 338 340 174
+at 36.2 drag 71 316 335 174
+at 37.6 drag 203 329 337 172
+at 39.0 drag 406 329 337 182
+at 41.4 shot
+at 45.4 shot
+end 46

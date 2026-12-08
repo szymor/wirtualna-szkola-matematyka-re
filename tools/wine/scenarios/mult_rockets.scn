@@ -1,0 +1,16 @@
+# 14_9_3_1 (city 9): rockets and cocoons: the multiplication typed in three steps, either order
+# of the factors (maska[0], maska[1]); Random factors.
+page 14_9_3_1.BDF
+mask 130 437 380 440             # the caret's last row: drawn or not under Wine depending on repaints (RE_NOTES)
+at 5 click 560 380
+at 7 shot
+at 8 type 99                    # wrong: too long or the wrong number
+at 9 shot
+at 10 type \b\b
+at 11 type {maska[0].left}
+at 13 type {maska[0].top}
+at 15 type {maska[0].right}
+at 17 shot
+at 20 shot
+at 24 shot
+end 25

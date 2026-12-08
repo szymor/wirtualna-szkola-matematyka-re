@@ -16,8 +16,8 @@ out, they are the same on every page):
   click-hotspot, click-bitmap, click-video, click-text (Text_Holder.ClickOnText),
   click-multibmp, draw-region (Region_Holder.NewRegion: free-hand regions), page-click
   (OnLButtonDown/Up on the page itself).
-"Random" lists the page's own functions that call Random() (the shared PlayVideo picks its
-idle videos at random on every page and is not listed). "Scenario" lists the scenarios in
+"Random" lists the page's functions that call Random(), OnOpenPage and OnTimer included (the
+shared PlayVideo picks its idle videos at random on every page and is not listed). "Scenario" lists the scenarios in
 tools/wine/scenarios that start on one of the unit's pages.
 """
 import collections
@@ -72,7 +72,7 @@ def page_info(path):
         inp.append('page-click')
     task = re.search(r'currentTask\s*=\s*(\d+)', src)
     return {'input': '+'.join(inp) or 'none', 'task': int(task.group(1)) if task else None,
-            'random': sorted(k for k, v in own.items() if 'Random(' in v)}
+            'random': sorted(k for k, v in f.items() if 'Random(' in v and k != 'PlayVideo' and not k.startswith('Group.'))}
 
 
 def scenarios(root):

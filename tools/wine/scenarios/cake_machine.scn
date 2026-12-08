@@ -1,0 +1,28 @@
+# 14_3_3_1 (city 3): a cake machine; it points at one figure at a time (biezacyLiczak, for 2k+4
+# timer ticks), and each press of its button (Sprite 16) sends that figure one of its cakes. A
+# figure needs k+1 cakes (ciastkaLiczakow[].top); when its turn ends short, its cakes go back.
+# A press with no cake left plays the wrong-answer video. Round 0: figures 0 and 2 are served
+# already, 1 needs 2 and 3 needs 4. No Random: the turns follow the timer from the counter click.
+page 14_3_3_1.BDF
+at 5 click 560 380
+at 6 shot
+at 6.5 click 580 243            # figure 1
+at 7.5 click 580 243
+at 8.5 shot
+at 12.5 click 580 243           # figure 3
+at 13.5 click 580 243
+at 14.5 click 580 243
+at 15.5 click 580 243
+at 16.5 click 580 243           # no cake left: wrong
+at 17.5 shot
+at 20 shot
+at 22 shot                      # round 1: figures 1 and 3 served, 2 needs 3, 0 needs 1
+at 23.5 click 580 243           # figure 2
+at 24.5 click 580 243
+at 25.5 click 580 243
+at 27 shot
+at 31 click 580 243             # figure 0
+at 32 shot
+at 34.5 shot
+at 38 shot
+end 39

@@ -385,7 +385,10 @@ method a `CString`/`CRect` variable yields a copy of its value.
 - `CString` [0x414950]: `GetLength()` → int; `Empty()`; `Compare(s)` / `CompareNoCase(s)` → int
   from `_mbscmp` / `_mbsicmp` (`s` is a string literal or an expression yielding a CString);
   `Format("fmt", args…)` (up to 100 arguments; floats are passed as doubles, CStrings as their text,
-  everything else as a 32-bit int; the corpus uses only `%d` 1 163, `%s` 266, `%c` 25, `%02d` 3);
+  everything else as a 32-bit int; the corpus uses only `%d` 1 163, `%s` 266, `%c` 25, `%02d` 3,
+  and `%*s` 6 times on 14_8_4_2, where `*` takes the width from the next argument, as in
+  `vsprintf` — the port ignored it until M9.3, so that page's text and mask came out equal and its
+  problems advanced with no answer typed);
   `SetString("…")`; `GetString()` → copy; `SetBufferLength(n)` (`GetBufferSetLength`) and
   `ReleaseBuffer()` (`ReleaseBuffer(-1)`), used together to truncate to `n` characters **[the
   original exposes uninitialised bytes if n > length; the port truncates only]**.

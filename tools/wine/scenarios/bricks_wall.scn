@@ -1,0 +1,155 @@
+# 14_7_3_1 (city 7): ten bricks of four colours fall (how many of each and where: Random,
+# UstawCegly / UstawSkarby; a brick at the bottom starts again from the top at a new place); each
+# is dragged onto the wall's row (MouseDrop: HotSpot biezaceCegly), then the addition of the
+# four colours is typed in five masked steps (TextEqalMask). The bricks fall at a fixed speed in
+# a fixed order from the counter click, so the k-th brick is on screen at known moments; its
+# place is read from the port at the press ({@Sprite_Holder.N.x}), and which sprite it is
+# depends on the counts drawn (nested `when`). Shots while the bricks still fall leave out the
+# pointer at the drop point (its animation phase cannot match while the screen changes).
+page 14_7_3_1.BDF
+at 5 click 560 380
+at 6.5 shot
+# brick 0, pressed at 6.30 near y 100
+at 5.50 when {dzialania[biezaceCegly].left}>0 drag {@Sprite_Holder.0.x+31} {@Sprite_Holder.0.y+27} 325 335 8
+# brick 2, pressed at 7.50 near y 120
+at 6.70 when {dzialania[biezaceCegly].left}>2 drag {@Sprite_Holder.2.x+31} {@Sprite_Holder.2.y+27} 325 335 8
+at 6.70 when {dzialania[biezaceCegly].left}==1 when {dzialania[biezaceCegly].top}>1 drag {@Sprite_Holder.8.x+31} {@Sprite_Holder.8.y+27} 325 335 8
+at 6.70 when {dzialania[biezaceCegly].left}==2 when {dzialania[biezaceCegly].top}>0 drag {@Sprite_Holder.7.x+31} {@Sprite_Holder.7.y+27} 325 335 8
+at 6.70 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==2 when {dzialania[biezaceCegly].right}>0 drag {@Sprite_Holder.14.x+31} {@Sprite_Holder.14.y+27} 325 335 8
+# brick 4, pressed at 8.70 near y 139
+at 7.90 when {dzialania[biezaceCegly].left}>4 drag {@Sprite_Holder.4.x+31} {@Sprite_Holder.4.y+27} 325 335 8
+at 7.90 when {dzialania[biezaceCegly].left}==1 when {dzialania[biezaceCegly].top}>3 drag {@Sprite_Holder.10.x+31} {@Sprite_Holder.10.y+27} 325 335 8
+at 7.90 when {dzialania[biezaceCegly].left}==2 when {dzialania[biezaceCegly].top}>2 drag {@Sprite_Holder.9.x+31} {@Sprite_Holder.9.y+27} 325 335 8
+at 7.90 when {dzialania[biezaceCegly].left}==3 when {dzialania[biezaceCegly].top}>1 drag {@Sprite_Holder.8.x+31} {@Sprite_Holder.8.y+27} 325 335 8
+at 7.90 when {dzialania[biezaceCegly].left}==4 when {dzialania[biezaceCegly].top}>0 drag {@Sprite_Holder.7.x+31} {@Sprite_Holder.7.y+27} 325 335 8
+at 7.90 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==2 when {dzialania[biezaceCegly].right}>2 drag {@Sprite_Holder.16.x+31} {@Sprite_Holder.16.y+27} 325 335 8
+at 7.90 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==3 when {dzialania[biezaceCegly].right}>1 drag {@Sprite_Holder.15.x+31} {@Sprite_Holder.15.y+27} 325 335 8
+at 7.90 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==4 when {dzialania[biezaceCegly].right}>0 drag {@Sprite_Holder.14.x+31} {@Sprite_Holder.14.y+27} 325 335 8
+at 7.90 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==3 drag {@Sprite_Holder.22.x+31} {@Sprite_Holder.22.y+27} 325 335 8
+at 7.90 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==4 drag {@Sprite_Holder.21.x+31} {@Sprite_Holder.21.y+27} 325 335 8
+# brick 6, pressed at 9.90 near y 160
+at 9.10 when {dzialania[biezaceCegly].left}>6 drag {@Sprite_Holder.6.x+31} {@Sprite_Holder.6.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left}==1 when {dzialania[biezaceCegly].top}>5 drag {@Sprite_Holder.12.x+31} {@Sprite_Holder.12.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left}==2 when {dzialania[biezaceCegly].top}>4 drag {@Sprite_Holder.11.x+31} {@Sprite_Holder.11.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left}==3 when {dzialania[biezaceCegly].top}>3 drag {@Sprite_Holder.10.x+31} {@Sprite_Holder.10.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left}==4 when {dzialania[biezaceCegly].top}>2 drag {@Sprite_Holder.9.x+31} {@Sprite_Holder.9.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left}==5 when {dzialania[biezaceCegly].top}>1 drag {@Sprite_Holder.8.x+31} {@Sprite_Holder.8.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left}==6 when {dzialania[biezaceCegly].top}>0 drag {@Sprite_Holder.7.x+31} {@Sprite_Holder.7.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==2 when {dzialania[biezaceCegly].right}>4 drag {@Sprite_Holder.18.x+31} {@Sprite_Holder.18.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==3 when {dzialania[biezaceCegly].right}>3 drag {@Sprite_Holder.17.x+31} {@Sprite_Holder.17.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==4 when {dzialania[biezaceCegly].right}>2 drag {@Sprite_Holder.16.x+31} {@Sprite_Holder.16.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==5 when {dzialania[biezaceCegly].right}>1 drag {@Sprite_Holder.15.x+31} {@Sprite_Holder.15.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==6 when {dzialania[biezaceCegly].right}>0 drag {@Sprite_Holder.14.x+31} {@Sprite_Holder.14.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==3 drag {@Sprite_Holder.24.x+31} {@Sprite_Holder.24.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==4 drag {@Sprite_Holder.23.x+31} {@Sprite_Holder.23.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==5 drag {@Sprite_Holder.22.x+31} {@Sprite_Holder.22.y+27} 325 335 8
+at 9.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==6 drag {@Sprite_Holder.21.x+31} {@Sprite_Holder.21.y+27} 325 335 8
+# brick 8, pressed at 11.10 near y 180
+at 10.30 when {dzialania[biezaceCegly].left}>8 drag {@Sprite_Holder.8.x+31} {@Sprite_Holder.8.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left}==1 when {dzialania[biezaceCegly].top}>7 drag {@Sprite_Holder.14.x+31} {@Sprite_Holder.14.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left}==2 when {dzialania[biezaceCegly].top}>6 drag {@Sprite_Holder.13.x+31} {@Sprite_Holder.13.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left}==3 when {dzialania[biezaceCegly].top}>5 drag {@Sprite_Holder.12.x+31} {@Sprite_Holder.12.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left}==4 when {dzialania[biezaceCegly].top}>4 drag {@Sprite_Holder.11.x+31} {@Sprite_Holder.11.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left}==5 when {dzialania[biezaceCegly].top}>3 drag {@Sprite_Holder.10.x+31} {@Sprite_Holder.10.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left}==6 when {dzialania[biezaceCegly].top}>2 drag {@Sprite_Holder.9.x+31} {@Sprite_Holder.9.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left}==7 when {dzialania[biezaceCegly].top}>1 drag {@Sprite_Holder.8.x+31} {@Sprite_Holder.8.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left}==8 when {dzialania[biezaceCegly].top}>0 drag {@Sprite_Holder.7.x+31} {@Sprite_Holder.7.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==2 when {dzialania[biezaceCegly].right}>6 drag {@Sprite_Holder.20.x+31} {@Sprite_Holder.20.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==3 when {dzialania[biezaceCegly].right}>5 drag {@Sprite_Holder.19.x+31} {@Sprite_Holder.19.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==4 when {dzialania[biezaceCegly].right}>4 drag {@Sprite_Holder.18.x+31} {@Sprite_Holder.18.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==5 when {dzialania[biezaceCegly].right}>3 drag {@Sprite_Holder.17.x+31} {@Sprite_Holder.17.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==6 when {dzialania[biezaceCegly].right}>2 drag {@Sprite_Holder.16.x+31} {@Sprite_Holder.16.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==7 when {dzialania[biezaceCegly].right}>1 drag {@Sprite_Holder.15.x+31} {@Sprite_Holder.15.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==8 when {dzialania[biezaceCegly].right}>0 drag {@Sprite_Holder.14.x+31} {@Sprite_Holder.14.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==3 drag {@Sprite_Holder.26.x+31} {@Sprite_Holder.26.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==4 drag {@Sprite_Holder.25.x+31} {@Sprite_Holder.25.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==5 drag {@Sprite_Holder.24.x+31} {@Sprite_Holder.24.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==6 drag {@Sprite_Holder.23.x+31} {@Sprite_Holder.23.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==7 drag {@Sprite_Holder.22.x+31} {@Sprite_Holder.22.y+27} 325 335 8
+at 10.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==8 drag {@Sprite_Holder.21.x+31} {@Sprite_Holder.21.y+27} 325 335 8
+at 11.90 shot mask 295 305 395 370
+# brick 1, pressed at 12.30 near y 170
+at 11.50 when {dzialania[biezaceCegly].left}>1 drag {@Sprite_Holder.1.x+31} {@Sprite_Holder.1.y+27} 325 335 8
+at 11.50 when {dzialania[biezaceCegly].left}==1 when {dzialania[biezaceCegly].top}>0 drag {@Sprite_Holder.7.x+31} {@Sprite_Holder.7.y+27} 325 335 8
+# brick 3, pressed at 13.50 near y 189
+at 12.70 when {dzialania[biezaceCegly].left}>3 drag {@Sprite_Holder.3.x+31} {@Sprite_Holder.3.y+27} 325 335 8
+at 12.70 when {dzialania[biezaceCegly].left}==1 when {dzialania[biezaceCegly].top}>2 drag {@Sprite_Holder.9.x+31} {@Sprite_Holder.9.y+27} 325 335 8
+at 12.70 when {dzialania[biezaceCegly].left}==2 when {dzialania[biezaceCegly].top}>1 drag {@Sprite_Holder.8.x+31} {@Sprite_Holder.8.y+27} 325 335 8
+at 12.70 when {dzialania[biezaceCegly].left}==3 when {dzialania[biezaceCegly].top}>0 drag {@Sprite_Holder.7.x+31} {@Sprite_Holder.7.y+27} 325 335 8
+at 12.70 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==2 when {dzialania[biezaceCegly].right}>1 drag {@Sprite_Holder.15.x+31} {@Sprite_Holder.15.y+27} 325 335 8
+at 12.70 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==3 when {dzialania[biezaceCegly].right}>0 drag {@Sprite_Holder.14.x+31} {@Sprite_Holder.14.y+27} 325 335 8
+at 12.70 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==3 drag {@Sprite_Holder.21.x+31} {@Sprite_Holder.21.y+27} 325 335 8
+# brick 5, pressed at 14.70 near y 209
+at 13.90 when {dzialania[biezaceCegly].left}>5 drag {@Sprite_Holder.5.x+31} {@Sprite_Holder.5.y+27} 325 335 8
+at 13.90 when {dzialania[biezaceCegly].left}==1 when {dzialania[biezaceCegly].top}>4 drag {@Sprite_Holder.11.x+31} {@Sprite_Holder.11.y+27} 325 335 8
+at 13.90 when {dzialania[biezaceCegly].left}==2 when {dzialania[biezaceCegly].top}>3 drag {@Sprite_Holder.10.x+31} {@Sprite_Holder.10.y+27} 325 335 8
+at 13.90 when {dzialania[biezaceCegly].left}==3 when {dzialania[biezaceCegly].top}>2 drag {@Sprite_Holder.9.x+31} {@Sprite_Holder.9.y+27} 325 335 8
+at 13.90 when {dzialania[biezaceCegly].left}==4 when {dzialania[biezaceCegly].top}>1 drag {@Sprite_Holder.8.x+31} {@Sprite_Holder.8.y+27} 325 335 8
+at 13.90 when {dzialania[biezaceCegly].left}==5 when {dzialania[biezaceCegly].top}>0 drag {@Sprite_Holder.7.x+31} {@Sprite_Holder.7.y+27} 325 335 8
+at 13.90 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==2 when {dzialania[biezaceCegly].right}>3 drag {@Sprite_Holder.17.x+31} {@Sprite_Holder.17.y+27} 325 335 8
+at 13.90 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==3 when {dzialania[biezaceCegly].right}>2 drag {@Sprite_Holder.16.x+31} {@Sprite_Holder.16.y+27} 325 335 8
+at 13.90 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==4 when {dzialania[biezaceCegly].right}>1 drag {@Sprite_Holder.15.x+31} {@Sprite_Holder.15.y+27} 325 335 8
+at 13.90 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==5 when {dzialania[biezaceCegly].right}>0 drag {@Sprite_Holder.14.x+31} {@Sprite_Holder.14.y+27} 325 335 8
+at 13.90 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==3 drag {@Sprite_Holder.23.x+31} {@Sprite_Holder.23.y+27} 325 335 8
+at 13.90 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==4 drag {@Sprite_Holder.22.x+31} {@Sprite_Holder.22.y+27} 325 335 8
+at 13.90 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==5 drag {@Sprite_Holder.21.x+31} {@Sprite_Holder.21.y+27} 325 335 8
+# brick 7, pressed at 15.90 near y 229
+at 15.10 when {dzialania[biezaceCegly].left}>7 drag {@Sprite_Holder.7.x+31} {@Sprite_Holder.7.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left}==1 when {dzialania[biezaceCegly].top}>6 drag {@Sprite_Holder.13.x+31} {@Sprite_Holder.13.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left}==2 when {dzialania[biezaceCegly].top}>5 drag {@Sprite_Holder.12.x+31} {@Sprite_Holder.12.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left}==3 when {dzialania[biezaceCegly].top}>4 drag {@Sprite_Holder.11.x+31} {@Sprite_Holder.11.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left}==4 when {dzialania[biezaceCegly].top}>3 drag {@Sprite_Holder.10.x+31} {@Sprite_Holder.10.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left}==5 when {dzialania[biezaceCegly].top}>2 drag {@Sprite_Holder.9.x+31} {@Sprite_Holder.9.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left}==6 when {dzialania[biezaceCegly].top}>1 drag {@Sprite_Holder.8.x+31} {@Sprite_Holder.8.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left}==7 when {dzialania[biezaceCegly].top}>0 drag {@Sprite_Holder.7.x+31} {@Sprite_Holder.7.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==2 when {dzialania[biezaceCegly].right}>5 drag {@Sprite_Holder.19.x+31} {@Sprite_Holder.19.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==3 when {dzialania[biezaceCegly].right}>4 drag {@Sprite_Holder.18.x+31} {@Sprite_Holder.18.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==4 when {dzialania[biezaceCegly].right}>3 drag {@Sprite_Holder.17.x+31} {@Sprite_Holder.17.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==5 when {dzialania[biezaceCegly].right}>2 drag {@Sprite_Holder.16.x+31} {@Sprite_Holder.16.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==6 when {dzialania[biezaceCegly].right}>1 drag {@Sprite_Holder.15.x+31} {@Sprite_Holder.15.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==7 when {dzialania[biezaceCegly].right}>0 drag {@Sprite_Holder.14.x+31} {@Sprite_Holder.14.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==3 drag {@Sprite_Holder.25.x+31} {@Sprite_Holder.25.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==4 drag {@Sprite_Holder.24.x+31} {@Sprite_Holder.24.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==5 drag {@Sprite_Holder.23.x+31} {@Sprite_Holder.23.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==6 drag {@Sprite_Holder.22.x+31} {@Sprite_Holder.22.y+27} 325 335 8
+at 15.10 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==7 drag {@Sprite_Holder.21.x+31} {@Sprite_Holder.21.y+27} 325 335 8
+# brick 9, pressed at 17.10 near y 250
+at 16.30 when {dzialania[biezaceCegly].left}>9 drag {@Sprite_Holder.9.x+31} {@Sprite_Holder.9.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left}==1 when {dzialania[biezaceCegly].top}>8 drag {@Sprite_Holder.15.x+31} {@Sprite_Holder.15.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left}==2 when {dzialania[biezaceCegly].top}>7 drag {@Sprite_Holder.14.x+31} {@Sprite_Holder.14.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left}==3 when {dzialania[biezaceCegly].top}>6 drag {@Sprite_Holder.13.x+31} {@Sprite_Holder.13.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left}==4 when {dzialania[biezaceCegly].top}>5 drag {@Sprite_Holder.12.x+31} {@Sprite_Holder.12.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left}==5 when {dzialania[biezaceCegly].top}>4 drag {@Sprite_Holder.11.x+31} {@Sprite_Holder.11.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left}==6 when {dzialania[biezaceCegly].top}>3 drag {@Sprite_Holder.10.x+31} {@Sprite_Holder.10.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left}==7 when {dzialania[biezaceCegly].top}>2 drag {@Sprite_Holder.9.x+31} {@Sprite_Holder.9.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left}==8 when {dzialania[biezaceCegly].top}>1 drag {@Sprite_Holder.8.x+31} {@Sprite_Holder.8.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left}==9 when {dzialania[biezaceCegly].top}>0 drag {@Sprite_Holder.7.x+31} {@Sprite_Holder.7.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==2 when {dzialania[biezaceCegly].right}>7 drag {@Sprite_Holder.21.x+31} {@Sprite_Holder.21.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==3 when {dzialania[biezaceCegly].right}>6 drag {@Sprite_Holder.20.x+31} {@Sprite_Holder.20.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==4 when {dzialania[biezaceCegly].right}>5 drag {@Sprite_Holder.19.x+31} {@Sprite_Holder.19.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==5 when {dzialania[biezaceCegly].right}>4 drag {@Sprite_Holder.18.x+31} {@Sprite_Holder.18.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==6 when {dzialania[biezaceCegly].right}>3 drag {@Sprite_Holder.17.x+31} {@Sprite_Holder.17.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==7 when {dzialania[biezaceCegly].right}>2 drag {@Sprite_Holder.16.x+31} {@Sprite_Holder.16.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==8 when {dzialania[biezaceCegly].right}>1 drag {@Sprite_Holder.15.x+31} {@Sprite_Holder.15.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top}==9 when {dzialania[biezaceCegly].right}>0 drag {@Sprite_Holder.14.x+31} {@Sprite_Holder.14.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==3 drag {@Sprite_Holder.27.x+31} {@Sprite_Holder.27.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==4 drag {@Sprite_Holder.26.x+31} {@Sprite_Holder.26.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==5 drag {@Sprite_Holder.25.x+31} {@Sprite_Holder.25.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==6 drag {@Sprite_Holder.24.x+31} {@Sprite_Holder.24.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==7 drag {@Sprite_Holder.23.x+31} {@Sprite_Holder.23.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==8 drag {@Sprite_Holder.22.x+31} {@Sprite_Holder.22.y+27} 325 335 8
+at 16.30 when {dzialania[biezaceCegly].left+dzialania[biezaceCegly].top+dzialania[biezaceCegly].right}==9 drag {@Sprite_Holder.21.x+31} {@Sprite_Holder.21.y+27} 325 335 8
+at 17.90 shot mask 295 305 395 370
+at 19.1 shot
+at 20.1 type 9                     # wrong
+at 21.1 shot
+at 22.1 type \b
+at 23.1 type {dzialania[biezaceCegly].left}
+at 24.6 type {dzialania[biezaceCegly].top}
+at 26.1 type {dzialania[biezaceCegly].right}
+at 27.6 type {dzialania[biezaceCegly].bottom}
+at 28.6 shot
+at 29.6 type 10
+at 30.6 shot
+at 34.1 shot
+end 35
