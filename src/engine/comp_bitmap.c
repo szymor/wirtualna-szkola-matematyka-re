@@ -181,8 +181,26 @@ static int bm_call(Engine *e, Comp *c, const char *m, Value *args, int nargs)
             t->r[2] = t->r[0] + w;
             t->r[3] = t->r[1] + h;
         }
+    } else if (strcmp(m, "GetPixel") == 0) {
+        /* [code 0x10002ca0] GetPixel(id, x, y, &ref): the palette index at (x, y) of the item,
+         * counted from its top left, with the row length and height of its current rectangle
+         * as the hit test (rows bottom-up); 0 for a bad id or a point outside it. */
+        int32_t v = 0;
+        if (t && nargs >= 4) {
+            int32_t x = value_int(&args[1]), y = value_int(&args[2]);
+            int32_t w = t->r[2] - t->r[0], h = t->r[3] - t->r[1];
+            if (x >= 0 && y >= 0 && x < w && y < h) {
+                int32_t stride = (((t->r[2] & 0xffff) - t->r[0]) + 3) & ~3;
+                size_t at = (size_t)(h - y - 1) * (size_t)stride + (size_t)x;
+                size_t size = (size_t)((((t->b->width & 0xffff) + 3) & ~3)) * (size_t)t->b->height;
+                if (at < size)
+                    v = t->b->pixels[at];
+            }
+        }
+        if (nargs >= 4)
+            value_set_ref(&args[3], v);
     } else {
-        return 0; /* GetPixel, EnableDrag, DisableDrag: M5 */
+        return 0; /* EnableDrag, DisableDrag: unused on the disc */
     }
     return 1;
 }

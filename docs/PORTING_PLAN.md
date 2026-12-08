@@ -106,7 +106,7 @@ the INI's `[DEBUG]` section shows a variables window and an output window **[dat
 
 Each milestone ends with a comparison against the original (§8, rule 10), not "it compiles".
 
-### M0 — Tooling, extraction, oracle (no port code yet) — *done 2026-11-30, except where noted*
+### M0 — Tooling, extraction, oracle (no port code yet) — *done 2026-11-30*
 Commands and findings: [RE_NOTES.md](RE_NOTES.md).
 1. ✅ `tools/manifest.py` (with `tools/iso9660.py`, the Python reference for the VFS) → `docs/manifest.tsv`;
    557 files, hashes agree with 7-Zip's extraction.
@@ -118,9 +118,9 @@ Commands and findings: [RE_NOTES.md](RE_NOTES.md).
 5. ✅ Ghidra project `ghidra/wsmatem.gpr` (PE loader, MFC42 ordinals named automatically). Start-up, INI
    and CD check traced. The 15 component DLLs used by the pages were imported at M1.
 6. ✅ (with known gaps) `tools/wine/{oracle_data,setup,run}.sh`: the original runs from launch through
-   both intro videos to the player-name screen (`Page3`), screenshots captured. Gaps: videos not visible
-   under Wine and "click to skip" can't be exercised (W1–W2 in RE_NOTES); no `x11grab` recording yet;
-   DirectSound output not checked (needs a trace, M4).
+   both intro videos to the player-name screen (`Page3`), screenshots captured. Gaps, worked around
+   since: videos not visible under Wine (W1–W2 in RE_NOTES; movie areas are left out of comparisons,
+   R2/R4); DirectSound output checked by its trace instead of a recording (M8 `sound_events.py`).
 7. ✅ `Przeczytaj.doc`: troubleshooting only (DirectX, ACM audio codecs, MIDI controller).
 
 ### M1 — Skeleton, VFS, BDF container, viewer — *done 2026-11-30*
@@ -141,7 +141,7 @@ Spec: [formats/bdf.md](formats/bdf.md); checks: `tools/check.sh` (all pass).
 6. Moved to M2: sprite image blocks (`SpriteHolder` images, version 3 records with phases), item
    transparency rule, header fields `h_100…h_11c`.
 
-### M2 — All data formats — *mostly done 2026-11-30*
+### M2 — All data formats — *done 2026-11-30*
 Specs: [formats/grp.md](formats/grp.md), [formats/prj.md](formats/prj.md), [formats/bvf.md](formats/bvf.md),
 sprite sections in [formats/bdf.md](formats/bdf.md). `tools/check.sh` compares C and Python on all
 pages, groups, the project and every video frame (308 dump files, all identical).
@@ -154,9 +154,9 @@ pages, groups, the project and every video frame (308 dump files, all identical)
    audio extracted (R3 retired as a format risk).
 5. ✅ Identified: AudioHolder streams = RIFF WAVE; Sound = PCM/MS-ADPCM samples + `WAVEFORMATEX`;
    MultiBmp = raw 8-bit pictures.
-6. ✅ VirtualRealityHolder world format (M5, [formats/bdf.md](formats/bdf.md)). Open, moved: BitmapHolder flags and
-   transparency, cursor row order (M5/M6); Indeo 3 AVI decoding (R2) — needs either a decision on
-   libavcodec or an own decoder, and a reference from the real codec (Wine has none).
+6. ✅ VirtualRealityHolder world format (M5, [formats/bdf.md](formats/bdf.md)). BitmapHolder flags
+   and transparency (M5), cursor row order (M6) and Indeo 3 decoding (libavcodec, D3) followed
+   later; a reference from Intel's own codec is still missing (R2).
 
 ### M3 — Script language — *done 2026-11-30*
 Spec: [script.md](script.md). The original interprets the **source text directly** (no bytecode);
@@ -179,11 +179,13 @@ interpreter with the same rules, not a C-precedence AST).
    tests of the traced quirks (`tests/interp_test.c`, ctest); dry run `wsm-tool scriptrun` over all
    2 371 handlers of the 250 pages: no crash (clean under ASan/UBSan), one failure — the known data
    fault in PAGE15E1, which makes the original quit too (script.md §7).
-8. Open (small, script.md §8): `-=` and two helpers, a few built-ins (`Debug`, `LoadGroup` details,
-   `SetDisplayMode`, `PrintBuffer`), event argument passing, `CVarStorage` backend (M5); a Wine
-   oracle comparison of variable values (M5).
+8. ✅ Followed in M5: `PrintBuffer`, the `CVarStorage` backend, event arguments. Left (script.md
+   §8), none blocking: the `>=`/`>`/`!=` helpers are assumed to mirror `<`/`<=`/`==` (M9's solve
+   scenarios exercise them); `Debug`, `SetDisplayMode` and `MessageBox` are not called on the disc.
+   The planned comparison of variable values is replaced by the scenarios, which compare the user
+   data file byte for byte.
 
-### M4 — Engine MVP: intro → main menu — *engine core done 2026-11-30*
+### M4 — Engine MVP: intro → main menu — *done 2026-11-30*
 Spec: [engine.md](engine.md).
 1. ✅ Engine (`src/engine`, no SDL): project start, page changes on the 100 ms housekeeping timer,
    script timer, deferred actions, groups, blocking fades (input queued), cursor, page and component
@@ -194,11 +196,15 @@ Spec: [engine.md](engine.md).
 3. ✅ Pixel comparison of PAGE3 with the Wine screenshot: static layers identical; 3.5 % differ, all
    in component state set by the script (eye mask, slider knob, traffic light, animation frames,
    edit boxes) — needs the component classes (M5). Movies masked (R2).
-4. Open (engine.md): fade-in palette after a page change, doc+0x108 rectangle, timer granularity,
-   `MessageBox` display, screen enable/disable.
+4. ✅ Since: blocking fades in the original's order, the header rectangle (doc+0x108: clips the
+   background; that it also gates mouse events is a guess), timer granularity (decided: exact periods). Still **[guess]**, no known failure
+   (page pass and scenarios pass through them): the fade-in palette after a page change and the
+   picture while `DisableScreen` is in force (engine.md §Open). `MessageBox` is unused.
 
-### M5 — All content — *in progress*
-Spec: [components.md](components.md).
+### M5 — All component classes and engine services — *done 2026-12-07*
+Spec: [components.md](components.md). Done means every class and service the disc uses runs and
+matches Wine where it was compared; whether every *page* behaves (each task accepts and rejects
+the right answers) is M9.
 1. ✅ Component framework in the engine (host interface: depth levels, draw, tick, hover/click
    routing, activation) and SpriteHolder (phases, animation, GotoXY moves, collisions, hover,
    clicks, drag, events) and BitmapHolder (draw, show/hide/move) — PAGE3 identical to Wine
@@ -226,25 +232,26 @@ Spec: [components.md](components.md).
    identical to Wine at 3, 5, 8 and 12 s, the other 9 are movie pages (Wine shows them black).
    Fixed: `Random()` seeding (`srand(time(NULL))`), centring of the 638×478 pages, hover only
    after a mouse move (`--rest`), the EditBox caret clipped to its box (RE_NOTES §Page pass).
-   Named screens with input (`tools/wine/scenario.py`, M8): 8 scenarios (tasks solved by
-   dragging, typing and clicking, wrong answers, help, the robot, the vehicle, the menu) identical
-   to Wine at every shot (RE_NOTES §Named screens).
+   Named screens with input (`tools/wine/scenario.py`, M8): 18 scenarios (6 tasks solved
+   by dragging, typing and clicking with wrong answers first, help, the robot, the vehicle, the
+   menu, logging in, saving, the museum, printing, leaving) identical to Wine at every shot and in
+   the user data file (RE_NOTES §Named screens).
 - All component classes, groups, sprites with drag/drop and `InPlace`, transparent videos, timers
   (`SetTimer` — exact periods, Win95 granularity not modelled: decided, engine.md §Timers), `Random` (MSVCRT `rand()`
   LCG, seeded with `time(NULL)` — done), DirectSound playback/mixing (sound starts checked against Wine's
   trace — done), panoramas, `WYDRUK` (printing → save PNG — done),
   user state (scores/`taskPoints` in `xxx.xxx` under `SDL_GetPrefPath()`, saved on close by `CLOSE.BDF` —
   done, byte-identical to Wine; `WSMatem.INI` holds only the font and debug windows: not needed).
-- Self-test: open every page through the engine.
+- ✅ Self-test: every page opened through the engine (`wsm-tool survey`, M8).
 
-### M6 — Text, input widgets, cursors
-- ✅ `EditBox` (typing, focus, caret, mask, clicks, hover, letter dragging; movable segments and
-  the on-screen keyboard still open, unused on the disc), FontControl, runtime glyphs (D6), `WM_CHAR`.
-- ✅ `Text_Holder`, with the mouse scroll zones (synchronised reading still open; unused).
+### M6 — Text, input widgets, cursors — *done 2026-12-07*
+- ✅ `EditBox` (typing, focus, caret, mask, clicks, hover, letter dragging), FontControl, runtime
+  glyphs (D6), `WM_CHAR`. Dropped as unused on the disc: movable segments, the on-screen keyboard.
+- ✅ `Text_Holder`, with the mouse scroll zones. Dropped as unused: its synchronised reading.
 - ✅ Cursors: from GRP bitmaps selected by `SetCursor(n)`, drawn into the frame; animation rate
   matches Wine (engine.md §Cursor).
 
-### M7 — Polish and packaging
+### M7 — Polish and packaging — *done 2026-12-07, except the last item*
 - ✅ Port additions clearly marked: fullscreen toggle (Alt+Enter, F11, `--fullscreen`; scaled,
   letterboxed); without an argument the first `.iso` next to the program is played; start-up errors
   in a message box.
@@ -264,9 +271,11 @@ Spec: [components.md](components.md).
   the packaged `wsm.exe`); when all pass on master the rolling `latest` release is replaced with
   that commit's packages, so it holds only the newest good build. Workflow artifacts are kept 7
   days. Tests needing the disc image stay local (`tools/check.sh`).
-- Not done: settings, a file dialog for choosing the image, an icon and desktop entry.
+- Open, small: a file dialog for choosing the image, an icon and a Linux desktop entry. Settings:
+  none needed so far (the original has none beyond the INI's font/debug windows); revisit if M10's
+  players ask for any.
 
-### M8 — Regression harness
+### M8 — Regression harness — *done 2026-12-07*
 - ✅ Page survey: `wsm-tool survey` opens all 250 pages in the engine (each in its own process) and
   runs them on the virtual clock: errors, crashes, classes and methods not ported (`check.sh`
   step 11); `wsm --headless --goto PAGE`.
@@ -274,43 +283,77 @@ Spec: [components.md](components.md).
   Wine, seed search, per-region phase matching; `check.sh` step 17 with `WSM_PAGEPASS=1`).
 - ✅ Named screens with input: `tools/wine/scenario.py wine|port|report|preview` and
   `tools/wine/scenarios/*.scn` (clicks, drags, typing; Wine's actions replayed at their real times;
-  `check.sh` step 18; `state`/`close` and the user data file compared byte for byte): 18 scenarios.
+  `check.sh` step 18; `state`/`close` and the user data file compared byte for byte): 35 scenarios
+  (17 more with M9.2).
   Also `cursor_rate.py` (pointer animation rate) and `sound_events.py` (sound starts against Wine's
   DirectSound trace).
+
+### M9 — Content correctness: every task, and the whole game
+The engine is done; what is not known is whether each of the 175 task pages (`14_<town>_*`, 11–36
+per town) behaves as the original: a wrong answer rejected, the right one accepted, the points
+stored, the next task opened. 23 game units are played against Wine (tasks.md).
+1. ✅ Mechanics table ([tasks.md](tasks.md), `tools/tasks.py`, 2026-12-07): 45 stops (one game
+   each, no shared scripts), split into **73 game units** by the inputs each page's own script
+   takes (type, digit keys, drag, clicks on sprites/hotspots/bitmaps/videos/text, free-hand
+   regions); `Random` in 39 units' own code; 6 units had a scenario, in towns 2, 6, 8 and A.
+2. ✅ One solve scenario per mechanic not yet covered (a wrong answer, the solution, the user data
+   file), against Wine (2026-12-08). Pages that draw their task with `Random`: the seed is traced
+   from Wine's `srand`, answers are read from the port during the Wine run (`{VARIABLE}` in typed
+   text, `when {VARIABLE}OPN` before any step). 17 scenarios: **23 units of 73 covered, every
+   input combination but `drag+click-hotspot` on 14_5_5_2** (cards falling at random places; its
+   input kinds are played by `drag_seeds`). Found and fixed (RE_NOTES §Task scenarios): headless
+   input times truncated (actions silently dropped), TransparentVideoHolder mouse events missing,
+   `Bitmap_Holder.GetPixel` missing (two dial pages could not be answered), the sprite hit test's
+   bottom-edge read (a seed took the press meant for the one under it), Wine taking a press
+   before the move sent with it (scenarios now move first).
+3. A sample of further pages per mechanic (at least one per town), so a mechanic's variants are
+   seen; the table records which pages are covered.
+4. A full playthrough as one scripted run from a new player to the diploma: each town's tasks
+   solved (from a prepared user data file where one session would take hours), the score board,
+   the badges, the museum, printing, closing. Compared with Wine at checkpoints and in the file.
+Done when every mechanic has a passing solve scenario and the playthrough reaches the diploma
+identical to Wine.
+
+### M10 — Acceptance
+1. A person plays the release packages (`latest`) on Linux and on real Windows 10/11 — not Wine —
+   through at least one town, typing, printing, fullscreen, closing and logging in again; findings
+   become scenarios or issues.
+2. The 9 movie pages: compared against a real Windows oracle with Intel's Indeo codec if the owner
+   provides a Windows 95/98 image (R2, R4); otherwise accepted as libavcodec decodes them and
+   recorded as such.
+3. Decide D6's gap: Liberation 2.1.5 has no Sans Narrow, so on a machine without Arial Narrow the
+   Arial Narrow glyphs the pages lack are not drawn (R5).
+Done when both platforms were played without open defects and every decision here is recorded.
 
 ## 4. Dropped on purpose
 `START.EXE` launcher and INI lookup, InstallShield setup/uninstall, DirectX installer, the `DirS.exe`
 CD check ("Insert CD ROM") and the `Page7a.bdf` length check, the `GetTickCount` anti-debugging check at start-up, the whole authoring mode
 (page/group/project editors, script editor, debug windows), WinG/DirectDraw back ends (one SDL path),
 printing via GDI (→ PNG), `Create/ReleaseDirectSound` device management (become no-ops or audio pause,
-decision recorded).
+decision recorded). Features of the component classes that no page uses: EditBox movable segments
+and on-screen keyboard, Text_Holder synchronised reading; built-ins never called (`MessageBox`,
+`SetDisplayMode`, `Debug`).
 
 ## 5. Risks
 
 | # | Risk | Mitigation |
 |---|---|---|
-| R1 | Script semantics are the hardest part; corpus-only guessing will be wrong in edge cases (confirmed: no operator precedence, early-exit `&&`/`||`, left-operand result types — M3) | Grammar and semantics traced in the EXE; corpus parse test; per-page behaviour checks under Wine |
+| R1 | Script semantics: edge cases a page reaches only in its event handlers (confirmed quirks: no operator precedence, early-exit `&&`/`||`, left-operand result types — M3) | Traced in the EXE; every handler dry-run; opening screens and 35 scenarios identical to Wine. What is left is the handlers no scenario reaches: M9 |
 | R2 | Indeo 3 (`V1–V9.AVI`): ffmpeg's decoder may not be bit-exact vs Intel's codec | Decided: link minimal LGPL libavcodec (D3). No Intel-codec reference available under Wine, so video areas are masked in regression; revisit only if a Windows VM with the original codec becomes available |
-| R3 | Transparent videos (4 206 script uses) | Format solved (M2, own RLE "Board Video File", two decoders agree). Remaining: playback timing and audio sync, to be checked against Wine recordings (M4/M5) |
-| R4 | Wine oracle gaps: no Indeo 3 codec (worked around with oracle-only re-encoded AVIs), videos invisible, stalls on 8-bit screens | Videos are masked in comparisons anyway; investigate W2 when the port's Video_Holder is built (M4); second oracle: Windows 95/98 in QEMU or 86Box with Intel's codec (needs a Windows image the owner provides) |
-| R5 | Runtime text/edit boxes need font metrics matching GDI | TextHolder text is fully covered by the stored glyphs. EditBox input needs glyphs rendered at run time (D6): with the real fonts 97.9 % of the stored glyphs' widths and 47.8 % of their bitmaps match (the rest differ by single pixels: FreeType is not Microsoft's rasteriser); with Liberation, Arial/Times widths match. SynchroText draws its text from a `LOGFONTA` at run time: identical to Wine on 15E1 with the real Arial |
-| R6 | The ISO may be a remaster missing tracks or files | No physical disc (D5). Every reference resolves (M2); no CD-audio use found in the code or scripts so far — re-check when the engine (MCI calls) is traced |
+| R3 | Transparent videos (4 206 script uses) | Retired: format solved (M2), frames identical in the page pass and scenarios, soundtrack starts match Wine's DirectSound trace (M8) |
+| R4 | Wine is the only oracle: no Indeo 3 codec (movies black), fades calibrated to the machine, timers ≈101 ms | Movie areas and mid-fade frames left out of comparisons; a second oracle (Windows 95/98 in QEMU or 86Box with Intel's codec) needs a Windows image from the owner (M10) |
+| R5 | Runtime text/edit boxes need font metrics matching GDI | TextHolder text is fully covered by the stored glyphs. EditBox input needs glyphs rendered at run time (D6): with the real fonts 97.9 % of the stored glyphs' widths and 47.8 % of their bitmaps match (the rest differ by single pixels: FreeType is not Microsoft's rasteriser); with Liberation, Arial/Times widths match. SynchroText draws its text from a `LOGFONTA` at run time: identical to Wine on 15E1 with the real Arial. Open: the packages bundle Liberation 2.1.5, which has no Sans Narrow, so without Arial Narrow installed those glyphs are not drawn (M10) |
+| R6 | The ISO may be a remaster missing tracks or files | Retired: every reference resolves (M2), all 250 pages run (survey), no CD audio is used |
 | R7 | Large media (484 MB BDF) | Desktop only (D1): files are read whole into memory on demand, the image is never loaded whole |
+| R8 | The port has run on Windows only under Wine; fullscreen has not been seen on a real desktop | The Windows CI job starts the packaged `wsm.exe`; a person plays both platforms (M10) |
+| R9 | Task pages not played: a page-specific script path (an answer check, a points update) may differ | M9: a scenario per mechanic and a full playthrough against Wine |
 
 ## 6. Immediate next steps
-1. By the page survey (2026-12-01; 250 pages run for 40 s, no errors or crashes): nothing left.
-   Panorama, SynchroText, VirtualRealityHolder, TextHolder's scroll zones (only PAGE7, which 14
-   other pages lead to) and EditBox letter dragging (the five `14_7_*` pages, where a hotspot
-   takes the presses) done (2026-12-07): every component class on the disc now has a runtime. The survey sees what pages do when opened and in
-   15 s of timers; methods called only from event handlers show up as those classes are ported.
-   Page pass against Wine (2026-12-07): 241 of 250 opening screens identical, the rest movies.
-   Named screens with input (2026-12-07): 8 scenarios identical to Wine at every shot. User data
-   across a session (2026-12-07): closing the program now runs `CLOSE.BDF` (saves progress), and
-   `SaveVar`'s 8-byte quirk is reproduced; 11 scenarios identical in screens and in the file.
-   Printing (the A4 diploma → PNG), BitmapHolder input, the blocking fade's order, 7 more scenarios
-   (18, identical), pointer rate and sound starts against Wine, timer granularity decided
-   (2026-12-07). Packaging and CI (M7, 2026-12-07): fullscreen toggle, release packages, GitHub
-   workflow (see M7).
-2. ✅ libavcodec: a minimal LGPL build (Indeo 3 decoder only) is vendored for the packages
-   (`WSM_VENDOR_DEPS`); local builds keep the system library.
-3. Write `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox).
+1. M9.3: a unit in town 7 (the only town not visited), then the other units of the large kinds
+   (`type`, `drag`, `click-sprite`).
+2. M10.3: decide the Arial Narrow fallback (bundle a Liberation Sans Narrow from an earlier release,
+   or fall back to Liberation Sans).
+
+Not planned unless decided otherwise: `docs/INVENTORY.md` and `CLAUDE.md` (§10 Toolbox) — the
+inventory lives in §1 and `docs/manifest.tsv`, the toolbox in RE_NOTES.md and `tools/check.sh`.
+History of the steps so far: the milestone sections above and `git log`.

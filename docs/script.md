@@ -327,7 +327,7 @@ context and must be of type `int` unless noted ("Function argument error").
 | `IsProject` | – | returns 1 if a project is loaded, else 0 |
 | `LoadGroup` | `"name.grp"` (CString context) | see below |
 | `CloseGroup` | – | doc+0xd0 = 1; the group is closed on the next `WM_TIMER` (§5e), after the handler |
-| `Debug` / `SetDisplayMode` / `PrintBuffer` | | 0x4124d0 / 0x411ee0 / 0x4121e0 (to trace) |
+| `Debug` / `SetDisplayMode` / `PrintBuffer` | | 0x4124d0 / 0x411ee0 (unused on the disc) / 0x4121e0 (engine.md §Printing) |
 
 **Groups** [code 0x412750, 0x408710, 0x40a980, 0x407c10]. A group (`.GRP`: components, bitmaps,
 sprites, videos, cursors) is a second component list (doc+0xa8) next to the page's, held open in a
@@ -479,8 +479,9 @@ The run is clean under AddressSanitizer and UndefinedBehaviorSanitizer (no leaks
 
 - `>=`, `>`, `!=` helpers (assumed to match `<`, `<=`, `==`); `++`/`--` on `BOOL`/`float` targets
   (unused on the disc).
-- `Debug` 0x4124d0, `SetDisplayMode` 0x411ee0, `PrintBuffer` 0x4121e0; what the component
-  notifications on group/page changes do (vtable +0x3c/+0x40, M5).
-- The rectangle doc+0x108 that gates mouse events, and the time source of the mouse-stop timeout
-  (§5e); the `CVarStorage` backend (M5).
-- Oracle check: run selected handlers in the original under Wine and compare variable values (M5).
+- `Debug` 0x4124d0, `SetDisplayMode` 0x411ee0: never called on the disc (dropped). `PrintBuffer` and
+  the `CVarStorage` backend are traced (engine.md §Printing, components.md §CVarStorage).
+- Whether the rectangle doc+0x108 (the page header's origin and size) is what gates mouse
+  events **[guess]**, and the time source of the mouse-stop timeout (§5e).
+- The planned oracle check of variable values is replaced by the scenarios, which compare the user
+  data file byte for byte (PORTING_PLAN.md M8, M9).

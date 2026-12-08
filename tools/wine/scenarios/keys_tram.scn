@@ -1,0 +1,37 @@
+# 14_5_4_2 (city 5): figures dragged into two trams (3 fit the first, 10 the second; a drop
+# elsewhere sends the figure back with the wrong-answer video), then four spoken questions
+# answered with digit keys (odpowiedzi[] in the script: 13, 10, 3, 7; no Random). A figure dropped
+# outside first, then all thirteen in, then a wrong key and the four answers.
+page 14_5_4_2.BDF
+at 20 shot
+at 21 drag 426 362 560 200          # outside: back, PlayVideo(2)
+at 22.5 shot
+at 24.0 drag 335 360 160 185
+at 25.3 drag 384 335 160 185
+at 26.6 drag 137 429 160 185
+at 27.5 shot
+at 27.9 drag 270 360 338 185
+at 29.2 drag 295 333 338 185
+at 30.5 drag 104 397 338 185
+at 31.8 drag 116 342 338 185
+at 33.1 drag 43 358 338 185
+at 34.4 drag 197 378 338 185
+at 35.3 shot
+at 35.7 drag 146 357 338 185
+at 37.0 drag 74 327 338 185
+at 38.3 drag 222 332 338 185
+at 39.6 drag 426 362 338 185
+at 41 shot
+at 45 shot                      # the first question (sound 6, its video)
+at 50 type 5                    # wrong: PlayVideo(2)
+at 51 type 13                   # right: "13", the next question 3 s later
+at 52 shot
+at 58 shot
+at 60.5 type 10
+at 61.5 shot
+at 70 type 3
+at 71 shot
+at 81 type 7                    # the last: PlayVideo(1), then the next task (14_5_4_3)
+at 82 shot
+at 90 shot
+end 92

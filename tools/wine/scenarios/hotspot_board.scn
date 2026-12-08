@@ -1,0 +1,22 @@
+# 14_6_4_1 (city 6): a number board, four boards of eight hotspots in turn; the fields that hold
+# a number (pola[] in the script, no Random) are clicked, the number goes into the next of the four
+# boxes, an empty field plays the wrong-answer video. Board 1: field 2 (empty) first, then fields
+# 0, 1, 3, 4; after the fourth the board changes (2 s, a fade); board 2: fields 0, 1, 2, 3.
+page 14_6_4_1.BDF
+at 20 shot
+at 22 click 353 334             # empty: PlayVideo(2)
+at 23 shot
+at 27 click 74 286
+at 28 click 208 349
+at 28.6 shot
+at 29.5 click 464 258
+at 30.5 click 489 137           # the fourth: the chime, the board changes 2 s later
+at 31.2 shot
+at 34 shot
+at 36 click 74 286
+at 37 click 208 349
+at 38 click 353 334
+at 39 click 464 258
+at 39.8 shot
+at 43 shot
+end 44

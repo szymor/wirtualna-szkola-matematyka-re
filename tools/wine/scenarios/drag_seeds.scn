@@ -1,0 +1,64 @@
+# 14_4_4_2 (city 4): seeds (Sprite 16..44) are dragged from the sacks into their jars (MouseDrop:
+# HotSpot_Holder.PointInHotSpot of the jar; elsewhere they fly back and the wrong-answer video
+# plays); a click on a jar (HotSpot_Holder 0..2) hides its seeds while the button is down. With
+# all 29 in, the dial (Sprite 45, OnLButtonDown: Bitmap_Holder.GetPixel of the number map at
+# 310, 316) asks the jar numbers in turn (13 15 7 2 3 12). No Random.
+page 14_4_4_2.BDF
+at 5 click 560 380
+at 7 shot
+at 8.0 drag 365 421 360 88
+at 9.2 drag 393 416 560 250           # dropped beside the jars: back
+at 10.2 shot
+at 11.4 drag 393 416 360 88
+at 12.6 drag 376 411 360 88
+at 13.8 drag 401 406 360 88
+at 15.0 drag 424 403 360 88
+at 16.2 drag 437 393 360 88
+at 17.4 click 360 88               # a jar: its seeds hidden while pressed
+at 18.2 shot
+at 19.2 drag 250 389 533 85
+at 20.4 drag 261 387 533 85
+at 21.6 drag 250 382 533 85
+at 22.8 drag 277 381 533 85
+at 24.0 drag 289 376 533 85
+at 25.2 drag 256 375 533 85
+at 26.4 drag 297 372 533 85
+at 27.6 drag 270 372 533 85
+at 28.8 drag 278 371 533 85
+at 30.0 drag 376 369 222 228
+at 30.9 shot
+at 31.2 drag 378 368 222 228
+at 32.4 drag 357 368 222 228
+at 33.6 drag 344 368 222 228
+at 34.8 drag 360 368 222 228
+at 36.0 drag 384 368 222 228
+at 37.2 drag 369 365 222 228
+at 38.4 drag 404 364 222 228
+at 39.6 drag 363 363 222 228
+at 40.8 drag 371 363 222 228
+at 42.0 drag 353 363 222 228
+at 43.2 drag 399 363 222 228
+at 44.4 drag 362 360 222 228
+at 45.6 drag 391 358 222 228
+# seeds that were under others: picked up again
+at 46.8 drag 380 371 222 228
+at 48.0 drag 382 370 222 228
+at 49.2 drag 408 366 222 228
+at 50.4 drag 361 370 222 228
+at 51.6 drag 380 371 222 228
+at 52.8 drag 408 366 222 228
+at 54.0 drag 252 391 533 85        # seed 22: seed 29 above it took its first press (bottom-edge hit)
+at 55.2 shot
+at 56.7 shot
+at 57.7 click 347 414             # 12: wrong now
+at 58.7 shot
+at 61.7 click 349 371             # 13
+at 63.2 click 422 375             # 15
+at 64.7 click 422 346             # 7
+at 65.7 shot
+at 66.2 click 345 449             # 2
+at 67.7 click 320 415             # 3
+at 69.2 click 347 414             # 12
+at 70.2 shot
+at 72.7 shot
+end 73

@@ -1,0 +1,38 @@
+# 14_3_2_3 (city 3): a paint pot (Sprite 0..3: SetCursor 9 7 8 6, the brush) and then the
+# candles of that colour (HotSpot 0..12, swieczki[].top) light up; a candle of another colour
+# plays the wrong-answer video. After all 13 the answers (Sprite 4..7) show: 4 is right.
+# No Random.
+page 14_3_2_3.BDF
+at 5 click 560 380
+at 7 shot
+at 8 click 25 170                # pot 3 (sprite 3, colour 3)
+at 9 shot
+at 10 click 192 225             # candles 0 4 8 12
+at 10.6 click 385 244
+at 11.2 click 463 175
+at 11.8 click 322 151
+at 12.5 shot
+at 13 click 240 235             # candle 1: wrong colour
+at 14 shot
+at 18 click 25 335              # pot 0
+at 19 click 335 244             # candles 3 7 11
+at 19.6 click 500 191
+at 20.2 click 356 148
+at 21 shot
+at 22 click 25 280              # pot 1
+at 23 click 240 235             # candles 1 5 9
+at 23.6 click 434 237
+at 24.2 click 428 158
+at 25 shot
+at 26 click 25 225              # pot 2
+at 27 click 288 245             # candles 2 6 10
+at 27.6 click 475 227
+at 28.2 click 388 154
+at 29 shot
+at 31 shot
+at 32 click 284 357             # answer 5: wrong
+at 33 shot
+at 38 click 192 358             # answer 4: right
+at 39 shot
+at 44 shot
+end 45

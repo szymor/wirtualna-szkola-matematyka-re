@@ -1,0 +1,22 @@
+# 14_4_3_2 (city 4): the crane carries a tool along the ruler to its length; the child clicks
+# that number on the dial (OnLButtonDown on the page: Bitmap_Holder.GetPixel of the dial map,
+# number = pixel - 1; Sprite 0, the dial, takes the click too). Five tools, lengths 4 3 6 7 6
+# (narzedzia[].left), no Random. Points from the dial map (bitmap 11 at 367, 238).
+page 14_4_3_2.BDF
+at 5 click 560 380
+at 7 shot
+at 10 click 434 360             # 1: wrong
+at 11 shot
+at 14 click 435 252             # 4
+at 15 shot
+at 19 shot
+at 21 click 388 278             # 3
+at 22 shot
+at 27 click 481 334             # 6
+at 28 shot
+at 33 click 413 319             # 7
+at 34 shot
+at 39 click 481 334             # 6
+at 40 shot
+at 45 shot
+end 46

@@ -1,0 +1,19 @@
+# 14_4_2_0 (city 4): the digit 1 written with the 1 key (OnKeyDown: 49 appends "1 " to
+# Text_Holder 1 and plays the praise video, any other key the wrong-answer video); the finger
+# (Sprite 0) is clicked (phase, sound), the lantern (Sprite 1) only reacts after a digit
+# (podanoCyfre, never set by the script). No Random.
+page 14_4_2_0.BDF
+at 5 click 560 380
+at 7 shot
+at 9 click 215 200              # the finger
+at 10 shot
+at 12 click 440 200             # the lantern: nothing
+at 13 shot
+at 15 type 2                    # wrong
+at 16 shot
+at 21 type 1                    # right
+at 22 shot
+at 26 type 1
+at 27 shot
+at 31 shot
+end 32

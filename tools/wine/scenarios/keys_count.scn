@@ -1,0 +1,23 @@
+# 14_5_3_2 (city 5): birds call in turn and the calls are counted, the number typed as two digit
+# keys (no EditBox: OnKeyDown checks each key, the digits appear in Text_Holder; no Random in the
+# game). The counter character's greeting is drawn at random (video 3 or 4, of other lengths) and
+# the game starts when it ends, so he is clicked at 5 s: that stops the greeting and starts the
+# game at once, the same for every seed. The 13 calls of the first sequence end at about 22.4 s;
+# keys count only after the last call, and 5 s later the next sequence starts answered or not. A
+# wrong key (5: wrong-answer video), then 1 and 3; the second sequence (17 calls, until about 50 s)
+# answered with 1 and 7.
+page 14_5_3_2.BDF
+at 4 shot
+at 5 click 560 380              # the counter character: greeting stopped, the game starts
+at 12 shot
+at 20 shot
+at 23.5 shot
+at 24 type 5                    # wrong: PlayVideo(2)
+at 24.6 shot
+at 25 type 13                   # right: the digits shown, the chime, the next sequence 5 s later
+at 26.5 shot
+at 31 shot
+at 42 shot
+at 52 type 17                   # (a shot here differs: Wine's 17 calls end later, RE_NOTES)
+at 58 shot
+end 60

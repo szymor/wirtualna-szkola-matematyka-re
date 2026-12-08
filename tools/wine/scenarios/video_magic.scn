@@ -1,0 +1,26 @@
+# 14_9_1_3 (city 9): the product (Text_Holder) and one group of bicycles are shown; each click on
+# the wizard (Transparent_Video_Holder 0, MouseClickOnUp plays his spell; TheEnd counts it) adds a
+# group; the check button (group Sprite 12, InPlace -> SprawdzRozwiazanie) is right when the
+# spells equal the drawn factor dzialania[].top (Random 2..5): the full sum shows in the EditBox,
+# the next operation follows. A key only resets the idle counter (OnKeyDown). The number of
+# spells depends on the factor drawn: `when` steps.
+page 14_9_1_3.BDF
+at 5 click 560 380
+at 7 shot
+at 8 click 150 230              # a spell
+at 9 shot
+at 11.5 click 40 115            # check: one spell is always too few
+at 12.5 shot
+at 14 type 5                    # nothing
+at 16 click 150 230
+at 19.5 click 150 230
+at 23 when {dzialania[biezaceDzialanie].top}>=3 click 150 230
+at 24 shot
+at 26.5 when {dzialania[biezaceDzialanie].top}>=4 click 150 230
+at 30 when {dzialania[biezaceDzialanie].top}>=5 click 150 230
+at 33 shot
+at 33.5 click 40 115            # check: right
+at 34.5 shot
+at 37 shot
+at 40 shot
+end 41

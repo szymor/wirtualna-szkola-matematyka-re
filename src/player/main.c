@@ -17,7 +17,9 @@
  *                                --goto PAGE starts there (after START.PRJ) instead of the first page;
  *                                --only S0 S1 saves shots only between S0 and S1 (repeatable);
  *                                --quit S closes the program at S (the close page runs, as after
- *                                Exit(); a run that only reaches --until is cut off like a killed one)
+ *                                Exit(); a run that only reaches --until is cut off like a killed one);
+ *                                --var S SPEC prints "var S SPEC VALUE" at S on stdout, a script
+ *                                variable (NAME, NAME[i], NAME[i].left …; engine_var_text)
  *
  * Without DISC the first .iso image next to the program is played (the release packages).
  *
@@ -286,6 +288,10 @@ static void wav_close(WavOut *w)
 }
 
 /* Virtual clock run: 10 ms steps, optional clicks (down, up 50 ms later). */
+/* A time in seconds from the command line on the headless clock's 10 ms steps: rounded to the
+ * nearest step (atof("32.01") * 1000 is 32009.99…, which truncated would never be reached). */
+static uint64_t at_ms(const char *arg) { return (uint64_t)(atof(arg) * 100 + 0.5) * 10; }
+
 static int headless(int argc, char **argv)
 {
     const char *disc = NULL, *out = NULL;
@@ -299,6 +305,9 @@ static int headless(int argc, char **argv)
     /* --only: shots are saved only inside these windows (ms) */
     uint64_t only[64][2];
     int nonly = 0;
+    /* --var: script variables printed at a time */
+    static struct { uint64_t t; const char *spec; } vars[64];
+    int nvars = 0;
     /* scheduled mouse drags: time (ms), kind, x, y */
     static struct { uint64_t t; int kind, x, y; } drags[4096];
     int ndrags = 0;
@@ -337,7 +346,7 @@ static int headless(int argc, char **argv)
             nclicks++;
             i += 3;
         } else if (strcmp(argv[i], "--type") == 0 && i + 2 < argc) {
-            uint64_t t = (uint64_t)(atof(argv[i + 1]) * 1000);
+            uint64_t t = at_ms(argv[i + 1]);
             const char *txt = argv[i + 2];
             i += 2;
             for (const char *q = txt; *q && nkeys + 3 <= 512; q++, t += 150) {
@@ -359,7 +368,7 @@ static int headless(int argc, char **argv)
                 }
             }
         } else if (strcmp(argv[i], "--key") == 0 && i + 2 < argc && nkeys + 2 <= 512) {
-            uint64_t t = (uint64_t)(atof(argv[i + 1]) * 1000);
+            uint64_t t = at_ms(argv[i + 1]);
             uint32_t vk = (uint32_t)strtoul(argv[i + 2], NULL, 0);
             keys[nkeys].t = t, keys[nkeys].kind = 1, keys[nkeys++].v = vk;
             keys[nkeys].t = t + 50, keys[nkeys].kind = 0, keys[nkeys++].v = vk;
@@ -367,7 +376,7 @@ static int headless(int argc, char **argv)
         } else if (strcmp(argv[i], "--fonts") == 0 && i + 1 < argc) {
             fonts = argv[++i];
         } else if (strcmp(argv[i], "--drag") == 0 && i + 2 < argc) {
-            uint64_t t = (uint64_t)(atof(argv[i + 1]) * 1000);
+            uint64_t t = at_ms(argv[i + 1]);
             const char *q = argv[i + 2];
             int first = ndrags, x, y, used;
             while (ndrags < 4096 && sscanf(q, " %d,%d%n", &x, &y, &used) == 2) {
@@ -382,10 +391,14 @@ static int headless(int argc, char **argv)
             }
             i += 2;
         } else if (strcmp(argv[i], "--move") == 0 && i + 3 < argc && ndrags < 4096) {
-            drags[ndrags].t = (uint64_t)(atof(argv[i + 1]) * 1000), drags[ndrags].kind = EM_MOVE;
+            drags[ndrags].t = at_ms(argv[i + 1]), drags[ndrags].kind = EM_MOVE;
             drags[ndrags].x = atoi(argv[i + 2]), drags[ndrags].y = atoi(argv[i + 3]);
             ndrags++;
             i += 3;
+        } else if (strcmp(argv[i], "--var") == 0 && i + 2 < argc && nvars < 64) {
+            vars[nvars].t = at_ms(argv[i + 1]), vars[nvars].spec = argv[i + 2];
+            nvars++;
+            i += 2;
         } else if (strcmp(argv[i], "--quit") == 0 && i + 1 < argc) {
             quit_at = atof(argv[++i]);
         } else if (strcmp(argv[i], "--only") == 0 && i + 2 < argc && nonly < 64) {
@@ -431,10 +444,10 @@ static int headless(int argc, char **argv)
         engine_pointer_at(e, mx, my); /* there, but not moved since the page opened */
     else if (!rc && mx >= 0)
         engine_mouse(e, EM_MOVE, mx, my, 0); /* where the pointer rests (Wine: screen centre) */
-    for (uint64_t t = 0; !rc && t <= (uint64_t)(until * 1000); t += 10) {
+    for (uint64_t t = 0; !rc && t <= (uint64_t)(until * 1000 + 0.5); t += 10) {
         print_now = t;
         for (int c = 0; c < nclicks; c++) {
-            uint64_t at = (uint64_t)(clicks[c][0] * 1000);
+            uint64_t at = (uint64_t)(clicks[c][0] * 100 + 0.5) * 10;
             int x = (int)clicks[c][1], y = (int)clicks[c][2];
             if (t == at) {
                 engine_mouse(e, EM_MOVE, x, y, t);
@@ -457,6 +470,15 @@ static int headless(int argc, char **argv)
                     engine_key(e, keys[k].kind, keys[k].v, t);
             }
         engine_update(e, t);
+        for (int k = 0; k < nvars; k++)
+            if (vars[k].t == t) {
+                char val[256];
+                if (engine_var_text(e, vars[k].spec, val, sizeof val))
+                    printf("var %.2f %s %s\n", t / 1000.0, vars[k].spec, val);
+                else
+                    printf("var %.2f %s ?\n", t / 1000.0, vars[k].spec);
+                fflush(stdout);
+            }
         int keep = !nonly;
         for (int k = 0; k < nonly && !keep; k++)
             keep = t >= only[k][0] && t <= only[k][1];

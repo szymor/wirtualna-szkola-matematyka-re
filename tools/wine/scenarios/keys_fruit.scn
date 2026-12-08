@@ -1,0 +1,47 @@
+# 14_5_1_2 (city 5): a fruit is shown (Random: DajBiezacyOwoc) and the same fruits in the
+# jungle are clicked (HotSpot_Holder 2..31: the fruit's range owoceInf[].left..top shows a
+# bitmap, another plays the wrong-answer video); then their count is typed (OnKeyDown). The
+# clicks depend on the fruit drawn: `when` steps, one per fruit kind and click.
+page 14_5_1_2.BDF
+at 5 click 560 380
+at 7 shot
+at 8 type 9                     # too early: wrong
+at 10.0 when {biezacyOwoc}==0 click 603 100
+at 10.0 when {biezacyOwoc}==1 click 529 185
+at 10.0 when {biezacyOwoc}==2 click 381 149
+at 10.0 when {biezacyOwoc}==3 click 106 78
+at 10.0 when {biezacyOwoc}==4 click 190 125
+at 10.0 when {biezacyOwoc}==5 click 36 270
+at 10.8 when {biezacyOwoc}==0 click 281 345
+at 10.8 when {biezacyOwoc}==1 click 434 384
+at 10.8 when {biezacyOwoc}==2 click 416 171
+at 10.8 when {biezacyOwoc}==3 click 99 215
+at 10.8 when {biezacyOwoc}==4 click 296 60
+at 10.8 when {biezacyOwoc}==5 click 55 246
+at 11.2 shot
+at 11.6 when {biezacyOwoc}==1 click 95 400
+at 11.6 when {biezacyOwoc}==2 click 419 235
+at 11.6 when {biezacyOwoc}==3 click 133 309
+at 11.6 when {biezacyOwoc}==4 click 133 56
+at 11.6 when {biezacyOwoc}==5 click 42 311
+at 12.4 when {biezacyOwoc}==2 click 210 276
+at 12.4 when {biezacyOwoc}==3 click 69 100
+at 12.4 when {biezacyOwoc}==4 click 237 76
+at 12.4 when {biezacyOwoc}==5 click 46 218
+at 13.2 when {biezacyOwoc}==3 click 91 36
+at 13.2 when {biezacyOwoc}==4 click 205 103
+at 13.2 when {biezacyOwoc}==5 click 164 267
+at 14.0 when {biezacyOwoc}==4 click 229 142
+at 14.0 when {biezacyOwoc}==5 click 126 256
+at 14.8 when {biezacyOwoc}==4 click 490 61
+at 14.8 when {biezacyOwoc}==5 click 79 299
+at 15.6 when {biezacyOwoc}==5 click 482 315
+at 16.4 when {biezacyOwoc}==5 click 496 251
+at 17.2 shot
+at 17.7 when {biezacyOwoc}!=3 click 106 78       # a fruit of another kind
+at 17.7 when {biezacyOwoc}==3 click 280 345
+at 18.7 shot
+at 22.2 type {owoceInf[biezacyOwoc].right}
+at 23.2 shot
+at 27.2 shot
+end 28

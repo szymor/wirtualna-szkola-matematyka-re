@@ -1,0 +1,18 @@
+# 14_1_2_1 (city 1): a house rebuilt. A missing part blinks (Random picks which: the blue roof's
+# nail, a red or a green tile; it picks again every two timer ticks, about 2 s, until a part is
+# placed); the crate holding it is clicked (Bitmap_Holder items 5-7) and the part flies into place;
+# another crate plays the wrong-answer video, and clicks while a part flies are ignored. The three
+# crates are clicked in one quick round right after the game starts, so one of them is right. Only
+# one round: Wine's timer runs about 1.3 % slow, so later re-picks fall at other moments than the
+# port's and the same click meets another part (RE_NOTES §Named screens).
+page 14_1_2_1.BDF
+at 20 shot
+at 21.5 click 150 440           # red tiles
+at 22 click 290 440             # blue nails
+at 22.5 click 430 440           # green tiles
+at 23 move 560 120              # off the crates: once a part has landed the original shows
+                                # cursor 1 over a crate, for a reason not found (RE_NOTES §Named screens)
+at 23.5 shot
+at 25 shot
+at 28 shot
+end 30

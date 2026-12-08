@@ -5,16 +5,26 @@ played on the original under Wine and on the port, and the screens compared.
   tools/wine/scenario.py wine OUT [NAME...]     play scenarios on the original (default: all)
   tools/wine/scenario.py port OUT [NAME...]     play them on the port, compare with OUT's Wine shots
   tools/wine/scenario.py report OUT             one line per scenario
-  tools/wine/scenario.py preview OUT [NAME...]  the port alone at the scenario's times (writing scenarios)
+  tools/wine/scenario.py preview OUT [NAME...]  the port alone at the scenario's times (writing scenarios;
+                                                SCN_VARS='NAME ...' prints those variables at each shot)
 
 A scenario is tools/wine/scenarios/NAME.scn, one step per line (`#` starts a comment):
 
   page PAGE.BDF            the page the program starts at (WSM_FIRST_PAGE, see run.sh)
   at S move X Y            pointer to X,Y
-  at S click X Y           pointer to X,Y, left button down, up 50 ms later
-  at S drag X0 Y0 X1 Y1 [N]   press at X0,Y0, move in N steps (default 25) 20 ms apart, release
-  at S type TEXT           keys for TEXT, 150 ms apart (\\n Enter, \\b Backspace)
+  at S click X Y           pointer to X,Y, left button down PRESS_DELAY later, up 50 ms after that
+  at S drag X0 Y0 X1 Y1 [N]   pointer to X0,Y0, press PRESS_DELAY later, move in N steps (default
+                           25) 20 ms apart, release
+  at S path X,Y X,Y ...    pointer to the first point, press PRESS_DELAY later, move through the others (each segment in
+                           PATH_STEPS moves 20 ms apart), release: a free-hand line (RegionHolder)
+  at S type TEXT           keys for TEXT, 150 ms apart (\\n Enter, \\b Backspace); {SPEC} in
+                           TEXT is a script variable's value at that moment (NAME, NAME[i],
+                           NAME[i].left, NAME[VAR].left …): an answer the page drew with
+                           Random, see below
   at S key VK              a virtual key (decimal or 0x…), e.g. 13 for Enter
+  at S when {SPEC}OPN STEP   STEP (any of these but shot) only if the script variable SPEC
+                           compares so with the number N at that moment (OP one of == != < <=
+                           > >=, no spaces): input that depends on what the page drew with Random
   at S winekey NAME        an X key (e.g. Escape) sent to Wine only: a Windows dialog the port
                            does not have (the print dialog), so the port gets nothing
   at S close               the program is closed (Wine: Alt+F4; port: --quit), so the close page
@@ -36,8 +46,13 @@ with the frames within REGION_WINDOW (as in pagepass.py: an animation on a page 
 in a phase that depends on how fast Wine loaded it). The pointer is compared too: the original draws its cursors (SetCursor n >= 0) into
 the frame like the port; only the system arrow (SetCursor -1) is missing from Wine's shots.
 
-The original seeds rand() with time(NULL), so the port is run with seeds around Wine's launch
-time and the closest run counts (pagepass.py). User data (xxx.xxx, the CVarStorage file) is the
+The original seeds rand() with time(NULL). Every Wine run traces MSVCRT's srand (relay, limited
+to that function by the prefix's RelayInclude) into OUT/wine/NAME/trace.log, and its argument is
+the seed the port runs with (OUT/wine/NAME/seed); without it, seeds around Wine's launch time are
+tried and the closest run counts (pagepass.py). A `type` step with {SPEC} and a `when` step are
+resolved during the Wine run, just before they are played: the port runs with that seed and the actions logged so far to
+the step's time and prints the variable (wsm --var); the text typed is logged, so the port's
+replay types the same (a `when` step not taken is not logged, so the port skips it too). User data (xxx.xxx, the CVarStorage file) is the
 same for both at the start (see `state`; the default is a copy taken once in OUT/state), and the
 file each side leaves at the end is compared byte for byte (OUT/wine/NAME/xxx.xxx). A Wine run
 not closed by `close` is killed, like a port run cut off at its end.
@@ -46,6 +61,7 @@ Writes OUT/wine/NAME/{launch,log.txt,sNN.png}, OUT/port/NAME.txt and, for shots 
 OUT/port/NAME-sNN.png (the best port frame) and -diff.png.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -69,6 +85,39 @@ DISPLAY = ':79'
 DESKTOP = None  # the empty Wine desktop's colour, learnt from the first shot
 
 
+COND = re.compile(r'\{([^}]+)\}(==|!=|<=|>=|<|>)(-?\d+)$')
+
+
+def parse_step(t, rest):
+    """(t, what, args) from what follows `at S`; None if it cannot be read."""
+    w = rest.split()
+    what, args = w[0], w[1:]
+    if what == 'when':  # when {SPEC}OPN STEP: STEP only if the condition holds then
+        m = COND.match(args[0]) if args else None
+        sub = parse_step(t, rest.split(None, 2)[2]) if m and len(args) > 1 else None
+        if sub is None or sub[1] == 'shot':
+            return None
+        return (t, 'when', [m.group(1), m.group(2), int(m.group(3)), sub])
+    if what == 'type':
+        args = [rest.split(None, 1)[1]]
+    elif what == 'close':
+        args = []
+    elif what == 'winekey':  # an X key name, sent to Wine only (its dialogs)
+        args = args[:1]
+    elif what in ('move', 'click', 'drag', 'key'):
+        args = [int(a, 0) for a in args]
+    elif what == 'path':
+        args = [int(v) for a in args for v in a.split(',')]
+    elif what == 'shot' and args[:1] == ['mask']:
+        args = [int(a) for a in args[1:5]]
+    return (t, what, args)
+
+
+def holds(v, op, n):
+    v = int(v)
+    return {'==': v == n, '!=': v != n, '<=': v <= n, '>=': v >= n, '<': v < n, '>': v > n}[op]
+
+
 def parse(name):
     sc = {'name': name, 'page': None, 'steps': [], 'end': None, 'mask': (0, 0, 0, 0), 'state': None}
     for n, line in enumerate(open(os.path.join(SCN, name + '.scn'), encoding='utf-8'), 1):
@@ -85,18 +134,10 @@ def parse(name):
         elif w[0] == 'end':
             sc['end'] = float(w[1])
         elif w[0] == 'at' and len(w) >= 3:
-            t, what, args = float(w[1]), w[2], w[3:]
-            if what == 'type':
-                args = [line.split(None, 3)[3]]
-            elif what == 'close':
-                args = []
-            elif what == 'winekey':  # an X key name, sent to Wine only (its dialogs)
-                args = args[:1]
-            elif what in ('move', 'click', 'drag', 'key'):
-                args = [int(a, 0) for a in args]
-            elif what == 'shot' and args[:1] == ['mask']:
-                args = [int(a) for a in args[1:5]]
-            sc['steps'].append((t, what, args))
+            step = parse_step(float(w[1]), line.split(None, 2)[2])
+            if step is None:
+                sys.exit('%s.scn:%d: cannot read: %s' % (name, n, line))
+            sc['steps'].append(step)
         else:
             sys.exit('%s.scn:%d: cannot read: %s' % (name, n, line))
     if not sc['page'] or sc['end'] is None:
@@ -143,10 +184,28 @@ def put_state(src, dst_dir):
         os.remove(dst)
 
 
+PATH_STEPS = 8
+# The pointer reaches the press point this long before the button goes down. With the move and the
+# press sent together, Wine handles the press first and the move after it: on a BitmapHolder item
+# (no button up comes back) MouseMoveIn then runs after MouseClickOnDown and sets the last cursor.
+# A user's pointer is always over the item before the press, so both sides get it that way.
+PRESS_DELAY = 0.3
+PREVIEW_SEED = int(os.environ.get('SCN_SEED', '1'))  # preview's seed (SCN_SEED)
+
+
 def drag_points(a):
     x0, y0, x1, y1 = a[:4]
     n = a[4] if len(a) > 4 else 25
     return [(x0 + (x1 - x0) * i // n, y0 + (y1 - y0) * i // n) for i in range(n + 1)]
+
+
+def path_points(a):
+    """The pointer positions of a `path` step: its corners, each segment in PATH_STEPS moves."""
+    corners = list(zip(a[0::2], a[1::2]))
+    pts = [corners[0]]
+    for (x0, y0), (x1, y1) in zip(corners, corners[1:]):
+        pts += [(x0 + (x1 - x0) * i // PATH_STEPS, y0 + (y1 - y0) * i // PATH_STEPS) for i in range(1, PATH_STEPS + 1)]
+    return pts
 
 
 KEYSYM = {'\n': 'Return', '\b': 'BackSpace', ' ': 'space', '=': 'equal', '+': 'plus', '-': 'minus',
@@ -159,10 +218,11 @@ def xdo(step):
     if what == 'move':
         return ['mousemove', str(a[0]), str(a[1])]
     if what == 'click':
-        return ['mousemove', str(a[0]), str(a[1]), 'mousedown', '1', 'sleep', '0.05', 'mouseup', '1']
-    if what == 'drag':
-        pts = drag_points(a)
-        cmd = ['mousemove', str(pts[0][0]), str(pts[0][1]), 'mousedown', '1']
+        return ['mousemove', str(a[0]), str(a[1]), 'sleep', str(PRESS_DELAY), 'mousedown', '1', 'sleep', '0.05',
+                'mouseup', '1']
+    if what in ('drag', 'path'):
+        pts = drag_points(a) if what == 'drag' else path_points(a)
+        cmd = ['mousemove', str(pts[0][0]), str(pts[0][1]), 'sleep', str(PRESS_DELAY), 'mousedown', '1']
         for x, y in pts[1:]:
             cmd += ['sleep', '0.02', 'mousemove', str(x), str(y)]
         return cmd + ['sleep', '0.02', 'mouseup', '1']
@@ -202,11 +262,14 @@ def wine_one(out, sc, env):
     put_state(start_state(out, sc), INSTALL)
     pagepass.patch_prj(sc['page'])
     open(os.path.join(d, 'launch'), 'w').write('%d\n' % int(time.time()))
-    trace = os.environ.get('SCN_TRACE')  # e.g. +timestamp,+dsound: Wine's log to OUT/wine/NAME/trace.log
-    tf = open(os.path.join(d, 'trace.log'), 'w') if trace else None
+    trace = os.environ.get('SCN_TRACE')  # e.g. +timestamp,+dsound: more of Wine's log in trace.log
+    tf = open(os.path.join(d, 'trace.log'), 'w')
+    tmp = scratch(out)
+    pv = port_pv(sc, tmp)  # for the {SPEC} values
+    shutil.rmtree(tmp, ignore_errors=True)
     p = subprocess.Popen(['wine', 'explorer', '/desktop=wsm,640x480', 'C:\\WSMatem\\WSMatem.exe'],
-                         cwd=INSTALL, env=dict(env, WINEDEBUG=trace) if trace else env,
-                         stdout=subprocess.DEVNULL, stderr=tf or subprocess.DEVNULL)
+                         cwd=INSTALL, env=dict(env, WINEDEBUG=','.join(x for x in (trace, '+relay') if x)),
+                         stdout=subprocess.DEVNULL, stderr=tf)
     t0 = time.monotonic()
     if trace:  # the trace's timestamps are Wine's own clock: note ours beside it
         open(os.path.join(d, 'trace-t0'), 'w').write('%.3f\n' % time.time())
@@ -240,6 +303,11 @@ def wine_one(out, sc, env):
                 b = time.monotonic()
                 log.append('%.3f shot s%02d' % ((a + b) / 2 - tv, i))
             else:
+                if step[1] == 'when' or (step[1] == 'type' and '{' in step[2][0]):
+                    step = resolve(out, sc, log, pv, d, a - tv, step)
+                    if step is None:  # not logged: the port does not play it either
+                        continue
+                    a = time.monotonic()
                 subprocess.run(['xdotool'] + xdo(step), env=env)
                 log.append('%.3f %s %s' % (a - tv, step[1], ' '.join(str(x) for x in step[2])))
         time.sleep(max(0.0, tv + sc['end'] - time.monotonic()))
@@ -251,11 +319,99 @@ def wine_one(out, sc, env):
             shutil.copy(os.path.join(INSTALL, SAVE), os.path.join(d, SAVE))
         if os.path.exists(os.path.join(d, 'probe.png')):
             os.remove(os.path.join(d, 'probe.png'))
+        tf.close()
+        seed = traced_seed(d)
+        if seed is not None:
+            open(os.path.join(d, 'seed'), 'w').write('%d\n' % seed)
+
+
+def traced_seed(d):
+    """The last seed MSVCRT's srand got in the Wine run's relay trace (Call msvcrt.srand(hex))."""
+    seed = None
+    try:
+        for line in open(os.path.join(d, 'trace.log'), errors='replace'):
+            m = re.search(r'Call msvcrt\.srand\(([0-9a-fA-F]+)\)', line)
+            if m:
+                seed = int(m.group(1), 16)
+    except OSError:
+        pass
+    return seed
+
+
+def values(out, sc, log, pv, d, t, specs, seed=None):
+    """Script variables at the step's time t, during the Wine run: the port with the traced seed
+    (or `seed`) and the actions logged so far, run to t, prints each one (wsm --var)."""
+    for _ in range(50):  # the trace is written as Wine runs
+        if seed is not None:
+            break
+        seed = traced_seed(d)
+        if seed is not None:
+            break
+        time.sleep(0.1)
+    if seed is None:
+        sys.exit('%s: no srand in the trace, cannot read %s' % (sc['name'], ' '.join(specs)))
+    acts = []
+    for line in log[1:]:
+        w = line.split()
+        acts.append((float(w[0]), w[1], w[2:]))
+    tmp = scratch(out)
+    try:
+        save = os.path.join(tmp, 'save')
+        os.makedirs(save)
+        put_state(start_state(out, sc), save)
+        at = '%.2f' % (round((pv + t) * 100) / 100)
+        args = [a for a in port_args(sc, acts, pv)]
+        while '--only' in args:
+            i = args.index('--only')
+            del args[i:i + 3]
+        cmd = [os.path.join(ROOT, 'build', 'wsm'), '--headless', os.path.join(ROOT, 'YDP_WS_MAT.iso'),
+               '--out', tmp, '--save', save, '--goto', sc['page'], '--seed', str(seed), '--until', at,
+               '--every', '1000', '--rest', str(PARK[0]), str(PARK[1])] + args
+        for sp in specs:
+            cmd += ['--var', at, sp]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    val = {}
+    for line in r.stdout.splitlines():
+        w = line.split()
+        if len(w) == 4 and w[0] == 'var':
+            val[w[2]] = w[3]
+    for sp in specs:
+        if val.get(sp, '?') == '?':
+            sys.exit('%s: no value for {%s} at %.2f' % (sc['name'], sp, t))
+    return val
+
+
+def fill(out, sc, log, pv, d, t, text, seed=None):
+    """A `type` step's {SPEC}s replaced by the variables' values at t (values())."""
+    specs = re.findall(r'\{([^}]+)\}', text)
+    val = values(out, sc, log, pv, d, t, specs, seed)
+    for sp in specs:
+        text = text.replace('{%s}' % sp, val[sp])
+    return text
+
+
+def resolve(out, sc, log, pv, d, t, step, seed=None):
+    """The step to play at t: a `when` step's own step if its condition holds (else None), a
+    `type` step's text with its {SPEC}s filled."""
+    if step[1] == 'when':
+        sp, op, n, sub = step[2]
+        if not holds(values(out, sc, log, pv, d, t, [sp], seed)[sp], op, n):
+            return None
+        step = sub
+    if step[1] == 'type' and '{' in step[2][0]:
+        step = (step[0], 'type', [fill(out, sc, log, pv, d, t, step[2][0], seed)])
+    return step
 
 
 def wine(out, nlist):
     env = dict(os.environ, WINEPREFIX=os.path.join(ROOT, 'wineprefix'), WINEDEBUG='-all',
                WINEDLLOVERRIDES='mscoree,mshtml=', DISPLAY=DISPLAY)
+    # +relay traces only MSVCRT's srand (the seed) and rand (who draws, and what); RelayInclude is read when +relay is on
+    subprocess.run(['wine', 'reg', 'add', 'HKCU\\Software\\Wine\\Debug', '/v', 'RelayInclude', '/d',
+                    'msvcrt.srand;msvcrt.rand', '/f'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(['wineserver', '-w'], env=env)
     st = os.path.join(out, 'state')
     if not os.path.isdir(st):
         os.makedirs(st)
@@ -310,10 +466,12 @@ def port_args(sc, acts, pv):
         elif what == 'move':
             args += ['--move', at(s)] + a
         elif what == 'click':
-            args += ['--click', at(s)] + a
-        elif what == 'drag':
-            pts = drag_points([int(v) for v in a])
-            args += ['--drag', at(s), ' '.join('%d,%d' % p for p in pts)]
+            args += ['--move', at(s)] + a + ['--click', at(s + PRESS_DELAY)] + a
+        elif what in ('drag', 'path'):
+            v = [int(x) for x in a]
+            pts = drag_points(v) if what == 'drag' else path_points(v)
+            args += ['--move', at(s), str(pts[0][0]), str(pts[0][1]),
+                     '--drag', at(s + PRESS_DELAY), ' '.join('%d,%d' % p for p in pts)]
         elif what == 'type':
             args += ['--type', at(s), ' '.join(a)]
         elif what == 'key':
@@ -441,7 +599,9 @@ def port_one(args):
         shutil.rmtree(tmp, ignore_errors=True)
     l0 = int(open(os.path.join(out, 'wine', name, 'launch')).read())
     best = None
-    for seed in (l0 + 1, l0 + 2, l0, l0 + 3, l0 + 4):
+    sf = os.path.join(out, 'wine', name, 'seed')
+    seeds = [int(open(sf).read())] if os.path.exists(sf) else [l0 + 1, l0 + 2, l0, l0 + 3, l0 + 4]
+    for seed in seeds:
         res, saved = run_port(out, sc, acts, pv, seed)
         total = sum(r[2][0] if r[2] else 10 ** 9 for r in res)
         if best is None or total < best[0]:
@@ -476,14 +636,22 @@ def port_one(args):
 def preview(out, name):
     """The port alone, at the scenario's own times: OUT/preview/NAME-sNN.png (for writing scenarios)."""
     sc = parse(name)
-    acts = []
-    for i, (t, what, a) in enumerate(sc['steps']):
-        acts.append((t, what, ['s%02d' % i] if what == 'shot' else [str(v) for v in a]))
     d = os.path.join(out, 'preview')
     os.makedirs(d, exist_ok=True)
     tmp = scratch(out)
     try:
         pv = port_pv(sc, tmp)
+        acts, log = [], ['tv 0']  # {SPEC}s filled from the port with seed PREVIEW_SEED
+        for i, step in enumerate(sc['steps']):
+            if step[1] == 'when' or (step[1] == 'type' and '{' in step[2][0]):
+                step = resolve(out, sc, log, pv, d, step[0], step, seed=PREVIEW_SEED)
+                if step is None:
+                    continue
+            t, what, a = step
+            a = ['s%02d' % i] if what == 'shot' else [str(v) for v in a]
+            acts.append((t, what, a))
+            if what != 'shot':
+                log.append('%.3f %s %s' % (t, what, ' '.join(a)))
         save = os.path.join(tmp, 'save')
         os.makedirs(save)
         src = start_state(out, sc)
@@ -497,11 +665,16 @@ def preview(out, name):
         shots = ['%.2f' % (round((pv + t) * 20) / 20) for t, w, _ in acts if w == 'shot']
         for t in shots:
             args += ['--only', t, t]
+            for sp in os.environ.get('SCN_VARS', '').split():  # e.g. SCN_VARS='graj pozostalo'
+                args += ['--var', t, sp]
         r = subprocess.run([os.path.join(ROOT, 'build', 'wsm'), '--headless', os.path.join(ROOT, 'YDP_WS_MAT.iso'),
-                            '--out', tmp, '--save', save, '--goto', sc['page'], '--until', '%.2f' % (pv + sc['end']),
+                            '--out', tmp, '--save', save, '--goto', sc['page'], '--seed', str(PREVIEW_SEED),
+                            '--until', '%.2f' % (pv + sc['end']),
                             '--every', str(STEP), '--rest', str(PARK[0]), str(PARK[1])] + args,
                            capture_output=True, text=True, timeout=1200)
         print(r.stdout, end='')
+        if os.environ.get('WSM_TRACE_EVENTS'):  # the port's event trace (stderr)
+            print(r.stderr, end='')
         if os.path.exists(os.path.join(save, SAVE)):
             shutil.copy(os.path.join(save, SAVE), os.path.join(d, name + '-' + SAVE))
         for (t, w, a), ts in zip([x for x in acts if x[1] == 'shot'], shots):

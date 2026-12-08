@@ -354,12 +354,17 @@ static int hit(const Sprite *s, int x, int y)
         return 0;
     if (ri32(p + PH_TRANSPARENT) && img(s, IMG_PIXEL_HIT)) {
         int stride = (int)((rd32(p + PH_STRIP_W) & 0xffff) + 3) & ~3;
-        int row = sy + h - 1 - y; /* bottom-up; the original reads one row below for y = sy + h */
-        int col = s->frame * fw + (x - sx);
-        if (row < 0 || row >= h)
+        /* [code 0x100072aa] bottom-up rows; the bottom edge (y = sy + h, inside the test above)
+         * gives row -1: the original reads the byte one row before the strip (the phase table
+         * or the previous phase's strip), which is normally not the transparent colour, so the
+         * sprite takes points one pixel below its picture (14_4_4_2: a seed covers the one
+         * under it). */
+        long row = (long)sy + h - 1 - y;
+        long col = (long)s->frame * fw + (x - sx);
+        long off = 0xb8 + (long)rd32(p + PH_STRIP) + row * stride + col;
+        if (row < -1 || row >= h || off < 0)
             return 0;
-        uint8_t px = s->img[0xb8 + rd32(p + PH_STRIP) + (size_t)row * (size_t)stride + (size_t)col];
-        if (px == (uint8_t)rd32(p + PH_KEY))
+        if (s->img[off] == (uint8_t)rd32(p + PH_KEY))
             return 0;
     }
     return 1;

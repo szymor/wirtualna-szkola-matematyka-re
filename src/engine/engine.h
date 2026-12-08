@@ -70,6 +70,10 @@ int engine_finished(const Engine *e);
  * [code 0x4091e0]. Once; the engine is finished afterwards. */
 void engine_quit(Engine *e);
 const char *engine_error(const Engine *e); /* "" if none */
+/* A script variable's current value as text, for test scripts (tools/wine/scenario.py `{…}`):
+ * NAME, NAME[i], NAME.field or NAME[i].field (field: left, top, right, bottom); the most recently
+ * declared variable of that name. Returns 0 if there is none. */
+int engine_var_text(const Engine *e, const char *spec, char *out, size_t n);
 const char *engine_page(const Engine *e);  /* current page file name, "" if none */
 
 /* Counters for tests and the player's log. */

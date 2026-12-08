@@ -32,6 +32,7 @@ typedef struct {
     uint32_t shown, nframes, frame_ms;
     int16_t *audio;
     uint32_t voice;
+    int pressed, hovered;         /* +0x374, +0x378: -1 */
 } TVState;
 
 static int32_t rec(const TVid *t, int off) { return ri32(t->v->rec + off); }
@@ -305,8 +306,113 @@ void tvideo_stop_voices(Engine *e, Comp *c)
         close_playback(e, st), st->cur = -1;
 }
 
-const CompOps tvideo_ops = {tv_activate, tv_depth_range, tv_draw, tv_tick, NULL, NULL, NULL, NULL, NULL, NULL,
-                            tv_call, tv_free, NULL, NULL};
+/* ------------------------------------------------------------------ mouse ------------------ */
+
+/* The pixel test of the mouse handlers: with the transparent colour on (rec+0x70) and the pixel
+ * test flag (rec+0x4fc), a point on the transparent colour misses. The picture is the one drawn:
+ * the playing frame, the last picture once finished (+0x564), else the first frame (+0x560); with
+ * no picture the point hits. `playing_hits`: the move handler takes a playing video untested. */
+static int tv_pixel(const TVState *st, int i, int x, int y, int playing_hits)
+{
+    const TVid *t = &st->t[i];
+    if (!rec(t, 0x70) || !rec(t, 0x4fc))
+        return 1;
+    int w = rec(t, 0x80), h = rec(t, 0x84), rx = x - t->x, ry = y - t->y;
+    uint8_t key = t->v->rec[0x74], p;
+    if (i == st->cur) {
+        if (playing_hits || !st->dec_open || !st->shown) /* [+0xa4]->+0x6c: no picture yet */
+            return 1;
+        p = st->dec.canvas[(size_t)ry * st->dec.width + (size_t)rx];
+    } else if (t->finished) {
+        if (!t->last)
+            return 1;
+        p = t->last[(size_t)ry * (size_t)w + (size_t)rx];
+    } else {
+        if (!t->v->bitmap)
+            return 1;
+        p = t->v->bitmap[(size_t)(h - 1 - ry) * (size_t)((w + 3) & ~3) + (size_t)rx];
+    }
+    return p != key;
+}
+
+static int in_rect(const TVid *t, int x, int y)
+{
+    return x >= t->x && x < t->x + rec(t, 0x80) && y >= t->y && y < t->y + rec(t, 0x84);
+}
+
+/* Button down [code 0x10007640], player mode: from the last video, one at this depth that is
+ * drawn (playing, or its first frame shown, or finished with its last shown), hit (rectangle,
+ * then the pixel test) and taking mouse events (rec+0x4f8) gets MouseClickOnDown(i) and takes the
+ * click; its button up [0x10007860] gets MouseClickOnUp(i). */
+static int tv_button_down(Engine *e, Comp *c, int x, int y, int level)
+{
+    TVState *st = c->st;
+    for (int i = st->n - 1; i >= 0; i--) {
+        const TVid *t = &st->t[i];
+        if (t->depth != level)
+            continue;
+        if (i != st->cur && !(t->show_last && t->finished) && !t->show_first)
+            continue;
+        if (!in_rect(t, x, y) || !rec(t, 0x4f8) || !tv_pixel(st, i, x, y, 0))
+            continue;
+        st->pressed = i;
+        int32_t a = i;
+        engine_fire(e, c, "MouseClickOnDown", &a, 1);
+        return 1;
+    }
+    return 0;
+}
+
+static void tv_button_up(Engine *e, Comp *c, int x, int y)
+{
+    (void)x, (void)y;
+    TVState *st = c->st;
+    if (st->pressed >= 0) {
+        int32_t a = st->pressed;
+        st->pressed = -1;
+        engine_fire(e, c, "MouseClickOnUp", &a, 1);
+    }
+}
+
+/* Mouse move [code 0x100078c0], player mode: from the last video, one taking mouse events
+ * (+0x4f8) at this depth whose first frame is shown or that finished with its last shown, with
+ * hover events (+0x4f4), hit (rectangle; the pixel test unless it plays); a new one releases the
+ * host's hover and gets MouseMoveIn(i). Leave [0x10007c30]: MouseMoveOut(hovered). */
+static int tv_mouse_move(Engine *e, Comp *c, int x, int y, int level)
+{
+    TVState *st = c->st;
+    for (int i = st->n - 1; i >= 0; i--) {
+        const TVid *t = &st->t[i];
+        if (!rec(t, 0x4f8) || t->depth != level)
+            continue;
+        if (!t->show_first && !(t->show_last && t->finished))
+            continue;
+        if (!rec(t, 0x4f4) || !in_rect(t, x, y) || !tv_pixel(st, i, x, y, 1))
+            continue;
+        if (i != st->hovered) {
+            engine_release_hover(e);
+            st->hovered = i;
+            int32_t a = i;
+            engine_fire(e, c, "MouseMoveIn", &a, 1);
+        }
+        return 1;
+    }
+    return 0;
+}
+
+static void tv_mouse_leave(Engine *e, Comp *c)
+{
+    TVState *st = c->st;
+    if (st->hovered >= 0) {
+        int32_t a = st->hovered;
+        st->hovered = -1;
+        engine_fire(e, c, "MouseMoveOut", &a, 1);
+    }
+}
+
+const CompOps tvideo_ops = {tv_activate,    tv_depth_range, tv_draw, tv_tick, tv_mouse_move, tv_mouse_leave,
+                            tv_button_down, tv_button_up,   NULL,    NULL,    tv_call,       tv_free,
+                            NULL,           NULL};
 
 int tvideo_create(Comp *c)
 {
@@ -323,6 +429,7 @@ int tvideo_create(Comp *c)
         if (pg->tvideos[i].comp == c->index)
             st->t[st->n++].v = &pg->tvideos[i];
     st->cur = -1;
+    st->pressed = st->hovered = -1;
     c->st = st;
     c->ops = &tvideo_ops;
     return 0;

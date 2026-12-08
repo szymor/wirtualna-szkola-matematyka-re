@@ -96,7 +96,12 @@ overlapping another visible sprite of the same level stops the sprite (finished)
 the port: no hit]**.
 
 **Mouse** — hit test: inside the rectangle *including* its right/bottom edges, and on a
-non-transparent pixel when the phase is transparent and the image asks (+0x24).
+non-transparent pixel when the phase is transparent and the image asks (+0x24). The pixel is
+read at strip + (top + height − 1 − y) × row length + frame × width + (x − left) [0x100072aa], so
+on the bottom edge (y = top + height) it is the byte one row *before* the strip (the phase table
+or the previous strip), normally not the transparent colour: the sprite takes the row of points
+just below its picture. Seen under Wine on 14_4_4_2 (M9.2), where a seed lying just above
+another takes the press meant for it; the port reads the same byte.
 - move [0x100076c0]: topmost hovered sprite of the level (visible, clickable, hover enabled) →
   **`MouseMoveIn(id)`** when it changes; leave [0x10007bd0] → **`MouseMoveOut(id)`**; a dragged
   sprite follows the mouse (setter, with collisions).
@@ -125,7 +130,13 @@ name, +0x40/+0x44 initial position.
 - Activate [0x10002230]: visible = initial; rectangle moved to the initial position (size kept).
 - Draw [0x10002010]: visible items of the level, transparent colour only if flagged.
 - `ShowBitmap(i)` / `HideBitmap(i)` [0x10002bb0, 0x10002c20]; `MoveTo(i, x, y)` [0x100026c0]
-  (keeps the size). `GetPixel`, `EnableDrag`, `DisableDrag` and dragging: not done yet (unused).
+  (keeps the size).
+- `GetPixel(id, x, y, &ref)` [0x10002ca0]: the item's palette index at (x, y) from its top left
+  (rows bottom-up, row length and height from its current rectangle, as the hit test); 0 for a
+  bad id or a point outside. The dial pages 14_4_3_2 and 14_4_4_2 read their number maps with it
+  (an invisible item: visibility is not checked).
+- `EnableDrag` / `DisableDrag` [0x10002d30 / 0x10002d50] set a flag (interface +0x1f0) to 1 / 0; dragging is not
+  done (unused on the disc).
 - Mouse (vtable at 0x10009210): item flags +0x24 draggable, **+0x28 takes clicks**, **+0x2c hover
   events**, **+0x30 pixel test** (with the transparent flag: the transparent colour is not hit; rows
   bottom-up, the row length from the rectangle). Hover [0x100027e0]: the last visible item of the
@@ -215,8 +226,21 @@ Per video (record +0x4e8…+0x564 at run time): depth +0x554 (initially +0x510),
 - `Stop()` [0x10007600]: stops and fires **`TheEnd(i)`**. `ResetVideo(i)`: Stop, then first frame
   shown, not finished. `ShowFirsLastVideoFrame(i)` / `HideFirsLastVideoFrame(i)` set / clear both
   flags. `MoveTo`, `SetDeep`, `GetPosition`, `GetDeep`.
+- Mouse (host table 0x100100a8; player mode, +0x48 ≠ 0), from the last video down at the level:
+  stored flags rec+0x4f4 hover events, **+0x4f8 mouse events**, +0x4fc pixel-exact test (with
+  the transparent colour on, +0x70: a point on colour +0x74 of the picture shown misses: the
+  playing frame, the last picture once finished, else the first frame; no picture hits).
+  - Button down [0x10007640]: a video at the level that is drawn (playing, or first frame shown,
+    or finished with its last shown), hit in its rectangle (+0x54c/+0x550, +0x80 × +0x84) and by
+    the pixel test, with +0x4f8: takes the click (+0x374) and fires **`MouseClickOnDown(i)`**;
+    button up [0x10007860] fires **`MouseClickOnUp(i)`**.
+  - Move [0x100078c0]: a video with +0x4f8 at the level whose first frame is shown or that
+    finished with its last shown, with +0x4f4, hit (rectangle; the pixel test unless it plays):
+    a new one releases the host's hover (+0x38) and gets **`MouseMoveIn(i)`** (+0x378); leave
+    [0x10007c30] fires **`MouseMoveOut(i)`**.
+  - In editor mode the button down starts dragging the video instead (not ported).
 - Open: the player object's exact timing (audio-driven or timer-driven, 0x10008cd0/0x10009730),
-  the meaning of Play's second argument, mouse events.
+  the meaning of Play's second argument.
 
 ## CVarStorage **[WSMatem.exe 0x42bf90…0x42c9f0]**
 

@@ -1,0 +1,53 @@
+# 14_A_2_1 (city 10): an even number N of holes hiss (2-30, drawn with Random: dzialania[].left);
+# they are clicked shut in pairs (each pair joined by a script region), then N is typed, then the
+# divisor 2 (a wrong 3 first: wrong-answer video, erased), then N/2; the remainder 0 is shown and
+# the next problem follows. All 30 hole positions are clicked in turn (hidden holes ignore clicks),
+# and N and N/2 are read from the port during the Wine run ({...}, the traced srand seed). The
+# counter character is clicked first: his greeting (drawn at random, of varying length) stops and
+# the game starts at once.
+page 14_A_2_1.BDF
+at 4 shot
+at 5 click 560 380              # the counter character: the game starts
+at 7 click 372 69
+at 7.45 click 276 85
+at 7.9 click 331 145
+at 8.35 click 221 154
+at 8.8 click 270 251
+at 9.25 click 356 253
+at 9.7 click 214 94
+at 10.15 click 399 235
+at 10.6 click 389 190
+at 11.05 click 313 230
+at 11.4 shot
+at 11.5 click 285 180
+at 11.95 click 451 134
+at 12.4 click 483 177
+at 12.85 click 361 106
+at 13.3 click 425 82
+at 13.75 click 315 65
+at 14.2 click 365 148
+at 14.65 click 230 215
+at 15.1 click 250 58
+at 15.55 click 475 104
+at 16 click 293 283
+at 16.45 click 402 119
+at 16.9 click 426 165
+at 17.35 click 448 245
+at 17.8 click 444 203
+at 18.25 click 337 192
+at 18.7 click 272 133
+at 19.15 click 318 99
+at 19.6 click 187 125
+at 20.05 click 249 180
+at 21 shot
+at 22 type {dzialania[0].left}
+at 23.5 shot
+at 24.5 type 3                  # wrong divisor: PlayVideo(2)
+at 25.5 shot
+at 29 type \b
+at 30 type 2
+at 31 shot
+at 32 type {dzialania[0].right}
+at 33.5 shot
+at 37 shot
+end 39

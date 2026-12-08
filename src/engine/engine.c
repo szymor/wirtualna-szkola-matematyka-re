@@ -698,6 +698,8 @@ static int host_builtin(void *ud, int index, Value *args, int nargs, Value *ret,
         return 1;
     case 6: /* SetCursor(i) [code 0x40eba0] */
         e->cursor = a0;
+        if (e->trace)
+            fprintf(stderr, "%8.3f SetCursor(%d)\n", e->now / 1000.0, (int)a0);
         e->cursor_frame = 0;
         return 1;
     case 7: /* CreateDirectSound */
@@ -764,7 +766,10 @@ static int host_rand(void *ud)
     if (e->host.rand)
         return e->host.rand(e->host.ud);
     e->lcg = e->lcg * 214013u + 2531011u; /* MSVCRT */
-    return (int)((e->lcg >> 16) & 0x7fff);
+    int r = (int)((e->lcg >> 16) & 0x7fff);
+    if (e->trace)
+        fprintf(stderr, "%8.3f rand() = %04x\n", e->now / 1000.0, r);
+    return r;
 }
 
 static int host_storage(void *ud, int method, Var *obj, const char *name, Var *var, int32_t *ret)
@@ -1543,5 +1548,69 @@ void engine_quit(Engine *e)
     e->finished = 1;
 }
 const char *engine_error(const Engine *e) { return e->err; }
+
+int engine_var_text(const Engine *e, const char *spec, char *out, size_t n)
+{
+    char name[128];
+    size_t k = strcspn(spec, "[.");
+    if (k == 0 || k >= sizeof name)
+        return 0;
+    memcpy(name, spec, k);
+    name[k] = 0;
+    const char *p = spec + k;
+    long idx = -1;
+    if (*p == '[') {
+        char *end;
+        idx = strtol(p + 1, &end, 10);
+        if (end == p + 1) { /* NAME[VAR]: the index is another (plain) variable's value */
+            char sub[128], val[32];
+            size_t m = strcspn(p + 1, "]");
+            if (m == 0 || m >= sizeof sub || p[1 + m] != ']')
+                return 0;
+            memcpy(sub, p + 1, m);
+            sub[m] = 0;
+            if (!engine_var_text(e, sub, val, sizeof val))
+                return 0;
+            idx = strtol(val, NULL, 10);
+            end = (char *)p + 1 + m;
+        }
+        if (*end != ']' || idx < 0)
+            return 0;
+        p = end + 1;
+    }
+    int field = -1;
+    if (*p == '.') {
+        static const char *const fields[] = {"left", "top", "right", "bottom"};
+        for (int f = 0; f < 4; f++)
+            if (strcmp(p + 1, fields[f]) == 0)
+                field = f;
+        if (field < 0)
+            return 0;
+    } else if (*p) {
+        return 0;
+    }
+    const Var *v = NULL;
+    for (size_t i = interp_var_count(e->in); i-- > 0;) {
+        const Var *w = interp_var(e->in, i);
+        if (w && w->name && strcmp(w->name, name) == 0) {
+            v = w;
+            break;
+        }
+    }
+    if (!v || (idx >= 0 && idx >= (v->count ? v->count : 1)))
+        return 0;
+    size_t i = idx < 0 ? 0 : (size_t)idx;
+    if (v->type == T_CRECT) {
+        if (field < 0 || !v->rects)
+            return 0;
+        snprintf(out, n, "%d", (int)v->rects[i][field]);
+    } else if (v->type == T_CSTRING) {
+        snprintf(out, n, "%s", v->strs && v->strs[i] ? v->strs[i] : "");
+    } else {
+        uint32_t x = v->count ? (v->nums ? v->nums[i] : 0) : v->bits;
+        snprintf(out, n, "%d", (int)x);
+    }
+    return 1;
+}
 const char *engine_page(const Engine *e) { return e->have_page ? e->page_name : ""; }
 EngineStats engine_stats(const Engine *e) { return e->st; }

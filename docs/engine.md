@@ -160,6 +160,6 @@ those windows, so long scripted runs (`tools/wine/scenario.py`) do not write eve
   component framework, SpriteHolder and BitmapHolder (M5, [components.md](components.md)) and the
   pointer where Wine's rests (screen centre, `--mouse 400 300`) the frame is **identical**; at other
   times only the cursor's animation phase and the edit box caret (M6) differ (`check.sh` step 8).
-- Open: the fade-in palette after a page change, timer granularity,
-  `MessageBox` display (0x417350), `EnableScreen`/`DisableScreen`/`ShowBuffer` (the port freezes the
-  picture while disabled **[guess]**).
+- Open: the fade-in palette after a page change, `EnableScreen`/`DisableScreen`/`ShowBuffer` (the
+  port freezes the picture while disabled **[guess]**); no comparison has failed on either. Timer
+  granularity is decided (§Timers); `MessageBox` (0x417350) is never called on the disc.

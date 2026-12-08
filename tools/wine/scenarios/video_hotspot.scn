@@ -1,0 +1,22 @@
+# 14_1_3_2 (city 1): nine figures in front of nine pillars; a figure (Transparent_Video_Holder
+# 9..17, MouseClickOnDown: it plays its pick-up video) and then its own pillar (HotSpot_Holder
+# rectID == figure: it walks in, video 0..8) is right, another pillar plays the wrong-answer video.
+# No Random. The counter character (560, 380) starts the game at once.
+page 14_1_3_2.BDF
+at 5 click 560 380
+at 7 shot
+at 8 click 100 415              # figure 0 (video 9)
+at 10.7 shot                    # after its video: the animated pointer's phase cannot match while it plays
+at 11 click 205 200             # pillar 0: walks in (video 0)
+at 12 shot
+at 15 shot
+at 17 click 188 345             # figure 4 (video 13)
+at 19.6 shot
+at 20 click 593 200             # pillar 8: wrong, PlayVideo(2)
+at 21 shot
+at 26 click 370 400             # figure 2 (video 11)
+at 28.6 shot
+at 29 click 392 200             # pillar 2
+at 30 shot
+at 34 shot
+end 35

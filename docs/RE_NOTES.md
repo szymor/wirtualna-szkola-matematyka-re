@@ -271,6 +271,78 @@ desk → computer → town 6 → stop 1, the comparison task solved, 14_6_1_2, c
   keeps that frame and moves its clock to the fade's end, so the statements after the fade (the
   planet-landing video on `PAGE8M*`, sounds, timers) start after it (engine.md §Fades).
 
+### Task scenarios by input kind (M9.2, 2026-12-08)
+
+Seven scenarios for input kinds no scenario had used (docs/tasks.md): digit keys counting bird
+calls (`keys_count`, 14_5_3_2), digit-key writing with clicks on sprites and a video (`keys_write`,
+14_4_2_2), a hotspot number board (`hotspot_board`, 14_6_4_1), sets drawn free-hand (`region_sets`,
+14_1_1_2, the new `path` step), crates on a BitmapHolder (`bitmap_crates`, 14_1_2_1), figures
+dragged into trams and spoken questions answered with keys (`keys_tram`, 14_5_4_2), holes clicked
+shut and a division typed (`type_holes`, 14_A_2_1, its numbers drawn with `Random`). Found and fixed:
+- **Headless input times were truncated**: `wsm --headless` turned `--click/--drag/--type/--key/
+  --move S` into milliseconds by truncation and matched them exactly against its 10 ms steps, so a
+  time such as 32.01 (32009.99… ms) never came and the action was silently dropped. Times are now
+  rounded to the step. The 18 earlier scenarios were still identical after the fix.
+- **TransparentVideoHolder had no mouse events** in the port (components.md
+  §TransparentVideoHolder, traced at 0x10007640/0x10007860/0x100078c0/0x10007c30): the video on
+  14_4_2_2 took neither hover nor click; 12 task pages handle them.
+- **Wine handles a press before a move sent with it**: xdotool's `mousemove` and `mousedown` in
+  one go reach the program as the press first. With a sprite the button up's handler sets the last
+  cursor and hides it; a BitmapHolder item gets no button up, so `MouseMoveIn` (cursor 1) after
+  `MouseClickOnDown` (cursor 2) left the other cursor. Checked by moving the pointer first (then
+  identical). Scenarios now move the pointer, wait PRESS_DELAY (0.3 s; 0.1 s was not always
+  enough), then press, on both sides, as a user's pointer is over the item before the press.
+- **Seeds**: Wine runs now trace MSVCRT `srand` (relay limited by the prefix's `RelayInclude`):
+  the call at 0x40fd55 got launch time + 4 and + 5 seconds on several runs, the edge of or outside
+  the seeds the port used to try. The port now uses the traced seed. A `type` step can carry
+  `{VARIABLE}`: during the Wine run the port, with that seed and the actions so far, prints the
+  page's variable (`wsm --var`), so a task whose numbers `Random` drew is answered correctly.
+- **Wine's timer drift shows on pages that re-draw at random on a timer**: 14_1_2_1 picks the
+  blinking part again every two timer ticks until one is placed; with Wine's ≈1.3 % slow timer the
+  picks fall at other moments than the port's after 20–30 s, and the same click meets another part.
+  The scenario clicks its three crates in one quick round right after the start.
+- **Open**: on 14_1_2_1, once a part has landed the original shows cursor 1 over a crate within
+  seconds, while the port keeps the cursor the last handler set; no handler that sets cursor 1
+  runs in the port then. The scenario moves the pointer off the crates after its clicks.
+- **Greetings drawn at random**: every task page starts with the counter character's greeting,
+  whose video `Random` picks (3 or 4, of different lengths), and the game starts when it ends. With
+  the traced seed the port took the other greeting than the seed the old search had picked, so key
+  times written for one greeting missed the other's answer window. Clicking the counter character
+  stops the greeting and starts the game at once (`keys_count`, `type_holes` do so at 5 s). The
+  relay trace now also logs `msvcrt.rand`: on 14_5_3_2 only the script's `Random` calls it, with the
+  values MSVCRT's generator gives for the seed.
+- On 14_5_3_2 Wine's second sequence of bird calls (17 calls, each ended by `EndPlaySound` on the
+  100 ms poll and a 500 ms timer) was still calling at 53.5 s, 3.5 s after the port's had ended;
+  the shots before and after match, the shot in between was dropped.
+- `wsm --headless --until S` was truncated like the input times (32.01 → 32009 ms), so a `--var`
+  at the last moment never printed; rounded too.
+- `region_sets` once differed by 9 pixels at a corner of a drawn loop (probably Wine merging
+  pointer motion, so the polyline lost a point); identical on the later runs.
+
+**Second round (same day)**: ten scenarios for the one-off input combinations (tasks.md):
+`video_hotspot` (14_1_3_2), `video_bitmap` (14_1_3_3), `keys_finger` (14_4_2_0), `clock_tools`
+(14_4_3_2), `candles_color` (14_3_2_3), `keys_figures` (14_5_2_1), `keys_fruit` (14_5_1_2),
+`video_magic` (14_9_1_3), `coins_pay` (14_A_4_1), `drag_seeds` (14_4_4_2). Six were identical on
+their first Wine run; then all ten. Found:
+- **`when {VARIABLE}OPN STEP`** (new harness step): which fruits, figures or coins to click and how
+  many spells to cast depend on what `Random` drew; the condition is read from the port during the
+  Wine run like `{VARIABLE}` (a port run to 25 s takes 0.1 s), a step not taken is not logged, so
+  the port skips it too. `{NAME[VAR].field}` indexes by another variable. `preview` takes
+  `SCN_SEED` and prints `SCN_VARS` at each shot; each random scenario was checked with four seeds.
+- **`Bitmap_Holder.GetPixel`** was not ported (components.md §BitmapHolder, 0x10002ca0): the
+  dials of 14_4_3_2 and 14_4_4_2 are invisible number maps read with it in `OnLButtonDown`.
+- **Sprite hit test, bottom edge**: the test includes the row y = top + height, where the pixel
+  read [0x100072aa] falls one row before the strip, normally not the transparent colour. Under
+  Wine, a press on a seed of 14_4_4_2 four pixels into it went to the seed lying 7 pixels above
+  (its bottom edge row), and the seed meant stayed in the sack, so the dial never came. The port
+  read nothing there; it now reads the same byte. The 25 earlier scenarios were still identical.
+- **Animated cursor phase**: the default cursor (0) cycles its frames on every `WM_TIMER`, and
+  `SetCursor` restarts it at frame 0 (+0x88, as the port). The phase of Wine's 100 ms timer
+  against a click is not reproducible, so a shot of the pointer while a video also changes the
+  frame can differ by one cursor frame (416 pixels, `video_hotspot` at the pick-up videos); with
+  a still screen another port frame matches. Such shots are taken after the video.
+- 14_4_2_0's lantern answers only after `podanoCyfre`, which no script sets: it never reacts.
+
 ## Viewer check against the original (M1, M2)
 
 `build/wsm-view --shot out.bmp YDP_WS_MAT.iso PAGE3.BDF` compared with the Wine screenshot of the

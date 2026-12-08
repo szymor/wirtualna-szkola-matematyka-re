@@ -1,0 +1,20 @@
+# 14_4_2_2 (city 4): the digit 3 (three fingers, three bows) written on the grid with the 3 key
+# (OnKeyDown: 3 appends "3 " to Text_Holder 1 and plays the praise video, any other key the
+# wrong-answer video; no EditBox, no Random). The hand (Sprite 0), a bow string (Sprite 1) and the
+# lower bow (the Transparent_Video_Holder) are clicked first: phases, sounds, the video.
+page 14_4_2_2.BDF
+at 20 shot
+at 21 click 215 200             # the hand
+at 22 shot
+at 24 click 335 170             # a bow string
+at 25 shot
+at 27 click 415 265             # the lower bow (video)
+at 28.5 shot
+at 32 type 5                    # wrong: PlayVideo(2)
+at 33 shot
+at 38 type 3                    # right: "3" on the grid, PlayVideo(1)
+at 39 shot
+at 43 type 3
+at 44 shot
+at 49 shot
+end 50

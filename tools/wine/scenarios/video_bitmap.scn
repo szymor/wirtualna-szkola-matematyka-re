@@ -1,0 +1,21 @@
+# 14_1_3_3 (city 1): figures (Transparent_Video_Holder 9..17) and hats on doors (Bitmap_Holder
+# 2..10): a figure, then the door with its hat (bitmap == figure + 2) sends it there (video 0..8,
+# MoveTo, Play); another door plays the wrong-answer video. No Random.
+page 14_1_3_3.BDF
+at 5 click 560 380
+at 7 shot
+at 8 click 115 380              # figure 0 (video 9)
+at 9 shot
+at 10 click 263 314             # door with bitmap 2: right
+at 11 shot
+at 14 shot
+at 16 click 360 350             # figure 4 (video 13)
+at 17 shot
+at 18 click 176 130             # door with bitmap 3: wrong
+at 19 shot
+at 24 click 360 350             # figure 4 again
+at 25 shot
+at 26 click 584 295             # door with bitmap 6: right
+at 27 shot
+at 31 shot
+end 32

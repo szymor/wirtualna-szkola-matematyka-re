@@ -1,0 +1,14 @@
+# 14_1_1_2 (city 1): sets drawn free-hand (Region_Holder) round the tools of one kind: three
+# hammers, two saws, three screwdrivers (tools[] and toolsInSet[] in the script, no Random). A
+# region holding a hammer and a saw first (deleted, wrong-answer video), then the hammers and the
+# saws (each accepted: the region stays, its colour changes for the next set).
+page 14_1_1_2.BDF
+at 20 shot
+at 22 path 60,130 220,100 230,300 60,300 60,135           # a hammer and a saw: wrong
+at 23.5 shot
+at 28 path 90,225 360,225 330,300 300,450 200,450 90,300 90,230   # the three hammers
+at 29.5 shot
+at 32 path 60,95 250,50 430,70 430,175 250,205 60,215 60,100       # the two saws (started off the pictures)
+at 33.5 shot
+at 37 shot
+end 38

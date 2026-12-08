@@ -1,0 +1,36 @@
+# 14_5_2_1 (city 5): a figure is shown (Random: DajBiezacaFigure) and its copies on the board
+# (Sprite 1..22) are clicked one by one (MouseClickOnDown marks them while fewer than its count
+# figuraInf[].right); then the count is typed (OnKeyDown: right+48 is right, then the next figure
+# 3 ticks later; any other key plays the wrong-answer video). The clicks depend on the figure
+# drawn: `when` steps, one per figure kind and click.
+page 14_5_2_1.BDF
+at 5 click 560 380
+at 7 shot
+at 8 type 9                     # too early: wrong
+at 10.0 when {biezacaFigura}==0 click 368 51
+at 10.0 when {biezacaFigura}==1 click 406 210
+at 10.0 when {biezacaFigura}==2 click 466 344
+at 10.0 when {biezacaFigura}==3 click 73 102
+at 10.0 when {biezacaFigura}==4 click 227 76
+at 10.0 when {biezacaFigura}==5 click 119 88
+at 10.8 when {biezacaFigura}==0 click 247 343
+at 10.8 when {biezacaFigura}==1 click 294 204
+at 10.8 when {biezacaFigura}==2 click 90 369
+at 10.8 when {biezacaFigura}==3 click 450 49
+at 10.8 when {biezacaFigura}==4 click 161 208
+at 10.8 when {biezacaFigura}==5 click 170 280
+at 11.6 when {biezacaFigura}==1 click 542 46
+at 11.6 when {biezacaFigura}==2 click 524 146
+at 11.6 when {biezacaFigura}==3 click 73 215
+at 11.6 when {biezacaFigura}==4 click 309 308
+at 11.6 when {biezacaFigura}==5 click 352 102
+at 12.4 when {biezacaFigura}==4 click 485 218
+at 12.4 when {biezacaFigura}==5 click 246 177
+at 13.2 when {biezacaFigura}==5 click 69 306
+at 14.0 when {biezacaFigura}==5 click 406 279
+at 14.8 when {biezacaFigura}==5 click 517 88
+at 15.6 shot
+at 16.6 type {figuraInf[biezacaFigura].right}
+at 17.6 shot
+at 21.6 shot
+end 23
